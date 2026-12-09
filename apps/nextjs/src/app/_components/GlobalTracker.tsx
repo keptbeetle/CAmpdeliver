@@ -41,6 +41,7 @@ export function GlobalTracker() {
       return;
     }
 
+    latestLocationRef.current = null;
     const watchId = navigator.geolocation.watchPosition(
       (position) => {
         const { latitude, longitude } = position.coords;

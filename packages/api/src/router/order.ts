@@ -1190,45 +1190,53 @@ export const orderRouter = {
     .input(updateDelivererLocationInputSchema)
     .mutation(async ({ ctx, input }) => {
       await requirePaymentSchemaReady();
-      const [order] = await ctx.db
-        .select({
-          id: orders.id,
-          buyerId: orders.buyerId,
-          delivererId: orders.delivererId,
-          status: orders.status,
-        })
-        .from(orders)
-        .where(eq(orders.id, input.orderId))
-        .limit(1);
-      if (!order) {
-        throw new TRPCError({ code: "NOT_FOUND", message: "Order not found" });
-      }
-      if (order.delivererId !== ctx.user.id) {
-        throw new TRPCError({
-          code: "FORBIDDEN",
-          message: "Only the assigned deliverer can update location.",
-        });
-      }
-      if (
-        !ACTIVE_LOCATION_STATUSES.includes(
-          order.status as (typeof ACTIVE_LOCATION_STATUSES)[number],
-        )
-      ) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "Location tracking is not active for this order.",
-        });
-      }
+      return ctx.db.transaction(async (tx) => {
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtextextended(${input.orderId}, 0))`,
+        );
+        const [order] = await tx
+          .select({
+            id: orders.id,
+            buyerId: orders.buyerId,
+            delivererId: orders.delivererId,
+            status: orders.status,
+          })
+          .from(orders)
+          .where(eq(orders.id, input.orderId))
+          .limit(1);
+        if (!order) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Order not found",
+          });
+        }
+        if (order.delivererId !== ctx.user.id) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "Only the assigned deliverer can update location.",
+          });
+        }
+        if (
+          !ACTIVE_LOCATION_STATUSES.includes(
+            order.status as (typeof ACTIVE_LOCATION_STATUSES)[number],
+          )
+        ) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Location tracking is not active for this order.",
+          });
+        }
 
-      await ctx.db
-        .update(orders)
-        .set({
-          delivererLatitude: input.latitude,
-          delivererLongitude: input.longitude,
-          updatedAt: new Date(),
-        })
-        .where(eq(orders.id, order.id));
-      return { success: true };
+        await tx
+          .update(orders)
+          .set({
+            delivererLatitude: input.latitude,
+            delivererLongitude: input.longitude,
+            updatedAt: new Date(),
+          })
+          .where(eq(orders.id, order.id));
+        return { success: true };
+      });
     }),
 
   getOrderContactPhoneNumber: protectedProcedure

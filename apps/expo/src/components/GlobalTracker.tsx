@@ -51,12 +51,13 @@ export function GlobalTracker() {
   useEffect(() => {
     if (!orderId || !hasSession) return;
 
+    latestLocationRef.current = null;
     let locationSubscription: LocationSubscription | null = null;
     let intervalId: ReturnType<typeof setInterval> | undefined;
-    let cancelled = false;
+    const tracking = { cancelled: false };
 
     const startTracking = async () => {
-      if (!(await locationService.hasForegroundPermission()) || cancelled)
+      if (!(await locationService.hasForegroundPermission()) || tracking.cancelled)
         return;
 
       locationSubscription = await locationService.watchPosition(
@@ -66,6 +67,13 @@ export function GlobalTracker() {
           void broadcastLocation(coordinates);
         },
       );
+
+      // Cleanup can run while the native watch registration is awaiting.
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+      if (tracking.cancelled) {
+        locationSubscription.remove();
+        return;
+      }
 
       intervalId = setInterval(() => {
         const coordinates = latestLocationRef.current;
@@ -80,7 +88,7 @@ export function GlobalTracker() {
     );
 
     return () => {
-      cancelled = true;
+      tracking.cancelled = true;
       locationSubscription?.remove();
       if (intervalId) clearInterval(intervalId);
     };

@@ -39,6 +39,7 @@ import {
 import { getPaymentSchemaReadiness } from "../services/payment-schema-readiness";
 import { hasAdminFinancialConflict } from "../services/payment-security";
 import { sendExpoPushNotifications } from "../services/push-notification";
+import { retryTransaction } from "../services/transaction-retry";
 import { adminProcedure, protectedProcedure } from "../trpc";
 
 const orderIdInput = z.object({ orderId: z.string().uuid() }).strict();
@@ -1020,135 +1021,140 @@ export const paymentRouter = {
       await requirePaymentSchemaReady();
       const now = new Date();
 
-      return ctx.db.transaction(async (tx) => {
-        await tx.execute(
-          sql`select pg_advisory_xact_lock(hashtextextended(${input.orderId}, 0))`,
-        );
-        const [order] = await tx
-          .select()
-          .from(orders)
-          .where(eq(orders.id, input.orderId))
-          .limit(1);
+      return retryTransaction(() =>
+        ctx.db.transaction(async (tx) => {
+          await tx.execute(
+            sql`select pg_advisory_xact_lock(hashtextextended(${input.orderId}, 0))`,
+          );
+          const [order] = await tx
+            .select()
+            .from(orders)
+            .where(eq(orders.id, input.orderId))
+            .limit(1);
 
-        if (!order) {
-          throw new TRPCError({
-            code: "NOT_FOUND",
-            message: "Order not found",
-          });
-        }
-        if (order.paymentModel !== "DIRECT_PAY_ON_DELIVERY") {
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: "Only direct Pay on Delivery issues can be resolved here.",
-          });
-        }
-        if (!order.paymentIssueAt) {
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: "This order has no recorded handover issue.",
-          });
-        }
-        assertAdminCanReconcileOrder(ctx.user.id, order);
+          if (!order) {
+            throw new TRPCError({
+              code: "NOT_FOUND",
+              message: "Order not found",
+            });
+          }
+          if (order.paymentModel !== "DIRECT_PAY_ON_DELIVERY") {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message:
+                "Only direct Pay on Delivery issues can be resolved here.",
+            });
+          }
+          if (!order.paymentIssueAt) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: "This order has no recorded handover issue.",
+            });
+          }
+          assertAdminCanReconcileOrder(ctx.user.id, order);
 
-        if (
-          input.outcome === "COMPLETE_PAID" &&
-          order.status === "DELIVERED" &&
-          order.paymentReceivedAt
-        ) {
-          return { success: true, order, alreadyResolved: true };
-        }
-        if (input.outcome === "CLOSE_FAILED" && order.status === "FAILED") {
-          return { success: true, order, alreadyResolved: true };
-        }
-        if (input.outcome === "NOTE_ONLY" && order.paymentIssueResolvedAt) {
-          return { success: true, order, alreadyResolved: true };
-        }
+          if (
+            input.outcome === "COMPLETE_PAID" &&
+            order.status === "DELIVERED" &&
+            order.paymentReceivedAt
+          ) {
+            return { success: true, order, alreadyResolved: true };
+          }
+          if (input.outcome === "CLOSE_FAILED" && order.status === "FAILED") {
+            return { success: true, order, alreadyResolved: true };
+          }
+          if (input.outcome === "NOTE_ONLY" && order.paymentIssueResolvedAt) {
+            return { success: true, order, alreadyResolved: true };
+          }
 
-        if (
-          input.outcome === "COMPLETE_PAID" &&
-          !canAdminCompleteDirectOrder({
-            status: order.status,
-            otpVerifiedAt: order.otpVerifiedAt,
-            paymentReceivedAt: order.paymentReceivedAt,
-          })
-        ) {
-          throw new TRPCError({
-            code: "PRECONDITION_FAILED",
-            message:
-              "An admin can complete the order as paid only after the handover OTP has been verified.",
-          });
-        }
-        if (
-          input.outcome === "CLOSE_FAILED" &&
-          !canAdminFailDirectOrder({
-            status: order.status,
-            purchasedAt: order.purchasedAt,
-            paymentReceivedAt: order.paymentReceivedAt,
-          })
-        ) {
-          throw new TRPCError({
-            code: "PRECONDITION_FAILED",
-            message:
-              "Only an active post-purchase direct order can be closed as failed.",
-          });
-        }
+          if (
+            input.outcome === "COMPLETE_PAID" &&
+            !canAdminCompleteDirectOrder({
+              status: order.status,
+              otpVerifiedAt: order.otpVerifiedAt,
+              paymentReceivedAt: order.paymentReceivedAt,
+            })
+          ) {
+            throw new TRPCError({
+              code: "PRECONDITION_FAILED",
+              message:
+                "An admin can complete the order as paid only after the handover OTP has been verified.",
+            });
+          }
+          if (
+            input.outcome === "CLOSE_FAILED" &&
+            !canAdminFailDirectOrder({
+              status: order.status,
+              purchasedAt: order.purchasedAt,
+              paymentReceivedAt: order.paymentReceivedAt,
+            })
+          ) {
+            throw new TRPCError({
+              code: "PRECONDITION_FAILED",
+              message:
+                "Only an active post-purchase direct order can be closed as failed.",
+            });
+          }
 
-        const terminalUpdate =
-          input.outcome === "COMPLETE_PAID"
-            ? {
-                status: "DELIVERED" as const,
-                paymentReceivedAt: now,
-                deliveredAt: now,
-                stateExpiresAt: null,
-              }
-            : input.outcome === "CLOSE_FAILED"
+          const terminalUpdate =
+            input.outcome === "COMPLETE_PAID"
               ? {
-                  status: "FAILED" as const,
+                  status: "DELIVERED" as const,
+                  paymentReceivedAt: now,
+                  deliveredAt: now,
                   stateExpiresAt: null,
                 }
-              : {};
+              : input.outcome === "CLOSE_FAILED"
+                ? {
+                    status: "FAILED" as const,
+                    stateExpiresAt: null,
+                  }
+                : {};
 
-        const [updated] = await tx
-          .update(orders)
-          .set({
-            ...terminalUpdate,
-            paymentIssueResolvedAt: now,
-            paymentIssueResolution: input.resolution,
-            updatedAt: now,
-          })
-          .where(
-            and(
-              eq(orders.id, order.id),
-              eq(orders.paymentModel, "DIRECT_PAY_ON_DELIVERY"),
-            ),
-          )
-          .returning();
+          const [updated] = await tx
+            .update(orders)
+            .set({
+              ...terminalUpdate,
+              paymentIssueResolvedAt: now,
+              paymentIssueResolution: input.resolution,
+              updatedAt: now,
+            })
+            .where(
+              and(
+                eq(orders.id, order.id),
+                eq(orders.paymentModel, "DIRECT_PAY_ON_DELIVERY"),
+              ),
+            )
+            .returning();
 
-        if (!updated) {
-          throw new TRPCError({
-            code: "CONFLICT",
-            message: "Order state changed before the issue could be resolved.",
+          if (!updated) {
+            throw new TRPCError({
+              code: "CONFLICT",
+              message:
+                "Order state changed before the issue could be resolved.",
+            });
+          }
+
+          const action =
+            input.outcome === "COMPLETE_PAID"
+              ? "DIRECT_ORDER_COMPLETED"
+              : input.outcome === "CLOSE_FAILED"
+                ? "DIRECT_ORDER_FAILED"
+                : "DIRECT_PAYMENT_ISSUE_RESOLVED";
+
+          await tx.insert(paymentAdminActionLogs).values({
+            adminId: ctx.user.id,
+            action,
+            orderId: order.id,
+            fromState: order.status,
+            toState:
+              input.outcome === "NOTE_ONLY" ? "RESOLVED" : updated.status,
+            createdAt: now,
           });
-        }
 
-        const action =
-          input.outcome === "COMPLETE_PAID"
-            ? "DIRECT_ORDER_COMPLETED"
-            : input.outcome === "CLOSE_FAILED"
-              ? "DIRECT_ORDER_FAILED"
-              : "DIRECT_PAYMENT_ISSUE_RESOLVED";
-
-        await tx.insert(paymentAdminActionLogs).values({
-          adminId: ctx.user.id,
-          action,
-          orderId: order.id,
-          fromState: order.status,
-          toState: input.outcome === "NOTE_ONLY" ? "RESOLVED" : updated.status,
-          createdAt: now,
-        });
-
-        return { success: true, order: updated, alreadyResolved: false };
-      });
+          return { success: true, order: updated, alreadyResolved: false };
+        }),
+      );
     }),
 
   adminConfirmPayment: adminProcedure
