@@ -12,10 +12,11 @@ import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
 import { z, ZodError } from "zod/v4";
 
-import { eq } from "@acme/db";
+import { eq, sql } from "@acme/db";
 import { db } from "@acme/db/client";
 import { profiles } from "@acme/db/schema";
 
+import { orderRealtimeMessage } from "./services/order-realtime";
 import { getRequestAuthSource } from "./services/request-auth";
 
 /**
@@ -129,22 +130,42 @@ export const createTRPCRouter = t.router;
  * You can remove this if you don't like it, but it can help catch unwanted waterfalls by simulating
  * network latency that would occur in production but not in local development.
  */
-const timingMiddleware = t.middleware(async ({ next, path }) => {
-  const start = Date.now();
+const timingMiddleware = t.middleware(
+  async ({ next, path, type, ctx, getRawInput }) => {
+    const start = Date.now();
 
-  if (t._config.isDev) {
-    // artificial delay in dev 100-500ms
-    const waitMs = Math.floor(Math.random() * 400) + 100;
-    await new Promise((resolve) => setTimeout(resolve, waitMs));
-  }
+    if (t._config.isDev) {
+      // artificial delay in dev 100-500ms
+      const waitMs = Math.floor(Math.random() * 400) + 100;
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+    }
 
-  const result = await next();
+    const result = await next();
 
-  const end = Date.now();
-  console.log(`[TRPC] ${path} took ${end - start}ms to execute`);
+    // Publish after the business transaction commits. Client channel INSERT
+    // authorization is cached at join time and cannot enforce per-event roles.
+    // Protected mutations enforce those roles before a hint can reach this path.
+    if (result.ok && type === "mutation" && ctx.user) {
+      try {
+        const message = orderRealtimeMessage(path, await getRawInput());
+        if (message) {
+          await ctx.db.execute(sql`select realtime.send(
+          ${JSON.stringify(message.payload)}::text::jsonb,
+          ${message.event}, ${message.topic}, true
+        )`);
+        }
+      } catch (error) {
+        // A failed refresh hint must not make a committed payment look failed.
+        console.warn(`[Realtime] Could not publish ${path}:`, error);
+      }
+    }
 
-  return result;
-});
+    const end = Date.now();
+    console.log(`[TRPC] ${path} took ${end - start}ms to execute`);
+
+    return result;
+  },
+);
 
 /**
  * Public (unauthed) procedure

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 
 import { useOrderRealtime } from "~/hooks/use-order-realtime";
 import { useTRPC } from "~/trpc/react";
@@ -30,9 +30,6 @@ export function GlobalTracker() {
   const orderId = activeOrder?.id;
 
   const { broadcastLocation } = useOrderRealtime(orderId ?? "");
-  const { mutateAsync: updateLocation } = useMutation(
-    trpc.order.updateLocation.mutationOptions(),
-  );
   const latestLocationRef = useRef<[number, number] | null>(null);
 
   useEffect(() => {
@@ -66,16 +63,13 @@ export function GlobalTracker() {
 
       const [latitude, longitude] = currentLocation;
       void broadcastLocation({ latitude, longitude });
-      void updateLocation({ orderId, latitude, longitude }).catch((error) =>
-        console.error("GlobalTracker persisting location error:", error),
-      );
     }, 5000);
 
     return () => {
       navigator.geolocation.clearWatch(watchId);
       window.clearInterval(intervalId);
     };
-  }, [broadcastLocation, orderId, updateLocation]);
+  }, [broadcastLocation, orderId]);
 
   return null;
 }

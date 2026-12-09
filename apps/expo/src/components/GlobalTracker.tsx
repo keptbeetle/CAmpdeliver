@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 
 import type {
   AppCoordinates,
@@ -46,9 +46,6 @@ export function GlobalTracker() {
   const orderId = activeOrder?.id;
 
   const { broadcastLocation } = useOrderRealtime(orderId ?? "");
-  const { mutateAsync: updateLocation } = useMutation(
-    trpc.order.updateLocation.mutationOptions(),
-  );
   const latestLocationRef = useRef<AppCoordinates | null>(null);
 
   useEffect(() => {
@@ -75,9 +72,6 @@ export function GlobalTracker() {
         if (!coordinates) return;
 
         void broadcastLocation(coordinates);
-        void updateLocation({ orderId, ...coordinates }).catch((error) =>
-          console.error("GlobalTracker updateLocation error:", error),
-        );
       }, 5000);
     };
 
@@ -90,7 +84,7 @@ export function GlobalTracker() {
       locationSubscription?.remove();
       if (intervalId) clearInterval(intervalId);
     };
-  }, [broadcastLocation, hasSession, orderId, updateLocation]);
+  }, [broadcastLocation, hasSession, orderId]);
 
   return null;
 }
