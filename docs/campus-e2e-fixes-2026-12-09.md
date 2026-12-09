@@ -9,20 +9,41 @@ rebuilt APK completes the campus suite, including the untouched 30-minute test.
 | Finding                                                    | Change                                                                                                                                                       | Focused verification                                                                                                              |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
 | Cached presence decides alerts after movement              | Opted-in background recipients always perform a live eligibility check                                                                                       | Eight eligibility tests passed                                                                                                    |
-| No alert when entering a canteen with a pending quest      | Register selected canteen geofences; query pending eligible quests on entry and foreground location changes; share per-account deduplication with push       | Thirteen client tests and ten private-QA API checks passed                                                                        |
+| No alert when entering a canteen with a pending quest      | Register selected canteen geofences; query pending eligible quests on entry and foreground location changes; share per-account deduplication with push       | Thirteen entry/deduplication tests, four native-to-API adapter tests and ten private-QA API checks passed                         |
 | Transient location failure drops a background alert        | Request a fresh precise fix, with three bounded attempts and backoff                                                                                         | Six location adapter tests passed; aged native verification pending                                                               |
 | Client broadcasts rejected by private-channel write policy | Authorized API mutations publish private database broadcasts after commit; clients subscribe without direct publishing                                       | Four mapping tests and seven live transport/API checks passed                                                                     |
 | Terminal orders accept chat messages through the API       | Lock and verify active assigned order status before inserting a message                                                                                      | Nine private-QA API checks passed                                                                                                 |
 | Timestamps shift with server time zone                     | Match the twelve legacy UTC timestamp columns to their actual PostgreSQL type                                                                                | Three time-zone tests and five live API comparisons passed; no stored data altered                                                |
 | Android reports no dialer                                  | Add a scoped `VIEW` / `tel` package visibility query                                                                                                         | Three plugin tests and Expo manifest introspection passed; APK dialer check pending                                               |
-| Unknown canteen appears active                             | Resolve catalog loading, errors and missing IDs before rendering menu or checkout                                                                            | Typecheck and targeted lint passed; native link check pending                                                                     |
-| Admin sign-out intermittently loops navigation             | Root protected routes own signed-out removal; cancel identity queries and clear cache after old screens unmount; remove competing sign-in/sign-out redirects | Typecheck and targeted lint passed; repeated native sign-out pending                                                              |
+| Unknown canteen appears active                             | Resolve catalog loading, errors and missing IDs before rendering menu or checkout                                                                            | Native invalid-link check, typecheck and targeted lint passed                                                                     |
+| Admin sign-out intermittently loops navigation             | Root protected routes own signed-out removal; cancel identity queries and clear cache after old screens unmount; remove competing sign-in/sign-out redirects | Five repeated native admin sign-outs, student sign-out, identity restoration, typecheck and targeted lint passed                  |
 | Admin closure deadlocks during GPS updates                 | GPS writes take the same order lock as closure; retry whole rolled-back admin transactions for deadlock/serialization failures; coalesce client updates      | Three retry tests and four live concurrent closures passed (32 GPS requests, eight admin requests, one closure audit record each) |
 
 The concurrent checks accept GPS rejection after an order becomes terminal.
 They do not treat that rejection as a failed delivery. The precise historical
 three-process deadlock sequence and the original intermittent navigation loop
 were not independently reproduced during these focused checks.
+
+## Rerun progress
+
+All six native campus deliveries (89 step checks) and all 36 API routes passed.
+The 48 direct-payment/role API checks, 17 admin CRUD checks, 21 API smoke checks,
+and 11 auth/inventory/concurrency checks passed. The inactive-canteen check
+initially expected the wrong error code; its original observation is retained.
+
+A first notification setup attempt changed availability through the API while
+the app retained its previous cached preference. It lacked the required native
+heartbeat and was archived as invalid setup. Restoring the app established the
+precondition and the Amul dwell control passed. Further review caught full Expo
+location metadata being passed to a strict API input. The client now sends only
+latitude and longitude, covered by four additional adapter tests. The rebuilt
+APK is installed for the remaining notification and exception checks.
+
+There are now 135 passing unit/helper tests. The native happy-path journeys and
+the subsequent notification phase have separate APK identities in the local
+report. The projection change leaves the tested two-field foreground requests
+unchanged. Native background/entry, contact, concurrent admin and aged push
+acceptance checks remain in progress.
 
 ## Verification boundaries
 
