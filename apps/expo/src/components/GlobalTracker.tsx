@@ -57,7 +57,10 @@ export function GlobalTracker() {
     const tracking = { cancelled: false };
 
     const startTracking = async () => {
-      if (!(await locationService.hasForegroundPermission()) || tracking.cancelled)
+      if (
+        !(await locationService.hasForegroundPermission()) ||
+        tracking.cancelled
+      )
         return;
 
       locationSubscription = await locationService.watchPosition(
