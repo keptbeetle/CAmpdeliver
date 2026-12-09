@@ -69,6 +69,10 @@ export function classifyDeliveryQuestAlert({
   canteenLongitude: number;
   pickupRadiusMetres: number;
 }): DeliveryQuestAlertMode {
+  // A recent foreground fix cannot establish where a backgrounded user is now.
+  // Both cached-inside and cached-outside users need the same device check.
+  if (backgroundAlertsEnabled) return "BACKGROUND_CHECK";
+
   const hasFreshPresence =
     latitude !== null &&
     longitude !== null &&
@@ -76,7 +80,7 @@ export function classifyDeliveryQuestAlert({
     presenceUpdatedAt > presenceCutoff;
 
   if (!hasFreshPresence) {
-    return backgroundAlertsEnabled ? "BACKGROUND_CHECK" : "NONE";
+    return "NONE";
   }
 
   return distanceMetres(
