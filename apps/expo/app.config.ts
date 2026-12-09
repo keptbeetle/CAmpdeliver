@@ -54,6 +54,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   plugins: [
     "./plugins/with-vercel-dns-fallback.cjs",
+    "./plugins/with-dialer-queries.cjs",
     "expo-router",
     "expo-font",
     "expo-secure-store",
