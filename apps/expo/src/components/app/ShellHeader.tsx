@@ -53,9 +53,9 @@ export function ShellHeader({
       await clearPushToken().catch((error: unknown) =>
         console.warn("Unable to unregister push notifications:", error),
       );
-      await supabase.auth.signOut();
       setOpen(false);
-      router.replace("/auth" as never);
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
     } finally {
       setSigningOut(false);
     }
