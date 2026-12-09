@@ -359,6 +359,70 @@ export const orderRouter = {
         });
     }),
 
+  nearbyQuestAlerts: protectedProcedure
+    .input(
+      z
+        .object({
+          latitude: z.number().finite().min(-90).max(90),
+          longitude: z.number().finite().min(-180).max(180),
+          canteenId: z.string().uuid().optional(),
+        })
+        .strict(),
+    )
+    .query(async ({ ctx, input }) => {
+      const database = await getPaymentSchemaReadiness();
+      if (!database.ready) return [];
+      const selected = ctx.profile.deliveryCanteenIds;
+      if (!ctx.profile.deliveryNotificationsEnabled || selected.length === 0)
+        return [];
+      const now = new Date();
+      const candidates = await ctx.db
+        .select({
+          orderId: orders.id,
+          canteenId: canteens.id,
+          canteenName: orders.canteenName,
+          latitude: orders.canteenLatitude,
+          longitude: orders.canteenLongitude,
+          radius: canteens.radius,
+          deliveryFeePaise: orders.deliveryFee,
+          expiresAt: orders.stateExpiresAt,
+        })
+        .from(orders)
+        .innerJoin(canteens, eq(orders.canteenId, canteens.id))
+        .where(
+          and(
+            eq(orders.status, "BROADCASTED"),
+            eq(orders.paymentModel, "DIRECT_PAY_ON_DELIVERY"),
+            ne(orders.buyerId, ctx.user.id),
+            eq(canteens.isActive, true),
+            inArray(canteens.id, selected),
+            gt(orders.stateExpiresAt, now),
+            input.canteenId ? eq(canteens.id, input.canteenId) : undefined,
+          ),
+        );
+      return candidates.flatMap((candidate) => {
+        if (
+          !candidate.expiresAt ||
+          distanceMetres(
+            input.latitude,
+            input.longitude,
+            candidate.latitude,
+            candidate.longitude,
+          ) > candidate.radius
+        )
+          return [];
+        return [
+          {
+            orderId: candidate.orderId,
+            canteenId: candidate.canteenId,
+            canteenName: candidate.canteenName,
+            deliveryFeePaise: candidate.deliveryFeePaise,
+            expiresAtMs: candidate.expiresAt.getTime(),
+          },
+        ];
+      });
+    }),
+
   createOrder: protectedProcedure
     .input(createOrderInputSchema)
     .mutation(async ({ ctx, input }) => {

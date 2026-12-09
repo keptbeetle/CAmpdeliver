@@ -12,6 +12,7 @@
     "format": "prettier --check . --ignore-path ../../.gitignore --ignore-path .prettierignore",
     "lint": "eslint --flag unstable_native_nodejs_ts_config",
     "typecheck": "tsc --noEmit",
+    "test:notifications": "node --experimental-strip-types --test scripts/quest-*.test.mjs",
     "with-env": "node ./scripts/with-branch-env.mjs",
     "dev:web": "pnpm with-env expo start --web",
     "export:web": "pnpm with-env expo export --platform web",

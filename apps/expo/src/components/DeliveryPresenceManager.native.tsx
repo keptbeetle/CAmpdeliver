@@ -4,6 +4,8 @@ import * as Location from "expo-location";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
 import type { LocationSubscription } from "~/platform/location.types";
+import { checkNearbyQuestAlerts } from "~/background/quest-alerts.native";
+import { syncQuestGeofences } from "~/background/quest-geofence-task.native";
 import { locationService } from "~/platform/location";
 import { useAuthSession } from "~/providers/AuthSessionProvider";
 import { trpc } from "~/utils/api";
@@ -17,10 +19,63 @@ export function DeliveryPresenceManager() {
     ...trpc.auth.getMyProfile.queryOptions(),
     enabled: Boolean(session),
   });
+  const { data: canteens } = useQuery({
+    ...trpc.canteen.listActive.queryOptions(),
+    enabled: Boolean(session),
+  });
   const { mutateAsync: updatePresence } = useMutation(
     trpc.auth.updateDeliveryPresence.mutationOptions(),
   );
   const lastSentAt = useRef(0);
+  const userId = session?.user.id;
+  const selection = profile?.deliveryCanteenIds.join(",") ?? "";
+
+  useEffect(() => {
+    const selected = new Set(selection.split(","));
+    const enabled =
+      userId &&
+      profile?.deliveryNotificationsEnabled &&
+      profile.nearbyQuestAlertsEnabled;
+    const config = enabled
+      ? {
+          userId,
+          regions: (canteens ?? [])
+            .filter((c) => selected.has(c.id))
+            .map((c) => ({
+              identifier: c.id,
+              latitude: c.latitude,
+              longitude: c.longitude,
+              radius: c.radius,
+              notifyOnEnter: true,
+              notifyOnExit: false,
+            })),
+        }
+      : null;
+    const configure = () => {
+      void syncQuestGeofences(config).catch((error: unknown) =>
+        console.warn("Could not configure quest entry alerts:", error),
+      );
+    };
+    configure();
+    const foregroundSubscription = AppState.addEventListener(
+      "change",
+      (state) => {
+        if (state === "active") configure();
+      },
+    );
+    return () => {
+      foregroundSubscription.remove();
+      void syncQuestGeofences(null).catch((error: unknown) =>
+        console.warn("Could not remove quest entry alerts:", error),
+      );
+    };
+  }, [
+    canteens,
+    selection,
+    userId,
+    profile?.deliveryNotificationsEnabled,
+    profile?.nearbyQuestAlertsEnabled,
+  ]);
 
   useEffect(() => {
     let cancelled = false;
@@ -60,6 +115,15 @@ export function DeliveryPresenceManager() {
       try {
         await updatePresence(coords);
         lastSentAt.current = Date.now();
+        // Cleanup may run while the presence request is awaiting the network.
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+        if (profile.nearbyQuestAlertsEnabled && !cancelled) {
+          await checkNearbyQuestAlerts(coords, {
+            userId: session.user.id,
+          }).catch((error: unknown) =>
+            console.warn("Could not check nearby quest alerts:", error),
+          );
+        }
       } catch (error) {
         console.warn("Could not refresh delivery presence:", error);
       } finally {
@@ -136,7 +200,12 @@ export function DeliveryPresenceManager() {
       stopWatch();
       appStateSubscription.remove();
     };
-  }, [profile?.deliveryNotificationsEnabled, session, updatePresence]);
+  }, [
+    profile?.deliveryNotificationsEnabled,
+    profile?.nearbyQuestAlertsEnabled,
+    session,
+    updatePresence,
+  ]);
 
   return null;
 }

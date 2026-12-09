@@ -110,6 +110,9 @@ jobs:
           apps/expo/scripts/resolve-backend-url.test.mjs
           apps/expo/scripts/vercel-dns-fallback.test.mjs
 
+      - name: Test quest notification entry and deduplication
+        run: pnpm -F @acme/expo test:notifications
+
       - name: Resolve branch-aware Vercel backend
         id: backend
         env:

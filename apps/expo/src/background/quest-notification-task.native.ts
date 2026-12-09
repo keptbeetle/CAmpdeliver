@@ -1,18 +1,12 @@
 import { Platform } from "react-native";
 import * as Location from "expo-location";
 import * as Notifications from "expo-notifications";
-import * as SecureStore from "expo-secure-store";
 import * as TaskManager from "expo-task-manager";
 
-import { ensureAndroidNotificationChannel } from "~/platform/push-registration";
+import { checkNearbyQuestAlerts } from "./quest-alerts.native";
+import { getQuestLocation } from "./quest-location.native";
 
 const QUEST_NOTIFICATION_TASK = "CAMPDELIVER_QUEST_NOTIFICATION_TASK_V1";
-const DEDUPE_KEY = "campdeliver.quest-notifications.v1";
-const DEDUPE_RETENTION_MS = 2 * 60 * 60 * 1000;
-const LOCATION_TIMEOUT_MS = 10_000;
-const LAST_KNOWN_MAX_AGE_MS = 30_000;
-const LAST_KNOWN_REQUIRED_ACCURACY_METRES = 50;
-
 interface QuestCandidate {
   type: "NEW_QUEST_CANDIDATE";
   orderId: string;
@@ -87,84 +81,6 @@ function parseCandidate(
   };
 }
 
-function distanceMetres(
-  latitudeA: number,
-  longitudeA: number,
-  latitudeB: number,
-  longitudeB: number,
-) {
-  const toRadians = (value: number) => (value * Math.PI) / 180;
-  const earthRadiusMetres = 6_371_000;
-  const latitudeDelta = toRadians(latitudeB - latitudeA);
-  const longitudeDelta = toRadians(longitudeB - longitudeA);
-  const a =
-    Math.sin(latitudeDelta / 2) ** 2 +
-    Math.cos(toRadians(latitudeA)) *
-      Math.cos(toRadians(latitudeB)) *
-      Math.sin(longitudeDelta / 2) ** 2;
-  return 2 * earthRadiusMetres * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
-
-async function getCurrentLocation() {
-  const lastKnown = await Location.getLastKnownPositionAsync({
-    maxAge: LAST_KNOWN_MAX_AGE_MS,
-    requiredAccuracy: LAST_KNOWN_REQUIRED_ACCURACY_METRES,
-  });
-  if (lastKnown) return lastKnown;
-
-  const timeoutRef: { id?: ReturnType<typeof setTimeout> } = {};
-  try {
-    return await Promise.race([
-      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
-      new Promise<never>((_, reject) => {
-        timeoutRef.id = setTimeout(
-          () => reject(new Error("Background quest location timed out")),
-          LOCATION_TIMEOUT_MS,
-        );
-      }),
-    ]);
-  } finally {
-    if (timeoutRef.id !== undefined) clearTimeout(timeoutRef.id);
-  }
-}
-
-async function wasAlreadyNotified(orderId: string) {
-  const raw = await SecureStore.getItemAsync(DEDUPE_KEY);
-  if (!raw) return false;
-  try {
-    const entries = JSON.parse(raw) as Record<string, number>;
-    const notifiedAt = entries[orderId];
-    return (
-      typeof notifiedAt === "number" &&
-      Date.now() - notifiedAt < DEDUPE_RETENTION_MS
-    );
-  } catch {
-    return false;
-  }
-}
-
-async function rememberNotification(orderId: string) {
-  const now = Date.now();
-  let entries: Record<string, number> = {};
-  const raw = await SecureStore.getItemAsync(DEDUPE_KEY);
-  if (raw) {
-    try {
-      entries = JSON.parse(raw) as Record<string, number>;
-    } catch {
-      entries = {};
-    }
-  }
-
-  const retained = Object.fromEntries(
-    Object.entries(entries).filter(
-      ([, timestamp]) =>
-        typeof timestamp === "number" && now - timestamp < DEDUPE_RETENTION_MS,
-    ),
-  );
-  retained[orderId] = now;
-  await SecureStore.setItemAsync(DEDUPE_KEY, JSON.stringify(retained));
-}
-
 if (
   Platform.OS === "android" &&
   !TaskManager.isTaskDefined(QUEST_NOTIFICATION_TASK)
@@ -186,36 +102,13 @@ if (
       const backgroundLocation = await Location.getBackgroundPermissionsAsync();
       if (backgroundLocation.status !== Location.PermissionStatus.GRANTED)
         return;
-      if (await wasAlreadyNotified(candidate.orderId)) return;
 
       try {
-        const location = await getCurrentLocation();
-        const distance = distanceMetres(
-          location.coords.latitude,
-          location.coords.longitude,
-          candidate.canteenLatitude,
-          candidate.canteenLongitude,
-        );
-        if (distance > candidate.pickupRadiusMetres) return;
-
-        await ensureAndroidNotificationChannel();
-        await Notifications.scheduleNotificationAsync({
-          content: {
-            title: "New delivery quest",
-            body: `Pickup at ${candidate.canteenName}. Earn \u20b9${(
-              candidate.deliveryFeePaise / 100
-            ).toFixed(2)}.`,
-            data: {
-              orderId: candidate.orderId,
-              canteenId: candidate.canteenId,
-              type: "NEW_QUEST",
-              url: candidate.url,
-            },
-            sound: "default",
-          },
-          trigger: { channelId: "default" },
+        const location = await getQuestLocation();
+        await checkNearbyQuestAlerts(location.coords, {
+          canteenId: candidate.canteenId,
+          orderId: candidate.orderId,
         });
-        await rememberNotification(candidate.orderId);
       } catch (taskError) {
         console.warn("Background quest alert check failed:", taskError);
       }

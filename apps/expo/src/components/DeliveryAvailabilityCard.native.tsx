@@ -119,7 +119,7 @@ export function DeliveryAvailabilityCard() {
       if (backgroundPermission.status !== Location.PermissionStatus.GRANTED) {
         Alert.alert(
           "Background location is required for quest alerts",
-          'Set Location to "Allow all the time" so Android can wake CAmpDeliver for a single canteen-proximity check when a quest is broadcast while the app is not on screen. CAmpDeliver does not continuously track your location in the background.',
+          'Set Location to "Allow all the time" so CAmpDeliver can check nearby quests when a selected canteen broadcasts or you enter its pickup area. CAmpDeliver does not continuously track your location in the background.',
           [
             { text: "Not now", style: "cancel" },
             {
@@ -184,8 +184,8 @@ export function DeliveryAvailabilityCard() {
         <View style={styles.rowCopy}>
           <Text style={styles.rowTitle}>Notify me about nearby quests</Text>
           <Text style={styles.rowDescription}>
-            Android checks your location once when a selected canteen broadcasts
-            a quest, including while CAmpDeliver is not on screen.
+            Get alerts when a selected canteen broadcasts nearby or you enter
+            its pickup area while a quest is available.
           </Text>
         </View>
         <Switch
