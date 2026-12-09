@@ -46,7 +46,8 @@ export async function checkNearbyQuestAlerts(
   if (permission.status !== Notifications.PermissionStatus.GRANTED) return 0;
 
   const candidates = await apiClient.order.nearbyQuestAlerts.query({
-    ...coordinates,
+    latitude: coordinates.latitude,
+    longitude: coordinates.longitude,
     canteenId: options.canteenId,
   });
   let notified = 0;
