@@ -2,12 +2,13 @@ import type { TRPCRouterRecord } from "@trpc/server";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod/v4";
 
-import { and, desc, eq, inArray, sql } from "@acme/db";
+import { and, desc, eq, inArray, isNotNull, sql } from "@acme/db";
 import { db } from "@acme/db/client";
 import {
   orderPayments,
   orders,
   orderSettlements,
+  paymentAdminActionLogs,
   platformPaymentSettings,
   platformPaymentSettingsHistory,
   profiles,
@@ -17,27 +18,40 @@ import { expireStaleOrders } from "../services/order-expiry";
 import {
   expiresFromNow,
   getPaymentConfig,
+  isValidTransactionReference,
   isValidUpiId,
+  maskTransactionReference,
   normalizeTransactionReference,
   normalizeUpiId,
   normalizeUpiPayeeName,
 } from "../services/payment-config";
 import {
-  DEFAULT_UPI_PAYEE_NAME,
   getPaymentDestination,
   getPaymentDestinationHistory,
   PAYMENT_SETTINGS_ID,
 } from "../services/payment-destination";
 import {
+  canAdminCompleteDirectOrder,
+  canAdminFailDirectOrder,
   canSubmitPaymentReference,
   settlementRequestDisposition,
 } from "../services/payment-policy";
 import { getPaymentSchemaReadiness } from "../services/payment-schema-readiness";
+import { hasAdminFinancialConflict } from "../services/payment-security";
 import { sendExpoPushNotifications } from "../services/push-notification";
 import { adminProcedure, protectedProcedure } from "../trpc";
 
 const orderIdInput = z.object({ orderId: z.string().uuid() }).strict();
-const referenceSchema = z.string().trim().min(5).max(80);
+const referenceSchema = z
+  .string()
+  .trim()
+  .min(5)
+  .max(80)
+  .transform(normalizeTransactionReference)
+  .refine(
+    isValidTransactionReference,
+    "Use only letters, numbers, dots, dashes, underscores, or slashes in the transaction reference.",
+  );
 const paymentDestinationInput = z
   .object({
     upiId: z
@@ -56,6 +70,28 @@ const paymentDestinationInput = z
   })
   .strict();
 const REQUESTED_SETTLEMENT_STATUSES = ["PENDING", "ON_HOLD", "FAILED"] as const;
+
+function assertAdminCanReconcileOrder(
+  adminId: string,
+  order: { buyerId: string; delivererId: string | null },
+) {
+  if (hasAdminFinancialConflict(adminId, order.buyerId, order.delivererId)) {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message:
+        "Another administrator must handle financial actions for an order where you are the buyer or deliverer.",
+    });
+  }
+}
+
+function isUniqueConstraintViolation(error: unknown) {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: unknown }).code === "23505"
+  );
+}
 
 async function requirePaymentSchemaReady() {
   const database = await getPaymentSchemaReadiness();
@@ -102,7 +138,7 @@ async function notifyAdmins(
   }
 }
 
-async function getAdminQueueContext() {
+async function getAdminQueueContext(adminId: string) {
   const [pendingPayments, refunds, pendingSettlements] = await Promise.all([
     db
       .select()
@@ -142,6 +178,11 @@ async function getAdminQueueContext() {
     ]);
     return {
       ...payment,
+      conflictOfInterest: hasAdminFinancialConflict(
+        adminId,
+        order.buyerId,
+        order.delivererId,
+      ),
       order: {
         id: order.id,
         status: order.status,
@@ -170,6 +211,11 @@ async function getAdminQueueContext() {
     if (!order) return null;
     return {
       ...settlement,
+      conflictOfInterest: hasAdminFinancialConflict(
+        adminId,
+        order.buyerId,
+        settlement.delivererId,
+      ),
       deliverer,
       order: {
         id: order.id,
@@ -196,16 +242,11 @@ export const paymentRouter = {
   config: protectedProcedure.query(async () => {
     const config = getPaymentConfig();
     const database = await getPaymentSchemaReadiness();
-    const destination = database.ready
-      ? await getPaymentDestination()
-      : { upiId: null, upiPayeeName: DEFAULT_UPI_PAYEE_NAME, updatedAt: null };
     return {
+      paymentModel: "DIRECT_PAY_ON_DELIVERY" as const,
       deliveryFeePaise: config.deliveryFeePaise,
-      platformFeePaise: config.platformFeePaise,
-      upiId: destination.upiId,
-      upiPayeeName: destination.upiPayeeName,
-      paymentDestinationUpdatedAt: destination.updatedAt,
-      manualVerification: true as const,
+      platformFeePaise: 0,
+      directPayOnDelivery: true as const,
       databaseReady: database.ready,
       schemaVersion: database.version,
     };
@@ -327,6 +368,13 @@ export const paymentRouter = {
             message: "Order not found",
           });
         }
+        if (order.paymentModel !== "LEGACY") {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message:
+              "Direct Pay on Delivery orders do not use platform payment methods.",
+          });
+        }
         if (order.buyerId !== ctx.user.id) {
           throw new TRPCError({
             code: "FORBIDDEN",
@@ -440,6 +488,13 @@ export const paymentRouter = {
             message: "Order not found",
           });
         }
+        if (order.paymentModel !== "LEGACY") {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message:
+              "Direct Pay on Delivery orders do not accept transaction references.",
+          });
+        }
         if (order.buyerId !== ctx.user.id) {
           throw new TRPCError({
             code: "FORBIDDEN",
@@ -489,6 +544,16 @@ export const paymentRouter = {
         ) {
           return { success: true, alreadySubmitted: true };
         }
+        if (
+          payment.status === "REJECTED" &&
+          payment.submittedUtr === normalized
+        ) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message:
+              "Submit a different transaction reference after rejection.",
+          });
+        }
         if (!["AWAITING_PAYMENT", "REJECTED"].includes(payment.status)) {
           throw new TRPCError({
             code: "BAD_REQUEST",
@@ -499,7 +564,17 @@ export const paymentRouter = {
         const [duplicate] = await tx
           .select({ id: orderPayments.id })
           .from(orderPayments)
-          .where(eq(orderPayments.submittedUtr, normalized))
+          .where(
+            and(
+              eq(orderPayments.submittedUtr, normalized),
+              inArray(orderPayments.status, [
+                "PENDING_VERIFICATION",
+                "PAID",
+                "REFUND_REQUIRED",
+                "REFUNDED",
+              ]),
+            ),
+          )
           .limit(1);
         if (duplicate && duplicate.id !== payment.id) {
           throw new TRPCError({
@@ -508,16 +583,26 @@ export const paymentRouter = {
           });
         }
 
-        await tx
-          .update(orderPayments)
-          .set({
-            status: "PENDING_VERIFICATION",
-            submittedUtr: normalized,
-            submittedAt: now,
-            rejectionReason: null,
-            updatedAt: now,
-          })
-          .where(eq(orderPayments.id, payment.id));
+        try {
+          await tx
+            .update(orderPayments)
+            .set({
+              status: "PENDING_VERIFICATION",
+              submittedUtr: normalized,
+              submittedAt: now,
+              rejectionReason: null,
+              updatedAt: now,
+            })
+            .where(eq(orderPayments.id, payment.id));
+        } catch (error) {
+          if (isUniqueConstraintViolation(error)) {
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "This transaction reference has already been submitted.",
+            });
+          }
+          throw error;
+        }
 
         if (!order.purchasedAt) {
           await tx
@@ -568,21 +653,61 @@ export const paymentRouter = {
         paidSettlements: 0,
         completedDeliveries: 0,
         recent: [],
+        directEarnings: 0,
+        completedDirectDeliveries: [],
       };
     }
 
-    const settlements = await ctx.db
-      .select()
-      .from(orderSettlements)
-      .where(eq(orderSettlements.delivererId, ctx.user.id))
-      .orderBy(desc(orderSettlements.createdAt));
+    const [settlements, directOrders] = await Promise.all([
+      ctx.db
+        .select()
+        .from(orderSettlements)
+        .where(eq(orderSettlements.delivererId, ctx.user.id))
+        .orderBy(desc(orderSettlements.createdAt)),
+      ctx.db
+        .select()
+        .from(orders)
+        .where(
+          and(
+            eq(orders.delivererId, ctx.user.id),
+            eq(orders.status, "DELIVERED"),
+            eq(orders.paymentModel, "DIRECT_PAY_ON_DELIVERY"),
+            isNotNull(orders.paymentReceivedAt),
+          ),
+        )
+        .orderBy(desc(orders.deliveredAt)),
+    ]);
+
+    const directEarnings = directOrders.reduce(
+      (total, order) => total + order.deliveryFee,
+      0,
+    );
+    const legacyEarnings = settlements.reduce(
+      (total, settlement) => total + settlement.deliveryEarning,
+      0,
+    );
 
     return {
       databaseReady: true,
-      lifetimeEarnings: settlements.reduce(
-        (total, settlement) => total + settlement.deliveryEarning,
-        0,
-      ),
+      // Preserve delivery fees earned under the legacy model while all new
+      // earnings come directly from completed Pay on Delivery orders.
+      lifetimeEarnings: legacyEarnings + directEarnings,
+      directEarnings,
+      completedDeliveries: settlements.length + directOrders.length,
+      completedDirectDeliveries: directOrders.map((order) => ({
+        id: order.id,
+        canteenName: order.canteenName,
+        deliveryLocationName: order.deliveryLocationName,
+        foodPrice: order.foodPrice,
+        deliveryFee: order.deliveryFee,
+        totalAmount:
+          order.paymentModel === "DIRECT_PAY_ON_DELIVERY"
+            ? order.foodPrice + order.deliveryFee
+            : order.foodPrice + order.deliveryFee + order.platformFee,
+        deliveredAt: order.deliveredAt,
+        otpVerifiedAt: order.otpVerifiedAt,
+        paymentReceivedAt: order.paymentReceivedAt,
+      })),
       paidEarnings: settlements
         .filter((settlement) => settlement.status === "PAID")
         .reduce((total, settlement) => total + settlement.deliveryEarning, 0),
@@ -613,8 +738,20 @@ export const paymentRouter = {
       paidSettlements: settlements.filter(
         (settlement) => settlement.status === "PAID",
       ).length,
-      completedDeliveries: settlements.length,
-      recent: settlements.slice(0, 20),
+      recent: settlements.slice(0, 20).map((settlement) => ({
+        id: settlement.id,
+        orderId: settlement.orderId,
+        foodReimbursement: settlement.foodReimbursement,
+        deliveryEarning: settlement.deliveryEarning,
+        amountDue: settlement.amountDue,
+        status: settlement.status,
+        requestedAt: settlement.requestedAt,
+        paidAt: settlement.paidAt,
+        payoutReference: maskTransactionReference(settlement.payoutReference),
+        holdReason: settlement.holdReason,
+        createdAt: settlement.createdAt,
+        updatedAt: settlement.updatedAt,
+      })),
     };
   }),
 
@@ -643,6 +780,18 @@ export const paymentRouter = {
             code: "FORBIDDEN",
             message:
               "Only the deliverer who completed this order can request reimbursement.",
+          });
+        }
+        const [legacyOrder] = await tx
+          .select({ paymentModel: orders.paymentModel })
+          .from(orders)
+          .where(eq(orders.id, settlement.orderId))
+          .limit(1);
+        if (legacyOrder?.paymentModel !== "LEGACY") {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message:
+              "Direct Pay on Delivery orders do not use platform settlements.",
           });
         }
         const requestDisposition = settlementRequestDisposition(
@@ -709,37 +858,135 @@ export const paymentRouter = {
       return { success: true, ...result };
     }),
 
-  adminDashboard: adminProcedure.query(async () => {
+  adminDashboard: adminProcedure.query(async ({ ctx }) => {
     const database = await getPaymentSchemaReadiness();
     if (!database.ready) {
       return {
         databaseReady: false,
         summary: {
+          totalOrders: 0,
+          activeOrders: 0,
+          deliveredOrders: 0,
+          unresolvedIssues: 0,
           pendingPaymentVerifications: 0,
           refundsRequired: 0,
           pendingSettlements: 0,
           pendingSettlementAmount: 0,
           platformFeesEarned: 0,
         },
+        orderOperations: [],
         paymentVerifications: [],
         refunds: [],
         settlements: [],
       };
     }
 
-    const queues = await getAdminQueueContext();
-    const delivered = await db
-      .select({
-        platformFee: orders.platformFee,
-        paymentStatus: orderPayments.status,
-      })
-      .from(orders)
-      .leftJoin(orderPayments, eq(orderPayments.orderId, orders.id))
-      .where(eq(orders.status, "DELIVERED"));
+    const [queues, allOrders, profileRows] = await Promise.all([
+      getAdminQueueContext(ctx.user.id),
+      ctx.db.select().from(orders).orderBy(desc(orders.createdAt)).limit(100),
+      ctx.db
+        .select({
+          id: profiles.id,
+          name: profiles.name,
+          email: profiles.email,
+          phoneNumber: profiles.phoneNumber,
+        })
+        .from(profiles),
+    ]);
+
+    const profileMap = new Map(profileRows.map((p) => [p.id, p]));
+
+    const orderOperations = allOrders.map((order) => {
+      const buyerProfile = profileMap.get(order.buyerId);
+      const buyer = {
+        id: order.buyerId,
+        name: buyerProfile?.name ?? "Unknown Buyer",
+        email: buyerProfile?.email ?? order.buyerId,
+        phoneNumber: buyerProfile?.phoneNumber ?? null,
+      };
+      const delivererProfile = order.delivererId
+        ? profileMap.get(order.delivererId)
+        : null;
+      const deliverer = order.delivererId
+        ? {
+            id: order.delivererId,
+            name: delivererProfile?.name ?? "Unknown Deliverer",
+            email: delivererProfile?.email ?? order.delivererId,
+            phoneNumber: delivererProfile?.phoneNumber ?? null,
+          }
+        : null;
+
+      const hasIssue = Boolean(
+        order.paymentIssueAt ??
+          (order.status === "PAYMENT_DUE" &&
+            order.stateExpiresAt !== null &&
+            order.stateExpiresAt < new Date()),
+      );
+
+      return {
+        id: order.id,
+        status: order.status,
+        paymentModel: order.paymentModel,
+        items: order.items,
+        canteenId: order.canteenId,
+        canteenName: order.canteenName,
+        canteenLatitude: order.canteenLatitude,
+        canteenLongitude: order.canteenLongitude,
+        deliveryLocationName: order.deliveryLocationName,
+        deliveryLatitude: order.deliveryLatitude,
+        deliveryLongitude: order.deliveryLongitude,
+        foodPrice: order.foodPrice,
+        deliveryFee: order.deliveryFee,
+        platformFee: order.platformFee,
+        totalAmount:
+          order.paymentModel === "DIRECT_PAY_ON_DELIVERY"
+            ? order.foodPrice + order.deliveryFee
+            : order.foodPrice + order.deliveryFee + order.platformFee,
+        buyer,
+        deliverer,
+        createdAt: order.createdAt,
+        acceptedAt: order.acceptedAt,
+        itemsAvailableAt: order.itemsAvailableAt,
+        updatedAt: order.updatedAt,
+        stateExpiresAt: order.stateExpiresAt,
+        purchasedAt: order.purchasedAt,
+        otpVerifiedAt: order.otpVerifiedAt,
+        paymentReceivedAt: order.paymentReceivedAt,
+        deliveredAt: order.deliveredAt,
+        cancelledAt: order.cancelledAt,
+        cancellationReason: order.cancellationReason,
+        cancelledBy: order.cancelledBy,
+        paymentIssueAt: order.paymentIssueAt,
+        paymentIssueReason: order.paymentIssueReason,
+        paymentIssueResolvedAt: order.paymentIssueResolvedAt,
+        paymentIssueResolution: order.paymentIssueResolution,
+        hasIssue,
+      };
+    });
+
+    const activeStatuses = [
+      "BROADCASTED",
+      "ACCEPTED",
+      "ITEM_AVAILABLE",
+      "PURCHASED",
+      "ON_THE_WAY",
+      "NEAR_YOU",
+      "PAYMENT_DUE",
+    ];
+
+    const delivered = allOrders.filter((o) => o.status === "DELIVERED");
+    const active = allOrders.filter((o) => activeStatuses.includes(o.status));
+    const unresolvedIssues = allOrders.filter(
+      (o) => Boolean(o.paymentIssueAt) && !o.paymentIssueResolvedAt,
+    );
 
     return {
       databaseReady: true,
       summary: {
+        totalOrders: allOrders.length,
+        activeOrders: active.length,
+        deliveredOrders: delivered.length,
+        unresolvedIssues: unresolvedIssues.length,
         pendingPaymentVerifications: queues.paymentVerifications.length,
         refundsRequired: queues.refunds.length,
         pendingSettlements: queues.settlements.length,
@@ -747,13 +994,162 @@ export const paymentRouter = {
           (total, settlement) => total + settlement.amountDue,
           0,
         ),
-        platformFeesEarned: delivered
-          .filter((row) => row.paymentStatus === "PAID")
-          .reduce((total, row) => total + row.platformFee, 0),
+        platformFeesEarned: delivered.reduce(
+          (total, row) => total + row.platformFee,
+          0,
+        ),
       },
+      orderOperations,
       ...queues,
     };
   }),
+
+  adminResolvePaymentIssue: adminProcedure
+    .input(
+      z
+        .object({
+          orderId: z.string().uuid(),
+          resolution: z.string().trim().min(3).max(500),
+          outcome: z
+            .enum(["NOTE_ONLY", "COMPLETE_PAID", "CLOSE_FAILED"])
+            .default("NOTE_ONLY"),
+        })
+        .strict(),
+    )
+    .mutation(async ({ ctx, input }) => {
+      await requirePaymentSchemaReady();
+      const now = new Date();
+
+      return ctx.db.transaction(async (tx) => {
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtextextended(${input.orderId}, 0))`,
+        );
+        const [order] = await tx
+          .select()
+          .from(orders)
+          .where(eq(orders.id, input.orderId))
+          .limit(1);
+
+        if (!order) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Order not found",
+          });
+        }
+        if (order.paymentModel !== "DIRECT_PAY_ON_DELIVERY") {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Only direct Pay on Delivery issues can be resolved here.",
+          });
+        }
+        if (!order.paymentIssueAt) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "This order has no recorded handover issue.",
+          });
+        }
+        assertAdminCanReconcileOrder(ctx.user.id, order);
+
+        if (
+          input.outcome === "COMPLETE_PAID" &&
+          order.status === "DELIVERED" &&
+          order.paymentReceivedAt
+        ) {
+          return { success: true, order, alreadyResolved: true };
+        }
+        if (input.outcome === "CLOSE_FAILED" && order.status === "FAILED") {
+          return { success: true, order, alreadyResolved: true };
+        }
+        if (input.outcome === "NOTE_ONLY" && order.paymentIssueResolvedAt) {
+          return { success: true, order, alreadyResolved: true };
+        }
+
+        if (
+          input.outcome === "COMPLETE_PAID" &&
+          !canAdminCompleteDirectOrder({
+            status: order.status,
+            otpVerifiedAt: order.otpVerifiedAt,
+            paymentReceivedAt: order.paymentReceivedAt,
+          })
+        ) {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message:
+              "An admin can complete the order as paid only after the handover OTP has been verified.",
+          });
+        }
+        if (
+          input.outcome === "CLOSE_FAILED" &&
+          !canAdminFailDirectOrder({
+            status: order.status,
+            purchasedAt: order.purchasedAt,
+            paymentReceivedAt: order.paymentReceivedAt,
+          })
+        ) {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message:
+              "Only an active post-purchase direct order can be closed as failed.",
+          });
+        }
+
+        const terminalUpdate =
+          input.outcome === "COMPLETE_PAID"
+            ? {
+                status: "DELIVERED" as const,
+                paymentReceivedAt: now,
+                deliveredAt: now,
+                stateExpiresAt: null,
+              }
+            : input.outcome === "CLOSE_FAILED"
+              ? {
+                  status: "FAILED" as const,
+                  stateExpiresAt: null,
+                }
+              : {};
+
+        const [updated] = await tx
+          .update(orders)
+          .set({
+            ...terminalUpdate,
+            paymentIssueResolvedAt: now,
+            paymentIssueResolution: input.resolution,
+            updatedAt: now,
+          })
+          .where(
+            and(
+              eq(orders.id, order.id),
+              eq(orders.paymentModel, "DIRECT_PAY_ON_DELIVERY"),
+            ),
+          )
+          .returning();
+
+        if (!updated) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "Order state changed before the issue could be resolved.",
+          });
+        }
+
+        const action =
+          input.outcome === "COMPLETE_PAID"
+            ? "DIRECT_ORDER_COMPLETED"
+            : input.outcome === "CLOSE_FAILED"
+              ? "DIRECT_ORDER_FAILED"
+              : "DIRECT_PAYMENT_ISSUE_RESOLVED";
+
+        await tx.insert(paymentAdminActionLogs).values({
+          adminId: ctx.user.id,
+          action,
+          orderId: order.id,
+          fromState: order.status,
+          toState: input.outcome === "NOTE_ONLY" ? "RESOLVED" : updated.status,
+          createdAt: now,
+        });
+
+        return { success: true, order: updated, alreadyResolved: false };
+      });
+    }),
 
   adminConfirmPayment: adminProcedure
     .input(orderIdInput)
@@ -796,12 +1192,14 @@ export const paymentRouter = {
           .from(orders)
           .where(eq(orders.id, payment.orderId))
           .limit(1);
-        if (!order || order.status === "DELIVERED") {
+        if (order?.paymentModel !== "LEGACY" || order.status === "DELIVERED") {
           throw new TRPCError({
             code: "BAD_REQUEST",
-            message: "The related order cannot accept payment verification.",
+            message:
+              "Only legacy orders can accept platform payment verification.",
           });
         }
+        assertAdminCanReconcileOrder(ctx.user.id, order);
 
         // A payment can reach the bank just before a pre-purchase TTL or
         // deliverer cancellation fires. We still reconcile the submitted UTR;
@@ -832,6 +1230,16 @@ export const paymentRouter = {
             message: "Payment state changed.",
           });
         }
+
+        await tx.insert(paymentAdminActionLogs).values({
+          adminId: ctx.user.id,
+          action: "PAYMENT_VERIFIED",
+          orderId: order.id,
+          paymentId: payment.id,
+          fromState: payment.status,
+          toState: verifiedStatus,
+          createdAt: now,
+        });
 
         if (!order.purchasedAt && !refundRequired) {
           await tx
@@ -942,6 +1350,13 @@ export const paymentRouter = {
             message: "Order not found",
           });
         }
+        if (relatedOrder.paymentModel !== "LEGACY") {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Only legacy orders can use platform payment review.",
+          });
+        }
+        assertAdminCanReconcileOrder(ctx.user.id, relatedOrder);
 
         const [rejected] = await tx
           .update(orderPayments)
@@ -965,6 +1380,15 @@ export const paymentRouter = {
             message: "Payment state changed while it was being reviewed.",
           });
         }
+        await tx.insert(paymentAdminActionLogs).values({
+          adminId: ctx.user.id,
+          action: "PAYMENT_REJECTED",
+          orderId: relatedOrder.id,
+          paymentId: payment.id,
+          fromState: payment.status,
+          toState: "REJECTED",
+          createdAt: now,
+        });
         if (
           !relatedOrder.purchasedAt &&
           relatedOrder.status === "ITEM_AVAILABLE"
@@ -1006,81 +1430,122 @@ export const paymentRouter = {
     )
     .mutation(async ({ ctx, input }) => {
       await requirePaymentSchemaReady();
-      const normalized = normalizeTransactionReference(input.refundReference);
+      const normalized = input.refundReference;
       const now = new Date();
 
-      const [payment] = await ctx.db
-        .select()
-        .from(orderPayments)
-        .where(eq(orderPayments.orderId, input.orderId))
-        .limit(1);
-      if (!payment) {
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "Payment not found",
-        });
-      }
-      if (payment.status === "REFUNDED") {
-        if (payment.refundReference !== normalized) {
+      const result = await ctx.db.transaction(async (tx) => {
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtextextended(${input.orderId}, 0))`,
+        );
+        const [payment] = await tx
+          .select()
+          .from(orderPayments)
+          .where(eq(orderPayments.orderId, input.orderId))
+          .limit(1);
+        if (!payment) {
           throw new TRPCError({
-            code: "CONFLICT",
-            message:
-              "This refund was already completed with another reference.",
+            code: "NOT_FOUND",
+            message: "Payment not found",
           });
         }
-        return { success: true, alreadyRefunded: true };
-      }
-      if (payment.status !== "REFUND_REQUIRED") {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "This payment does not require a refund.",
-        });
-      }
+        const [order] = await tx
+          .select()
+          .from(orders)
+          .where(eq(orders.id, payment.orderId))
+          .limit(1);
+        if (!order) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Order not found",
+          });
+        }
+        if (order.paymentModel !== "LEGACY") {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message:
+              "Direct Pay on Delivery orders do not use platform refunds.",
+          });
+        }
+        assertAdminCanReconcileOrder(ctx.user.id, order);
 
-      try {
-        const [updated] = await ctx.db
-          .update(orderPayments)
-          .set({
-            status: "REFUNDED",
-            refundReference: normalized,
-            refundedAt: now,
-            refundedByAdminId: ctx.user.id,
-            updatedAt: now,
-          })
-          .where(
-            and(
-              eq(orderPayments.id, payment.id),
-              eq(orderPayments.status, "REFUND_REQUIRED"),
-            ),
-          )
-          .returning();
+        if (payment.status === "REFUNDED") {
+          if (payment.refundReference !== normalized) {
+            throw new TRPCError({
+              code: "CONFLICT",
+              message:
+                "This refund was already completed with another reference.",
+            });
+          }
+          return { payment, alreadyRefunded: true };
+        }
+        if (payment.status !== "REFUND_REQUIRED") {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "This payment does not require a refund.",
+          });
+        }
+
+        let updated;
+        try {
+          [updated] = await tx
+            .update(orderPayments)
+            .set({
+              status: "REFUNDED",
+              refundReference: normalized,
+              refundedAt: now,
+              refundedByAdminId: ctx.user.id,
+              updatedAt: now,
+            })
+            .where(
+              and(
+                eq(orderPayments.id, payment.id),
+                eq(orderPayments.status, "REFUND_REQUIRED"),
+              ),
+            )
+            .returning();
+        } catch (error) {
+          if (isUniqueConstraintViolation(error)) {
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "That refund reference is already in use.",
+            });
+          }
+          throw error;
+        }
         if (!updated) {
           throw new TRPCError({
             code: "CONFLICT",
             message: "Refund state changed.",
           });
         }
-      } catch (error) {
-        if (error instanceof TRPCError) throw error;
-        throw new TRPCError({
-          code: "CONFLICT",
-          message: "That refund reference is already in use.",
+
+        await tx.insert(paymentAdminActionLogs).values({
+          adminId: ctx.user.id,
+          action: "REFUND_COMPLETED",
+          orderId: order.id,
+          paymentId: payment.id,
+          fromState: payment.status,
+          toState: "REFUNDED",
+          createdAt: now,
+        });
+        return { payment: updated, alreadyRefunded: false };
+      });
+
+      if (!result.alreadyRefunded) {
+        await notifyProfile(result.payment.buyerId, {
+          title: "Refund completed",
+          body: `Your ₹${(result.payment.expectedAmount / 100).toFixed(2)} refund has been marked paid.`,
+          data: {
+            orderId: result.payment.orderId,
+            type: "REFUND_COMPLETED",
+            url: `/orders/${result.payment.orderId}/status`,
+          },
+          sound: "default",
+          priority: "high",
+          channelId: "default",
         });
       }
-
-      await notifyProfile(payment.buyerId, {
-        title: "Refund completed",
-        body: `Your ₹${(payment.expectedAmount / 100).toFixed(2)} refund has been marked paid.`,
-        data: {
-          orderId: payment.orderId,
-          type: "REFUND_COMPLETED",
-          url: `/orders/${payment.orderId}/status`,
-        },
-        sound: "default",
-        priority: "high",
-        channelId: "default",
-      });
-      return { success: true, alreadyRefunded: false };
+      return { success: true, alreadyRefunded: result.alreadyRefunded };
     }),
 
   adminMarkSettlementPaid: adminProcedure
@@ -1094,78 +1559,120 @@ export const paymentRouter = {
     )
     .mutation(async ({ ctx, input }) => {
       await requirePaymentSchemaReady();
-      const normalized = normalizeTransactionReference(input.payoutReference);
+      const normalized = input.payoutReference;
       const now = new Date();
-      const [settlement] = await ctx.db
-        .select()
-        .from(orderSettlements)
-        .where(eq(orderSettlements.id, input.settlementId))
-        .limit(1);
-      if (!settlement) {
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "Settlement not found",
-        });
-      }
-      if (settlement.status === "PAID") {
-        if (settlement.payoutReference !== normalized) {
+
+      const result = await ctx.db.transaction(async (tx) => {
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtextextended(${input.settlementId}, 0))`,
+        );
+        const [settlement] = await tx
+          .select()
+          .from(orderSettlements)
+          .where(eq(orderSettlements.id, input.settlementId))
+          .limit(1);
+        if (!settlement) {
           throw new TRPCError({
-            code: "CONFLICT",
-            message: "Settlement was already paid with another reference.",
+            code: "NOT_FOUND",
+            message: "Settlement not found",
           });
         }
-        return { success: true, alreadyPaid: true };
-      }
+        const [order] = await tx
+          .select()
+          .from(orders)
+          .where(eq(orders.id, settlement.orderId))
+          .limit(1);
+        if (!order) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Order not found",
+          });
+        }
+        if (order.paymentModel !== "LEGACY") {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message:
+              "Direct Pay on Delivery orders do not use platform settlements.",
+          });
+        }
+        assertAdminCanReconcileOrder(ctx.user.id, order);
 
-      try {
-        const [updated] = await ctx.db
-          .update(orderSettlements)
-          .set({
-            status: "PAID",
-            payoutReference: normalized,
-            paidAt: now,
-            paidByAdminId: ctx.user.id,
-            holdReason: null,
-            updatedAt: now,
-          })
-          .where(
-            and(
-              eq(orderSettlements.id, settlement.id),
-              inArray(orderSettlements.status, [
-                "PENDING",
-                "ON_HOLD",
-                "FAILED",
-              ]),
-            ),
-          )
-          .returning();
+        if (settlement.status === "PAID") {
+          if (settlement.payoutReference !== normalized) {
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "Settlement was already paid with another reference.",
+            });
+          }
+          return { settlement, alreadyPaid: true };
+        }
+
+        let updated;
+        try {
+          [updated] = await tx
+            .update(orderSettlements)
+            .set({
+              status: "PAID",
+              payoutReference: normalized,
+              paidAt: now,
+              paidByAdminId: ctx.user.id,
+              holdReason: null,
+              updatedAt: now,
+            })
+            .where(
+              and(
+                eq(orderSettlements.id, settlement.id),
+                inArray(orderSettlements.status, [
+                  "PENDING",
+                  "ON_HOLD",
+                  "FAILED",
+                ]),
+              ),
+            )
+            .returning();
+        } catch (error) {
+          if (isUniqueConstraintViolation(error)) {
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "That payout reference is already in use.",
+            });
+          }
+          throw error;
+        }
         if (!updated) {
           throw new TRPCError({
             code: "CONFLICT",
             message: "Settlement state changed.",
           });
         }
-      } catch (error) {
-        if (error instanceof TRPCError) throw error;
-        throw new TRPCError({
-          code: "CONFLICT",
-          message: "That payout reference is already in use.",
+
+        await tx.insert(paymentAdminActionLogs).values({
+          adminId: ctx.user.id,
+          action: "SETTLEMENT_PAID",
+          orderId: order.id,
+          settlementId: settlement.id,
+          fromState: settlement.status,
+          toState: "PAID",
+          createdAt: now,
+        });
+        return { settlement: updated, alreadyPaid: false };
+      });
+
+      if (!result.alreadyPaid) {
+        await notifyProfile(result.settlement.delivererId, {
+          title: "Settlement paid",
+          body: `₹${(result.settlement.amountDue / 100).toFixed(2)} has been marked transferred by the admin.`,
+          data: {
+            orderId: result.settlement.orderId,
+            type: "SETTLEMENT_PAID",
+            url: "/earnings",
+          },
+          sound: "default",
+          priority: "high",
+          channelId: "default",
         });
       }
-
-      await notifyProfile(settlement.delivererId, {
-        title: "Settlement paid",
-        body: `₹${(settlement.amountDue / 100).toFixed(2)} has been marked transferred by the admin.`,
-        data: {
-          orderId: settlement.orderId,
-          type: "SETTLEMENT_PAID",
-          url: "/earnings",
-        },
-        sound: "default",
-        priority: "high",
-        channelId: "default",
-      });
-      return { success: true, alreadyPaid: false };
+      return { success: true, alreadyPaid: result.alreadyPaid };
     }),
 
   adminHoldSettlement: adminProcedure
@@ -1179,26 +1686,77 @@ export const paymentRouter = {
     )
     .mutation(async ({ ctx, input }) => {
       await requirePaymentSchemaReady();
-      const [updated] = await ctx.db
-        .update(orderSettlements)
-        .set({
-          status: "ON_HOLD",
-          holdReason: input.reason,
-          updatedAt: new Date(),
-        })
-        .where(
-          and(
-            eq(orderSettlements.id, input.settlementId),
-            inArray(orderSettlements.status, ["PENDING", "FAILED", "ON_HOLD"]),
-          ),
-        )
-        .returning();
-      if (!updated) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "This settlement cannot be put on hold.",
+      const now = new Date();
+      const updated = await ctx.db.transaction(async (tx) => {
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtextextended(${input.settlementId}, 0))`,
+        );
+        const [settlement] = await tx
+          .select()
+          .from(orderSettlements)
+          .where(eq(orderSettlements.id, input.settlementId))
+          .limit(1);
+        if (!settlement) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Settlement not found",
+          });
+        }
+        const [order] = await tx
+          .select()
+          .from(orders)
+          .where(eq(orders.id, settlement.orderId))
+          .limit(1);
+        if (!order) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Order not found",
+          });
+        }
+        if (order.paymentModel !== "LEGACY") {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message:
+              "Direct Pay on Delivery orders do not use platform settlements.",
+          });
+        }
+        assertAdminCanReconcileOrder(ctx.user.id, order);
+
+        const [held] = await tx
+          .update(orderSettlements)
+          .set({
+            status: "ON_HOLD",
+            holdReason: input.reason,
+            updatedAt: now,
+          })
+          .where(
+            and(
+              eq(orderSettlements.id, input.settlementId),
+              inArray(orderSettlements.status, [
+                "PENDING",
+                "FAILED",
+                "ON_HOLD",
+              ]),
+            ),
+          )
+          .returning();
+        if (!held) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "This settlement cannot be put on hold.",
+          });
+        }
+        await tx.insert(paymentAdminActionLogs).values({
+          adminId: ctx.user.id,
+          action: "SETTLEMENT_HELD",
+          orderId: order.id,
+          settlementId: settlement.id,
+          fromState: settlement.status,
+          toState: "ON_HOLD",
+          createdAt: now,
         });
-      }
+        return held;
+      });
 
       await notifyProfile(updated.delivererId, {
         title: "Reimbursement on hold",

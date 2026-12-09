@@ -1,12 +1,15 @@
 import { useEffect, useRef } from "react";
-import { AppState, Platform } from "react-native";
-import Constants from "expo-constants";
+import { AppState } from "react-native";
 import * as Notifications from "expo-notifications";
 import { useRouter } from "expo-router";
 import { useMutation } from "@tanstack/react-query";
 
+import {
+  ensureAndroidNotificationChannel,
+  getAuthorizedExpoPushToken,
+} from "~/platform/push-registration";
 import { useAuthSession } from "~/providers/AuthSessionProvider";
-import { trpc } from "~/utils/api";
+import { queryClient, trpc } from "~/utils/api";
 
 Notifications.setNotificationHandler({
   // eslint-disable-next-line @typescript-eslint/require-await
@@ -19,43 +22,38 @@ Notifications.setNotificationHandler({
   }),
 });
 
+interface NotificationData {
+  orderId?: string;
+  type?: string;
+  url?: string;
+}
+
+function notificationData(
+  notification: Notifications.Notification,
+): NotificationData | undefined {
+  return notification.request.content.data as NotificationData | undefined;
+}
+
 function notificationRoute(response: Notifications.NotificationResponse) {
-  const data = response.notification.request.content.data as
-    | { orderId?: string; url?: string }
-    | undefined;
+  const data = notificationData(response.notification);
 
   if (data?.url?.startsWith("/")) return data.url;
   if (data?.orderId) return `/orders/${data.orderId}/status`;
   return null;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-function pushProjectId(): string | null {
-  const easConfig: unknown = Constants.easConfig;
-  if (isRecord(easConfig) && typeof easConfig.projectId === "string") {
-    return easConfig.projectId;
+function refreshNotificationData(notification: Notifications.Notification) {
+  const data = notificationData(notification);
+  if (data?.type === "NEW_QUEST") {
+    void queryClient.invalidateQueries({
+      queryKey: trpc.order.availableQuests.queryKey(),
+    });
   }
-
-  const expoConfig: unknown = Constants.expoConfig;
-  if (!isRecord(expoConfig) || !isRecord(expoConfig.extra)) return null;
-  const eas = expoConfig.extra.eas;
-  return isRecord(eas) && typeof eas.projectId === "string"
-    ? eas.projectId
-    : null;
-}
-
-async function configureAndroidChannel() {
-  if (Platform.OS !== "android") return;
-
-  await Notifications.setNotificationChannelAsync("default", {
-    name: "Order updates",
-    importance: Notifications.AndroidImportance.HIGH,
-    vibrationPattern: [0, 250, 250, 250],
-    lightColor: "#2E7B80",
-  });
+  if (data?.orderId) {
+    void queryClient.invalidateQueries({
+      queryKey: trpc.order.myOrders.queryKey(),
+    });
+  }
 }
 
 export function PushNotificationManager() {
@@ -70,10 +68,14 @@ export function PushNotificationManager() {
     if (isLoading || !session) return;
 
     const navigate = (response: Notifications.NotificationResponse) => {
+      refreshNotificationData(response.notification);
       const route = notificationRoute(response);
       if (route) router.push(route as never);
     };
 
+    const receivedSubscription = Notifications.addNotificationReceivedListener(
+      refreshNotificationData,
+    );
     const responseSubscription =
       Notifications.addNotificationResponseReceivedListener(navigate);
     void Notifications.getLastNotificationResponseAsync().then((response) => {
@@ -82,7 +84,10 @@ export function PushNotificationManager() {
       Notifications.clearLastNotificationResponse();
     });
 
-    return () => responseSubscription.remove();
+    return () => {
+      receivedSubscription.remove();
+      responseSubscription.remove();
+    };
   }, [isLoading, router, session]);
 
   useEffect(() => {
@@ -93,39 +98,35 @@ export function PushNotificationManager() {
 
     let cancelled = false;
     let registrationInFlight: Promise<void> | null = null;
+    let permissionRetryTimer: ReturnType<typeof setTimeout> | null = null;
 
     const registerDevice = () => {
       if (registrationInFlight) return registrationInFlight;
 
       registrationInFlight = (async () => {
         try {
-          await configureAndroidChannel();
-          const currentPermissions = await Notifications.getPermissionsAsync();
-          const permissions =
-            currentPermissions.status ===
-            Notifications.PermissionStatus.UNDETERMINED
-              ? await Notifications.requestPermissionsAsync()
-              : currentPermissions;
+          await ensureAndroidNotificationChannel();
+          const permissions = await Notifications.getPermissionsAsync();
 
           if (permissions.status !== Notifications.PermissionStatus.GRANTED) {
-            console.info("Push notifications are not enabled for this device.");
+            // The authenticated tabs own the user-facing permission prompt. If
+            // this is a first login/signup, quietly wait for that prompt instead
+            // of interrupting OTP/profile creation from the root manager.
+            if (
+              permissions.status ===
+                Notifications.PermissionStatus.UNDETERMINED &&
+              !cancelled &&
+              !permissionRetryTimer
+            ) {
+              permissionRetryTimer = setTimeout(() => {
+                permissionRetryTimer = null;
+                void registerDevice();
+              }, 1000);
+            }
             return;
           }
 
-          const projectId = pushProjectId();
-          if (!projectId) {
-            console.warn(
-              "Push token registration skipped: missing EAS project ID.",
-            );
-            return;
-          }
-
-          const tokenResponse: unknown =
-            await Notifications.getExpoPushTokenAsync({ projectId });
-          const token =
-            isRecord(tokenResponse) && typeof tokenResponse.data === "string"
-              ? tokenResponse.data
-              : null;
+          const token = await getAuthorizedExpoPushToken();
           if (!token || cancelled) return;
 
           // Re-submit on every foreground transition. This repairs a missing
@@ -162,6 +163,7 @@ export function PushNotificationManager() {
 
     return () => {
       cancelled = true;
+      if (permissionRetryTimer) clearTimeout(permissionRetryTimer);
       appStateSubscription.remove();
       tokenSubscription.remove();
     };

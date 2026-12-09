@@ -41,6 +41,11 @@ export const profiles = pgTable(
     nearbyQuestAlertsEnabled: boolean("nearby_quest_alerts_enabled")
       .default(false)
       .notNull(),
+    deliveryPresenceLatitude: doublePrecision("delivery_presence_latitude"),
+    deliveryPresenceLongitude: doublePrecision("delivery_presence_longitude"),
+    deliveryPresenceUpdatedAt: timestamp("delivery_presence_updated_at", {
+      withTimezone: true,
+    }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -59,8 +64,25 @@ export const profiles = pgTable(
       "profiles_frozen_balance_nonnegative",
       sql`${table.frozenBalance} >= 0`,
     ),
+    check(
+      "profiles_delivery_presence_pair_check",
+      sql`(${table.deliveryPresenceLatitude} is null and ${table.deliveryPresenceLongitude} is null and ${table.deliveryPresenceUpdatedAt} is null) or (${table.deliveryPresenceLatitude} is not null and ${table.deliveryPresenceLongitude} is not null and ${table.deliveryPresenceUpdatedAt} is not null)`,
+    ),
+    check(
+      "profiles_delivery_presence_latitude_check",
+      sql`${table.deliveryPresenceLatitude} is null or ${table.deliveryPresenceLatitude} between -90 and 90`,
+    ),
+    check(
+      "profiles_delivery_presence_longitude_check",
+      sql`${table.deliveryPresenceLongitude} is null or ${table.deliveryPresenceLongitude} between -180 and 180`,
+    ),
+    index("idx_profiles_delivery_presence_updated").on(
+      table.deliveryPresenceUpdatedAt,
+    ),
   ],
 );
+
+export type OrderPaymentModel = "LEGACY" | "DIRECT_PAY_ON_DELIVERY";
 
 export type OrderStatus =
   | "BROADCASTED"
@@ -69,6 +91,7 @@ export type OrderStatus =
   | "PURCHASED"
   | "ON_THE_WAY"
   | "NEAR_YOU"
+  | "PAYMENT_DUE"
   | "DELIVERED"
   | "CANCELLED"
   | "FAILED"
@@ -198,6 +221,10 @@ export const orders = pgTable(
     canteenId: uuid("canteen_id").references(() => canteens.id, {
       onDelete: "set null",
     }),
+    paymentModel: text("payment_model")
+      .$type<OrderPaymentModel>()
+      .default("DIRECT_PAY_ON_DELIVERY")
+      .notNull(),
     status: text("status")
       .$type<OrderStatus>()
       .default("BROADCASTED")
@@ -205,7 +232,7 @@ export const orders = pgTable(
     items: jsonb("items").$type<OrderItem[]>().notNull(),
     foodPrice: integer("food_price").notNull(),
     deliveryFee: integer("delivery_fee").default(500).notNull(),
-    platformFee: integer("platform_fee").default(300).notNull(),
+    platformFee: integer("platform_fee").default(0).notNull(),
     delivererAllowsPayAtDelivery: boolean("deliverer_allows_pay_at_delivery")
       .default(false)
       .notNull(),
@@ -224,6 +251,14 @@ export const orders = pgTable(
     acceptedAt: timestamp("accepted_at", { withTimezone: true }),
     itemsAvailableAt: timestamp("items_available_at", { withTimezone: true }),
     purchasedAt: timestamp("purchased_at", { withTimezone: true }),
+    otpVerifiedAt: timestamp("otp_verified_at", { withTimezone: true }),
+    paymentReceivedAt: timestamp("payment_received_at", { withTimezone: true }),
+    paymentIssueAt: timestamp("payment_issue_at", { withTimezone: true }),
+    paymentIssueReason: text("payment_issue_reason"),
+    paymentIssueResolvedAt: timestamp("payment_issue_resolved_at", {
+      withTimezone: true,
+    }),
+    paymentIssueResolution: text("payment_issue_resolution"),
     deliveredAt: timestamp("delivered_at", { withTimezone: true }),
     deliveryOtpFailedAttempts: integer("delivery_otp_failed_attempts")
       .default(0)
@@ -244,8 +279,12 @@ export const orders = pgTable(
   },
   (table) => [
     check(
+      "orders_payment_model_check",
+      sql`${table.paymentModel} in ('LEGACY','DIRECT_PAY_ON_DELIVERY')`,
+    ),
+    check(
       "orders_status_check",
-      sql`${table.status} in ('BROADCASTED','ACCEPTED','ITEM_AVAILABLE','PURCHASED','ON_THE_WAY','NEAR_YOU','DELIVERED','CANCELLED','FAILED','PREPARING','COMPLETED')`,
+      sql`${table.status} in ('BROADCASTED','ACCEPTED','ITEM_AVAILABLE','PURCHASED','ON_THE_WAY','NEAR_YOU','PAYMENT_DUE','DELIVERED','CANCELLED','FAILED','PREPARING','COMPLETED')`,
     ),
     check("orders_food_price_nonnegative", sql`${table.foodPrice} >= 0`),
     check("orders_delivery_fee_nonnegative", sql`${table.deliveryFee} >= 0`),
@@ -274,6 +313,18 @@ export const orders = pgTable(
       "orders_delivery_longitude_check",
       sql`${table.deliveryLongitude} between -180 and 180`,
     ),
+    check(
+      "orders_direct_payment_platform_fee_zero",
+      sql`${table.paymentModel} <> 'DIRECT_PAY_ON_DELIVERY' or ${table.platformFee} = 0`,
+    ),
+    check(
+      "orders_direct_payment_received_after_otp",
+      sql`${table.paymentReceivedAt} is null or ${table.otpVerifiedAt} is not null`,
+    ),
+    check(
+      "orders_payment_issue_pair_check",
+      sql`(${table.paymentIssueAt} is null and ${table.paymentIssueReason} is null) or (${table.paymentIssueAt} is not null and ${table.paymentIssueReason} is not null)`,
+    ),
     index("idx_orders_buyer_created").on(table.buyerId, table.createdAt),
     index("idx_orders_deliverer_created").on(
       table.delivererId,
@@ -283,12 +334,12 @@ export const orders = pgTable(
     uniqueIndex("orders_one_active_buyer_unique")
       .on(table.buyerId)
       .where(
-        sql`${table.status} in ('BROADCASTED','ACCEPTED','ITEM_AVAILABLE','PURCHASED','ON_THE_WAY','NEAR_YOU')`,
+        sql`${table.status} in ('BROADCASTED','ACCEPTED','ITEM_AVAILABLE','PURCHASED','ON_THE_WAY','NEAR_YOU','PAYMENT_DUE')`,
       ),
     uniqueIndex("orders_one_active_deliverer_unique")
       .on(table.delivererId)
       .where(
-        sql`${table.delivererId} is not null and ${table.status} in ('ACCEPTED','ITEM_AVAILABLE','PURCHASED','ON_THE_WAY','NEAR_YOU')`,
+        sql`${table.delivererId} is not null and ${table.status} in ('ACCEPTED','ITEM_AVAILABLE','PURCHASED','ON_THE_WAY','NEAR_YOU','PAYMENT_DUE')`,
       ),
   ],
 );
@@ -337,7 +388,11 @@ export const orderPayments = pgTable(
   },
   (table) => [
     uniqueIndex("order_payments_order_unique").on(table.orderId),
-    uniqueIndex("order_payments_utr_unique").on(table.submittedUtr),
+    uniqueIndex("order_payments_utr_unique")
+      .on(table.submittedUtr)
+      .where(
+        sql`${table.submittedUtr} is not null and ${table.status} in ('PENDING_VERIFICATION','PAID','REFUND_REQUIRED','REFUNDED')`,
+      ),
     uniqueIndex("order_payments_refund_reference_unique").on(
       table.refundReference,
     ),
@@ -365,6 +420,14 @@ export const orderPayments = pgTable(
     check(
       "order_payments_destination_payee_length",
       sql`${table.destinationUpiPayeeName} is null or char_length(${table.destinationUpiPayeeName}) between 2 and 80`,
+    ),
+    check(
+      "order_payments_submitted_utr_format",
+      sql`${table.submittedUtr} is null or (char_length(${table.submittedUtr}) between 5 and 80 and ${table.submittedUtr} ~ '^[A-Z0-9][A-Z0-9._/-]{4,79}$')`,
+    ),
+    check(
+      "order_payments_refund_reference_format",
+      sql`${table.refundReference} is null or (char_length(${table.refundReference}) between 5 and 80 and ${table.refundReference} ~ '^[A-Z0-9][A-Z0-9._/-]{4,79}$')`,
     ),
     check(
       "order_payments_method_check",
@@ -434,6 +497,10 @@ export const orderSettlements = pgTable(
     check(
       "order_settlements_amount_matches",
       sql`${table.amountDue} = ${table.foodReimbursement} + ${table.deliveryEarning}`,
+    ),
+    check(
+      "order_settlements_payout_reference_format",
+      sql`${table.payoutReference} is null or (char_length(${table.payoutReference}) between 5 and 80 and ${table.payoutReference} ~ '^[A-Z0-9][A-Z0-9._/-]{4,79}$')`,
     ),
     check(
       "order_settlements_status_check",
@@ -519,6 +586,53 @@ export const platformPaymentSettingsHistory = pgTable(
       sql`char_length(${table.newUpiPayeeName}) between 2 and 80`,
     ),
     index("idx_platform_payment_settings_history_created").on(
+      table.createdAt.desc(),
+    ),
+  ],
+);
+
+export type PaymentAdminAction =
+  | "PAYMENT_VERIFIED"
+  | "PAYMENT_REJECTED"
+  | "REFUND_COMPLETED"
+  | "SETTLEMENT_PAID"
+  | "SETTLEMENT_HELD"
+  | "DIRECT_PAYMENT_ISSUE_RESOLVED"
+  | "DIRECT_ORDER_COMPLETED"
+  | "DIRECT_ORDER_FAILED";
+
+export const paymentAdminActionLogs = pgTable(
+  "payment_admin_action_logs",
+  {
+    id: uuid("id").primaryKey().defaultRandom().notNull(),
+    adminId: uuid("admin_id")
+      .references(() => profiles.id, { onDelete: "restrict" })
+      .notNull(),
+    action: text("action").$type<PaymentAdminAction>().notNull(),
+    orderId: uuid("order_id").notNull(),
+    paymentId: uuid("payment_id"),
+    settlementId: uuid("settlement_id"),
+    fromState: text("from_state"),
+    toState: text("to_state").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    check(
+      "payment_admin_action_logs_action_check",
+      sql`${table.action} in ('PAYMENT_VERIFIED','PAYMENT_REJECTED','REFUND_COMPLETED','SETTLEMENT_PAID','SETTLEMENT_HELD','DIRECT_PAYMENT_ISSUE_RESOLVED','DIRECT_ORDER_COMPLETED','DIRECT_ORDER_FAILED')`,
+    ),
+    check(
+      "payment_admin_action_logs_state_length",
+      sql`(${table.fromState} is null or char_length(${table.fromState}) between 1 and 40) and char_length(${table.toState}) between 1 and 40`,
+    ),
+    index("idx_payment_admin_action_logs_order_created").on(
+      table.orderId,
+      table.createdAt.desc(),
+    ),
+    index("idx_payment_admin_action_logs_admin_created").on(
+      table.adminId,
       table.createdAt.desc(),
     ),
   ],
@@ -636,28 +750,3 @@ export const chatMessagesRelations = relations(chatMessages, ({ one }) => ({
     references: [orders.id],
   }),
 }));
-
-export const phoneVerifications = pgTable(
-  "phone_verifications",
-  {
-    id: uuid("id").defaultRandom().primaryKey().notNull(),
-    phoneNumber: text("phone_number").notNull(),
-    otpCode: text("otp_code").notNull(),
-    failedAttempts: integer("failed_attempts").default(0).notNull(),
-    lockedUntil: timestamp("locked_until", { withTimezone: true }),
-    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .defaultNow()
-      .notNull(),
-  },
-  (table) => [
-    check(
-      "phone_verifications_failed_attempts_nonnegative",
-      sql`${table.failedAttempts} >= 0`,
-    ),
-    index("idx_phone_verifications_lookup").on(
-      table.phoneNumber,
-      table.createdAt.desc(),
-    ),
-  ],
-);

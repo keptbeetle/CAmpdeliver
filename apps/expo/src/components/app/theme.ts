@@ -1,36 +1,38 @@
 export const colors = {
-  bg: "#F4F8F8",
-  bgElevated: "#F9FBFB",
+  bg: "#F4F9FF",
+  bgElevated: "#F8FBFF",
   panel: "#FFFFFF",
-  panelStrong: "#EAF2F2",
-  surfaceTint: "#E1F1F0",
-  border: "#D5E1E2",
-  borderStrong: "#B8CCCE",
-  text: "#163134",
-  muted: "#60777A",
-  faint: "#8A9C9E",
-  primary: "#2E7B80",
-  primaryStrong: "#205F64",
-  primarySoft: "#DDF0EF",
-  accent: "#6879C8",
-  accentSoft: "#E9ECFA",
-  success: "#2E7D5B",
-  successSoft: "#E4F4EB",
-  warning: "#A96B22",
-  warningSoft: "#FFF1DD",
-  danger: "#8A613A",
-  dangerSoft: "#F7EBDD",
+  panelStrong: "#EAF3FF",
+  surfaceTint: "#E2F0FF",
+  border: "#D5E4F2",
+  borderStrong: "#B8D0E6",
+  text: "#14324A",
+  muted: "#5F778C",
+  faint: "#879AAD",
+  primary: "#2F78C4",
+  primaryStrong: "#174E82",
+  primarySoft: "#E3F0FD",
+  accent: "#245B8F",
+  accentSoft: "#E8F1FA",
+  success: "#2D7D54",
+  successSoft: "#E6F5EC",
+  caution: "#A87912",
+  cautionSoft: "#FFF8D8",
+  warning: "#C86D16",
+  warningSoft: "#FFF0DF",
+  danger: "#C43B46",
+  dangerSoft: "#FDE9EC",
   white: "#FFFFFF",
-  overlay: "rgba(22, 49, 52, 0.42)",
-  shadow: "#17373A",
+  overlay: "rgba(20, 50, 74, 0.42)",
+  shadow: "#173A59",
 
   // Compatibility aliases for older components while the app uses semantic tones.
-  purple: "#2E7B80",
-  purpleDark: "#DDF0EF",
-  indigo: "#6879C8",
-  emerald: "#2E7D5B",
-  amber: "#A96B22",
-  red: "#8A613A",
+  purple: "#2F78C4",
+  purpleDark: "#E3F0FD",
+  indigo: "#245B8F",
+  emerald: "#2D7D54",
+  amber: "#C86D16",
+  red: "#C43B46",
 } as const;
 
 export const radius = {
@@ -73,6 +75,7 @@ export const ACTIVE_ORDER_STATUSES = [
   "PURCHASED",
   "ON_THE_WAY",
   "NEAR_YOU",
+  "PAYMENT_DUE",
 ];
 
 export const statusLabels: Record<string, string> = {
@@ -82,6 +85,7 @@ export const statusLabels: Record<string, string> = {
   PURCHASED: "Purchased at canteen",
   ON_THE_WAY: "On the way",
   NEAR_YOU: "Near you",
+  PAYMENT_DUE: "Payment due at delivery",
   DELIVERED: "Delivered",
   CANCELLED: "Cancelled",
   FAILED: "Needs admin review",
@@ -95,7 +99,8 @@ export const statusProgress: Record<string, number> = {
   ITEM_AVAILABLE: 42,
   PURCHASED: 60,
   ON_THE_WAY: 78,
-  NEAR_YOU: 92,
+  NEAR_YOU: 90,
+  PAYMENT_DUE: 96,
   DELIVERED: 100,
   CANCELLED: 100,
   FAILED: 100,
@@ -111,10 +116,17 @@ export function statusTone(status: string) {
       color: colors.success,
     };
   }
+  if (status === "PAYMENT_DUE") {
+    return {
+      backgroundColor: colors.warningSoft,
+      borderColor: "#FAD8B8",
+      color: colors.warning,
+    };
+  }
   if (status === "CANCELLED") {
     return {
       backgroundColor: colors.dangerSoft,
-      borderColor: "#E4CCB5",
+      borderColor: "#E9A8AF",
       color: colors.danger,
     };
   }
