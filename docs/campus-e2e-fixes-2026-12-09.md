@@ -62,3 +62,19 @@ acceptance checks remain in progress.
 Focused evidence is under `test-results/fixes-2026-12-09`; the fixed native rerun
 is under `test-results/emulator-e2e-fixed-2026-12-09`. These ignored directories
 also contain private fixture material and must not be bulk committed.
+
+## Follow-up verification on 2026-12-10
+
+Cold startup now waits for the saved identity and its query cache before mounting
+protected routes. Authentication redirects run only while the auth screen is
+focused. Quests, canteen and order-history cold links all passed native checks.
+
+Foreground presence now coalesces samples during its ten-second rate limit
+instead of dropping the last movement sample. Cleanup cancels queued work and
+removes late native watch registrations. Six scheduler tests and six native
+inside/outside checks at Amul, Hall-1 and Nescafe passed. The notification rerun
+also passed the previously failing Amul outside-presence precondition.
+
+The two followups are pushed in `382c375` and `719e763`. All 141 unit/helper
+checks, workspace lint and workspace typecheck passed. Background notification,
+native exception and aged-push acceptance work is still running.
