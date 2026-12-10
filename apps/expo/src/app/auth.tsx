@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Animated,
   KeyboardAvoidingView,
@@ -11,7 +11,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
@@ -76,28 +76,37 @@ export default function AuthScreen() {
   );
   const profileState = useQuery({
     ...trpc.auth.hasProfile.queryOptions(),
-    enabled: Boolean(session),
+    enabled: Boolean(session) && !checkingSession,
     retry: false,
   });
 
-  useEffect(() => {
-    if (signupCompletionInFlight || !session || profileState.isPending) return;
-    if (profileState.data?.hasProfile) {
-      router.replace("/" as never);
-      return;
-    }
-    if (profileState.data && !profileState.data.hasProfile) {
-      setIsSignUp(true);
-      setStep(1);
-      void supabase.auth.signOut({ scope: "local" });
-    }
-  }, [
-    profileState.data,
-    profileState.isPending,
-    router,
-    session,
-    signupCompletionInFlight,
-  ]);
+  useFocusEffect(
+    useCallback(() => {
+      if (
+        checkingSession ||
+        signupCompletionInFlight ||
+        !session ||
+        profileState.isPending
+      )
+        return;
+      if (profileState.data?.hasProfile) {
+        router.replace("/" as never);
+        return;
+      }
+      if (profileState.data && !profileState.data.hasProfile) {
+        setIsSignUp(true);
+        setStep(1);
+        void supabase.auth.signOut({ scope: "local" });
+      }
+    }, [
+      checkingSession,
+      profileState.data,
+      profileState.isPending,
+      router,
+      session,
+      signupCompletionInFlight,
+    ]),
+  );
 
   useEffect(() => {
     if (timer <= 0 || session) return;
@@ -146,7 +155,7 @@ export default function AuthScreen() {
     }
     setAuthError(null);
     setAuthLoading(true);
-    let networkStage: "login" | "session" | "profile" = "login";
+    let networkStage: "login" | "session" = "login";
     try {
       const result = await signInMutation.mutateAsync({
         identifier: identifier.trim(),
@@ -163,17 +172,8 @@ export default function AuthScreen() {
       });
       if (error) throw error;
 
-      networkStage = "profile";
-      const profile = await queryClient.fetchQuery({
-        ...trpc.auth.hasProfile.queryOptions(),
-        staleTime: 0,
-      });
-      if (!profile.hasProfile) {
-        throw new Error(
-          "This account is missing its CAmpDeliver profile. Complete signup first.",
-        );
-      }
-      router.replace("/" as never);
+      // AuthScreen's session/profile effect owns entry into the app after
+      // identity cache cleanup. Avoid a competing imperative redirect here.
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "Unable to sign in.";
@@ -186,9 +186,7 @@ export default function AuthScreen() {
         const networkMessage =
           networkStage === "login"
             ? "Cannot reach the CAmpDeliver login service. Please try again."
-            : networkStage === "session"
-              ? "Your login was accepted, but the secure session service could not be reached. Please try again."
-              : "You are signed in, but profile verification could not be reached. Please try again.";
+            : "You are signed in, but profile verification could not be reached. Please try again.";
         setError(networkMessage);
       } else {
         setError(message);
@@ -290,9 +288,7 @@ export default function AuthScreen() {
         trpc.auth.getMyProfile.queryKey(),
         createdProfile,
       );
-      // Signup verification already created a valid authenticated session.
-      // Enter the app immediately instead of forcing a redundant first login.
-      router.replace("/" as never);
+      // The session/profile effect enters the app once signup completes.
     } catch (error) {
       if (emailVerified) {
         await supabase.auth.signOut({ scope: "local" });

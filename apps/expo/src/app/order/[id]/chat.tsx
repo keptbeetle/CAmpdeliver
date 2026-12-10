@@ -73,16 +73,13 @@ export default function OrderChatScreen() {
     enabled: false,
   });
 
-  const { broadcastChatEvent } = useOrderRealtime(
-    paymentConfig?.databaseReady === true ? id : "",
-    {
-      onChatUpdate: () => {
-        void queryClient.invalidateQueries({
-          queryKey: trpc.chat.getMessages.queryKey({ orderId: id }),
-        });
-      },
+  useOrderRealtime(paymentConfig?.databaseReady === true ? id : "", {
+    onChatUpdate: () => {
+      void queryClient.invalidateQueries({
+        queryKey: trpc.chat.getMessages.queryKey({ orderId: id }),
+      });
     },
-  );
+  });
 
   const sendMessageMutation = useMutation(
     trpc.chat.sendMessage.mutationOptions(),
@@ -130,7 +127,6 @@ export default function OrderChatScreen() {
       await queryClient.invalidateQueries({
         queryKey: trpc.chat.getMessages.queryKey({ orderId: id }),
       });
-      await broadcastChatEvent();
     } catch (error) {
       setSendError(
         error instanceof Error ? error.message : "Message was not sent.",

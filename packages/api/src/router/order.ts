@@ -359,6 +359,70 @@ export const orderRouter = {
         });
     }),
 
+  nearbyQuestAlerts: protectedProcedure
+    .input(
+      z
+        .object({
+          latitude: z.number().finite().min(-90).max(90),
+          longitude: z.number().finite().min(-180).max(180),
+          canteenId: z.string().uuid().optional(),
+        })
+        .strict(),
+    )
+    .query(async ({ ctx, input }) => {
+      const database = await getPaymentSchemaReadiness();
+      if (!database.ready) return [];
+      const selected = ctx.profile.deliveryCanteenIds;
+      if (!ctx.profile.deliveryNotificationsEnabled || selected.length === 0)
+        return [];
+      const now = new Date();
+      const candidates = await ctx.db
+        .select({
+          orderId: orders.id,
+          canteenId: canteens.id,
+          canteenName: orders.canteenName,
+          latitude: orders.canteenLatitude,
+          longitude: orders.canteenLongitude,
+          radius: canteens.radius,
+          deliveryFeePaise: orders.deliveryFee,
+          expiresAt: orders.stateExpiresAt,
+        })
+        .from(orders)
+        .innerJoin(canteens, eq(orders.canteenId, canteens.id))
+        .where(
+          and(
+            eq(orders.status, "BROADCASTED"),
+            eq(orders.paymentModel, "DIRECT_PAY_ON_DELIVERY"),
+            ne(orders.buyerId, ctx.user.id),
+            eq(canteens.isActive, true),
+            inArray(canteens.id, selected),
+            gt(orders.stateExpiresAt, now),
+            input.canteenId ? eq(canteens.id, input.canteenId) : undefined,
+          ),
+        );
+      return candidates.flatMap((candidate) => {
+        if (
+          !candidate.expiresAt ||
+          distanceMetres(
+            input.latitude,
+            input.longitude,
+            candidate.latitude,
+            candidate.longitude,
+          ) > candidate.radius
+        )
+          return [];
+        return [
+          {
+            orderId: candidate.orderId,
+            canteenId: candidate.canteenId,
+            canteenName: candidate.canteenName,
+            deliveryFeePaise: candidate.deliveryFeePaise,
+            expiresAtMs: candidate.expiresAt.getTime(),
+          },
+        ];
+      });
+    }),
+
   createOrder: protectedProcedure
     .input(createOrderInputSchema)
     .mutation(async ({ ctx, input }) => {
@@ -1126,45 +1190,53 @@ export const orderRouter = {
     .input(updateDelivererLocationInputSchema)
     .mutation(async ({ ctx, input }) => {
       await requirePaymentSchemaReady();
-      const [order] = await ctx.db
-        .select({
-          id: orders.id,
-          buyerId: orders.buyerId,
-          delivererId: orders.delivererId,
-          status: orders.status,
-        })
-        .from(orders)
-        .where(eq(orders.id, input.orderId))
-        .limit(1);
-      if (!order) {
-        throw new TRPCError({ code: "NOT_FOUND", message: "Order not found" });
-      }
-      if (order.delivererId !== ctx.user.id) {
-        throw new TRPCError({
-          code: "FORBIDDEN",
-          message: "Only the assigned deliverer can update location.",
-        });
-      }
-      if (
-        !ACTIVE_LOCATION_STATUSES.includes(
-          order.status as (typeof ACTIVE_LOCATION_STATUSES)[number],
-        )
-      ) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "Location tracking is not active for this order.",
-        });
-      }
+      return ctx.db.transaction(async (tx) => {
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtextextended(${input.orderId}, 0))`,
+        );
+        const [order] = await tx
+          .select({
+            id: orders.id,
+            buyerId: orders.buyerId,
+            delivererId: orders.delivererId,
+            status: orders.status,
+          })
+          .from(orders)
+          .where(eq(orders.id, input.orderId))
+          .limit(1);
+        if (!order) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Order not found",
+          });
+        }
+        if (order.delivererId !== ctx.user.id) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "Only the assigned deliverer can update location.",
+          });
+        }
+        if (
+          !ACTIVE_LOCATION_STATUSES.includes(
+            order.status as (typeof ACTIVE_LOCATION_STATUSES)[number],
+          )
+        ) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Location tracking is not active for this order.",
+          });
+        }
 
-      await ctx.db
-        .update(orders)
-        .set({
-          delivererLatitude: input.latitude,
-          delivererLongitude: input.longitude,
-          updatedAt: new Date(),
-        })
-        .where(eq(orders.id, order.id));
-      return { success: true };
+        await tx
+          .update(orders)
+          .set({
+            delivererLatitude: input.latitude,
+            delivererLongitude: input.longitude,
+            updatedAt: new Date(),
+          })
+          .where(eq(orders.id, order.id));
+        return { success: true };
+      });
     }),
 
   getOrderContactPhoneNumber: protectedProcedure

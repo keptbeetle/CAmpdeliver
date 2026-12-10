@@ -4,6 +4,15 @@
 
 The customer and deliverer experience is a single universal **Expo application** that renders on Android and the web. **Next.js** remains the API gateway and the web-first administration surface.
 
+## Verification report and Android APK
+
+[**Open the full campus verification report**](https://keptbeetle.github.io/CAmpdeliver/reports/campus-e2e-2026-12-10.html) — readable on phones and desktops.
+
+The completed 10 December 2026 run records **374 passing checks, 159 passing unit/helper tests, zero current failures, and one expected Android Force-stop block**. All twelve tracked findings have passing verification within the report's recorded build scopes. Both phones passed the real 30-minute closed-UI alert test with explicitly enabled ongoing location services.
+
+- [HTML report source](docs/reports/campus-e2e-2026-12-10.html) and [implementation/verification notes](docs/campus-e2e-fixes-2026-12-09.md).
+- [Latest main-branch Android APK builds](https://github.com/keptbeetle/CAmpdeliver/actions/workflows/android-apk.yml?query=branch%3Amain). Open a successful run and download its **UNIVERSAL-phone-emulator** artifact for Android phones or emulators. GitHub may require sign-in to download artifacts.
+
 ---
 
 ## 🛠️ Tech Stack

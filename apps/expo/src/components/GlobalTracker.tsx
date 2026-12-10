@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 
 import type {
   AppCoordinates,
@@ -46,20 +46,21 @@ export function GlobalTracker() {
   const orderId = activeOrder?.id;
 
   const { broadcastLocation } = useOrderRealtime(orderId ?? "");
-  const { mutateAsync: updateLocation } = useMutation(
-    trpc.order.updateLocation.mutationOptions(),
-  );
   const latestLocationRef = useRef<AppCoordinates | null>(null);
 
   useEffect(() => {
     if (!orderId || !hasSession) return;
 
+    latestLocationRef.current = null;
     let locationSubscription: LocationSubscription | null = null;
     let intervalId: ReturnType<typeof setInterval> | undefined;
-    let cancelled = false;
+    const tracking = { cancelled: false };
 
     const startTracking = async () => {
-      if (!(await locationService.hasForegroundPermission()) || cancelled)
+      if (
+        !(await locationService.hasForegroundPermission()) ||
+        tracking.cancelled
+      )
         return;
 
       locationSubscription = await locationService.watchPosition(
@@ -70,14 +71,18 @@ export function GlobalTracker() {
         },
       );
 
+      // Cleanup can run while the native watch registration is awaiting.
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+      if (tracking.cancelled) {
+        locationSubscription.remove();
+        return;
+      }
+
       intervalId = setInterval(() => {
         const coordinates = latestLocationRef.current;
         if (!coordinates) return;
 
         void broadcastLocation(coordinates);
-        void updateLocation({ orderId, ...coordinates }).catch((error) =>
-          console.error("GlobalTracker updateLocation error:", error),
-        );
       }, 5000);
     };
 
@@ -86,11 +91,11 @@ export function GlobalTracker() {
     );
 
     return () => {
-      cancelled = true;
+      tracking.cancelled = true;
       locationSubscription?.remove();
       if (intervalId) clearInterval(intervalId);
     };
-  }, [broadcastLocation, hasSession, orderId, updateLocation]);
+  }, [broadcastLocation, hasSession, orderId]);
 
   return null;
 }

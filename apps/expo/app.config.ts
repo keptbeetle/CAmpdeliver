@@ -54,6 +54,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   plugins: [
     "./plugins/with-vercel-dns-fallback.cjs",
+    "./plugins/with-dialer-queries.cjs",
     "expo-router",
     "expo-font",
     "expo-secure-store",
@@ -83,9 +84,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         locationWhenInUsePermission:
           "Allow CAmpDeliver to use your location for nearby quests, pickup eligibility, and live delivery tracking.",
         isAndroidBackgroundLocationEnabled: true,
-        // Background quest alerts perform one event-driven location check.
-        // They do not run a persistent foreground location service.
-        isAndroidForegroundServiceEnabled: false,
+        isAndroidForegroundServiceEnabled: true,
       },
     ],
     [

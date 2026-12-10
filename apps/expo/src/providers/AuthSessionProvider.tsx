@@ -11,11 +11,14 @@ import {
 import { AppState } from "react-native";
 import { focusManager } from "@tanstack/react-query";
 
+import { reconcileQuestGeofenceIdentity } from "~/background/quest-geofence-task";
+import { reconcileQuestPresenceIdentity } from "~/background/quest-presence-task";
 import { queryClient } from "~/utils/api";
 import { cacheAuthSession, supabase } from "~/utils/auth";
 
 interface AuthSessionContextValue {
   isLoading: boolean;
+  isInitialized: boolean;
   session: Session | null;
 }
 
@@ -28,7 +31,27 @@ export function AuthSessionProvider({
 }) {
   const [session, setSession] = useState<Session | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const activeUserIdRef = useRef<string | null | undefined>(undefined);
+  const [isInitialized, setIsInitialized] = useState(false);
+  const [cacheUserId, setCacheUserId] = useState<string | null>(null);
+  const authRevisionRef = useRef(0);
+  const sessionIdentityRef = useRef<string | null>(null);
+
+  const userId = session?.user.id ?? null;
+  useEffect(() => {
+    if (cacheUserId === userId) return;
+    let cancelled = false;
+    // The root navigator first unmounts the old identity's screens. Only then
+    // remove their cached data, so admin and tab redirects cannot compete.
+    void queryClient.cancelQueries().then(() => {
+      if (cancelled) return;
+      queryClient.removeQueries();
+      setCacheUserId(userId);
+      setIsInitialized(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [cacheUserId, userId]);
 
   useEffect(() => {
     let isMounted = true;
@@ -36,15 +59,16 @@ export function AuthSessionProvider({
 
     const applySession = (nextSession: Session | null) => {
       if (!isMounted) return;
-      const nextUserId = nextSession?.user.id ?? null;
-      const previousUserId = activeUserIdRef.current;
-      if (previousUserId !== undefined && previousUserId !== nextUserId) {
-        // Never reuse authenticated query data across identities. Besides being
-        // safer, this prevents a cached "no profile" result from a just-created
-        // account from bouncing the next authenticated session back to signup.
-        queryClient.removeQueries();
-      }
-      activeUserIdRef.current = nextUserId;
+      sessionIdentityRef.current = nextSession?.user.id ?? null;
+      void Promise.all([
+        reconcileQuestPresenceIdentity(nextSession?.user.id ?? null),
+        reconcileQuestGeofenceIdentity(nextSession?.user.id ?? null),
+      ]).catch((error: unknown) =>
+        console.warn(
+          "Could not clear previous account's quest monitoring:",
+          error,
+        ),
+      );
       cacheAuthSession(nextSession);
       void supabase.realtime.setAuth(nextSession?.access_token ?? null);
       setSession(nextSession);
@@ -52,12 +76,13 @@ export function AuthSessionProvider({
 
     const restoreSession = (initial: boolean) => {
       if (restoreInFlight) return restoreInFlight;
+      const revision = authRevisionRef.current;
 
       restoreInFlight = supabase.auth
         .getSession()
         .then(({ data, error }) => {
           if (error) throw error;
-          applySession(data.session);
+          if (revision === authRevisionRef.current) applySession(data.session);
         })
         .catch((error: unknown) => {
           // A transient refresh/storage failure must not discard the in-memory
@@ -66,7 +91,10 @@ export function AuthSessionProvider({
         })
         .finally(() => {
           restoreInFlight = null;
-          if (initial && isMounted) setIsLoading(false);
+          if (initial && isMounted) {
+            setIsLoading(false);
+            if (sessionIdentityRef.current === null) setIsInitialized(true);
+          }
         });
 
       return restoreInFlight;
@@ -94,6 +122,7 @@ export function AuthSessionProvider({
       data: { subscription: authSubscription },
     } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!isMounted) return;
+      authRevisionRef.current += 1;
 
       if (event === "INITIAL_SESSION") {
         if (nextSession) applySession(nextSession);
@@ -132,7 +161,14 @@ export function AuthSessionProvider({
     };
   }, []);
 
-  const value = useMemo(() => ({ isLoading, session }), [isLoading, session]);
+  const value = useMemo(
+    () => ({
+      isLoading: isLoading || cacheUserId !== userId,
+      isInitialized: isInitialized && !isLoading,
+      session,
+    }),
+    [cacheUserId, isInitialized, isLoading, session, userId],
+  );
 
   return (
     <AuthSessionContext.Provider value={value}>

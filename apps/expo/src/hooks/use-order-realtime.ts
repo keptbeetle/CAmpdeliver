@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { apiClient } from "../utils/api-client";
 import { supabase } from "../utils/auth";
 
 interface DelivererLocationPayload {
@@ -21,7 +22,7 @@ export function useOrderRealtime(
     latitude: number;
     longitude: number;
   } | null>(null);
-  const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const locationRequestRef = useRef<string | null>(null);
 
   const optionsRef = useRef(options);
   useEffect(() => {
@@ -68,7 +69,6 @@ export function useOrderRealtime(
           optionsRef.current?.onOrderUpdate?.();
         });
 
-      channelRef.current = channel;
       channel.subscribe();
     };
 
@@ -78,53 +78,27 @@ export function useOrderRealtime(
       cancelled = true;
       const activeChannel = channel;
       if (activeChannel) void supabase.removeChannel(activeChannel);
-      if (channelRef.current === activeChannel) channelRef.current = null;
     };
   }, [orderId]);
 
+  // The authorized API persists location and publishes the private hint.
+  // Coalesce the watch callback and heartbeat while a request is in flight.
   const broadcastLocation = useCallback(
     async (location: DelivererLocationPayload) => {
+      if (!orderId || locationRequestRef.current === orderId) return;
+      locationRequestRef.current = orderId;
       setDelivererLocation(location);
-
-      const channel = channelRef.current;
-      if (!channel) return;
-
-      await channel.send({
-        type: "broadcast",
-        event: "location_update",
-        payload: location,
-      });
+      try {
+        await apiClient.order.updateLocation.mutate({ orderId, ...location });
+      } catch (error) {
+        console.warn("Could not update delivery location:", error);
+      } finally {
+        if (locationRequestRef.current === orderId)
+          locationRequestRef.current = null;
+      }
     },
-    [],
+    [orderId],
   );
 
-  const broadcastChatEvent = useCallback(async () => {
-    const channel = channelRef.current;
-    if (!channel) return;
-
-    await channel.send({
-      type: "broadcast",
-      event: "chat_update",
-      payload: { refresh: true },
-    });
-  }, []);
-
-  const broadcastOrderUpdate = useCallback(async () => {
-    const channel = channelRef.current;
-    if (!channel) return;
-
-    await channel.send({
-      type: "broadcast",
-      event: "order_update",
-      payload: { orderId },
-    });
-  }, [orderId]);
-
-  return {
-    delivererLocation,
-    broadcastLocation,
-    broadcastChatEvent,
-    broadcastOrderUpdate,
-    supabase,
-  };
+  return { delivererLocation, broadcastLocation };
 }

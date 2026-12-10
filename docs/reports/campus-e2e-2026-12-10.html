@@ -1,0 +1,4852 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>CAmpDeliver campus verification — 10 December 2026</title>
+    <style>
+      :root {
+        font-family:
+          system-ui,
+          -apple-system,
+          sans-serif;
+        color: #18334a;
+        background: #f4f7fa;
+        line-height: 1.55;
+      }
+      body {
+        margin: 0;
+      }
+      main {
+        max-width: 1120px;
+        margin: auto;
+        padding: 24px;
+      }
+      a {
+        color: #135ca7;
+      }
+      h1 {
+        font-size: clamp(1.65rem, 4vw, 2.5rem);
+        line-height: 1.2;
+      }
+      h2 {
+        margin-top: 2.1rem;
+      }
+      h3 {
+        margin: 0;
+      }
+      header,
+      .panel,
+      details {
+        background: white;
+        border: 1px solid #d6e0e9;
+        border-radius: 12px;
+        padding: 20px;
+        margin-bottom: 16px;
+      }
+      .muted {
+        color: #53677b;
+      }
+      .metrics {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+        gap: 12px;
+        margin: 20px 0;
+      }
+      .metric {
+        padding: 16px;
+        border-radius: 10px;
+        background: #e8f4ee;
+      }
+      .metric strong {
+        font-size: 1.8rem;
+        display: block;
+      }
+      .pass {
+        color: #087346;
+      }
+      .expected {
+        color: #815600;
+      }
+      code {
+        overflow-wrap: anywhere;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        table-layout: fixed;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 12px 8px;
+        vertical-align: top;
+        border-bottom: 1px solid #d8e2ec;
+        overflow-wrap: anywhere;
+      }
+      th {
+        font-size: 0.9rem;
+        color: #53677b;
+      }
+      summary {
+        font-weight: 650;
+        cursor: pointer;
+      }
+      summary small {
+        font-weight: 400;
+      }
+      .case {
+        padding: 14px 0;
+        border-bottom: 1px solid #d8e2ec;
+        overflow-wrap: anywhere;
+      }
+      .case:last-child {
+        border-bottom: 0;
+      }
+      .case-title {
+        display: flex;
+        justify-content: space-between;
+        align-items: start;
+        gap: 12px;
+      }
+      .badge {
+        font-size: 0.78rem;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+      .case p {
+        margin: 6px 0;
+      }
+      .search {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 13px;
+        border: 1px solid #9aafc1;
+        border-radius: 8px;
+        font: inherit;
+      }
+      li {
+        margin: 8px 0;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+      }
+      footer {
+        padding: 20px 0;
+        color: #53677b;
+        font-size: 0.9rem;
+      }
+      @media (max-width: 640px) {
+        main {
+          padding: 12px;
+        }
+        header,
+        .panel,
+        details {
+          padding: 16px;
+        }
+        .findings thead {
+          display: none;
+        }
+        .findings tr {
+          display: block;
+          padding: 12px 0;
+          border-bottom: 1px solid #d8e2ec;
+        }
+        .findings td {
+          display: block;
+          border: 0;
+          padding: 5px 0;
+        }
+        .findings td:first-child {
+          font-weight: 700;
+        }
+        .metrics {
+          gap: 8px;
+        }
+        .metric {
+          padding: 12px;
+        }
+        .case-title {
+          display: block;
+        }
+        .badge {
+          display: inline-block;
+          margin-top: 4px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <p class="pass"><strong>COMPLETED · 10 DECEMBER 2026</strong></p>
+        <h1>CAmpDeliver campus verification</h1>
+        <p>
+          Fixes for all twelve tracked findings have passing verification within
+          the recorded emulator and build scopes. This report includes native
+          workflows, API routes, background alerts, alternate flows and the
+          final isolation audit.
+        </p>
+        <div class="metrics">
+          <div class="metric"><strong>374</strong>checks passed</div>
+          <div class="metric"><strong>0</strong>current failures</div>
+          <div class="metric"><strong>159</strong>unit/helper tests passed</div>
+          <div class="metric"><strong>1</strong>expected OS block</div>
+        </div>
+        <nav>
+          <a href="#findings">Causes and fixes</a
+          ><a href="#background">Background alerts</a
+          ><a href="#scope">Coverage boundaries</a
+          ><a href="#results">All case outcomes</a
+          ><a href="https://github.com/keptbeetle/CAmpdeliver/pull/19"
+            >Fix PR #19</a
+          >
+        </nav>
+      </header>
+      <section class="panel" id="findings">
+        <h2>Causes, solutions and verification</h2>
+        <table class="findings">
+          <thead>
+            <tr>
+              <th>Finding</th>
+              <th>Cause and solution</th>
+              <th>Verification</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Saved session preserves cold deep links</td>
+              <td>
+                Early auth redirects replaced the requested route. Wait for
+                session/cache restoration and redirect only from a focused auth
+                screen.
+              </td>
+              <td class="pass">VERIFIED</td>
+            </tr>
+            <tr>
+              <td>Latest foreground sample survives throttling</td>
+              <td>
+                Throttling dropped the final GPS sample. Coalesce the latest
+                sample and cancel stale watches/queued work.
+              </td>
+              <td class="pass">VERIFIED</td>
+            </tr>
+            <tr>
+              <td>Pending quest alert on canteen entry</td>
+              <td>
+                Missing entry recovery and starved native jobs. Register
+                selected regions, query eligible pending orders and preserve
+                queued Android jobs.
+              </td>
+              <td class="pass">VERIFIED</td>
+            </tr>
+            <tr>
+              <td>Moving across the pickup radius after a cached position</td>
+              <td>
+                Cached coordinates decided alerts after movement. Use fresh GPS
+                and server eligibility checks for background candidates.
+              </td>
+              <td class="pass">VERIFIED</td>
+            </tr>
+            <tr>
+              <td>
+                Fresh location and push after 30 minutes closed/backgrounded
+              </td>
+              <td>
+                Background timers, context lifetime and job dispatch failed. Use
+                explicitly consented ongoing location with pinned native SDK
+                fixes.
+              </td>
+              <td class="pass">VERIFIED</td>
+            </tr>
+            <tr>
+              <td>
+                Private server broadcasts; unauthorized users and writes blocked
+              </td>
+              <td>
+                Private policy rejected client publication. Publish authorized
+                changes from the API after commit; keep subscriptions protected.
+              </td>
+              <td class="pass">VERIFIED</td>
+            </tr>
+            <tr>
+              <td>Terminal order chat rejected by API</td>
+              <td>
+                The API did not enforce terminal state. Lock the order and
+                verify active assignment before storing a message.
+              </td>
+              <td class="pass">VERIFIED</td>
+            </tr>
+            <tr>
+              <td>Legacy UTC timestamps decode consistently</td>
+              <td>
+                Legacy UTC columns were decoded with the wrong timestamp type.
+                Match the real database types without altering stored data.
+              </td>
+              <td class="pass">
+                VERIFIED in focused checks (three time zones and five API
+                comparisons)
+              </td>
+            </tr>
+            <tr>
+              <td>Call buyer opens Android dialer</td>
+              <td>
+                Android package visibility omitted the dialer intent. Add the
+                scoped VIEW/tel manifest query.
+              </td>
+              <td class="pass">VERIFIED</td>
+            </tr>
+            <tr>
+              <td>Invalid canteen link shows unavailable state</td>
+              <td>
+                Missing/error catalog responses appeared active. Resolve
+                loading, failures and missing IDs before menu/checkout
+                rendering.
+              </td>
+              <td class="pass">VERIFIED</td>
+            </tr>
+            <tr>
+              <td>Admin sign-out after navigation</td>
+              <td>
+                Competing redirects and identity caches raced. Centralize
+                protected routing, clear old caches and stop old-account
+                monitoring.
+              </td>
+              <td class="pass">VERIFIED</td>
+            </tr>
+            <tr>
+              <td>Failure resolution while native GPS tracking continues</td>
+              <td>
+                GPS and admin transactions locked inconsistently. Share the
+                order lock and retry whole rolled-back transactions.
+              </td>
+              <td class="pass">VERIFIED</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+      <section class="panel" id="background">
+        <h2>Background and closed-UI alerts</h2>
+        <ul>
+          <li>
+            After <strong>1,814 seconds</strong> with the deliverer UI removed
+            from Recents and <strong>1,801 seconds</strong> with the buyer app
+            on Home, each phone received exactly one fresh-order quest alert
+            before its screen was woken.
+          </li>
+          <li>
+            Screens were off and simulated batteries unplugged. Explicitly
+            opted-in location foreground services continued on both devices. No
+            clock acceleration or forced Doze was used.
+          </li>
+          <li>
+            Independent visible push probes passed on both phones. All six
+            canteen background controls, movement/entry checks and six buyer
+            status pushes passed.
+          </li>
+          <li>
+            Initial opening attempts selected collapsed Android notification
+            group summaries. Corrected fresh followups expanded the group,
+            selected the actual quest child and opened Quests on both phones.
+            These followups do not claim successful taps on the original aged
+            alerts.
+          </li>
+          <li>
+            Android Force stop produced no alerts with
+            <code>stopped=true</code>, as expected. Manual reopening restored
+            exactly one alert from a new order.
+          </li>
+          <li>
+            One emulator wall clock drifted; idle duration used a host monotonic
+            clock. Cross-device wall-clock subtraction is not used to claim
+            delivery latency.
+          </li>
+        </ul>
+        <p>
+          <strong
+            >This tests delivery with an ongoing location service while the UI
+            is closed.</strong
+          >
+          Killed-process/FCM-only delivery and physical-device/OEM battery
+          behavior are outside this run.
+        </p>
+      </section>
+      <section class="panel">
+        <h2>Campus coverage and final audit</h2>
+        <p>
+          Six native campus deliveries (89 step checks), 36 canteen/hostel API
+          routes, the current six canteens and thirteen products, six hostel
+          destinations, and twelve campus landmarks. Synthetic accounts and
+          isolated QA orders were used; no real payment or live email OTP was
+          sent.
+        </p>
+        <ul>
+          <li>
+            <span class="pass">PASS</span> — Private synthetic profiles retain
+            no push registration or live presence
+          </li>
+          <li>
+            <span class="pass">PASS</span> — No real-catalog public orders
+            created by campus tests
+          </li>
+          <li>
+            <span class="pass">PASS</span> — Only five synthetic QA profiles
+          </li>
+          <li>
+            <span class="pass">PASS</span> — Synthetic public accounts retain no
+            admin role or push registration
+          </li>
+          <li>
+            <span class="pass">PASS</span> — Original real catalog remains
+            unchanged
+          </li>
+          <li>
+            <span class="pass">PASS</span> — All completed QA deliveries have
+            OTP and payment evidence
+          </li>
+          <li>
+            <span class="pass">PASS</span> — Direct-POD orders create no legacy
+            settlements
+          </li>
+          <li><span class="pass">PASS</span> — All QA orders end terminally</li>
+          <li>
+            <span class="pass">PASS</span> — Native deliverer GPS persisted at
+            each completed hostel
+          </li>
+          <li>
+            <span class="pass">PASS</span> — API earnings reconcile with
+            completed delivery fees
+          </li>
+        </ul>
+        <p>
+          Both test emulators and the local QA backend were stopped after the
+          audit.
+        </p>
+      </section>
+      <section class="panel" id="scope">
+        <h2>Build scopes and limitations</h2>
+        <ul>
+          <li>
+            The six completed native deliveries used the recorded
+            nativeJourneyBuild. Foreground notification and cold-link/presence
+            followups used the separate foregroundNotificationBuild. Native
+            exception, contact, admin, auth and permission checks include
+            intermediate fixed builds. Final closed-UI/background, native
+            monitoring lifecycle and aged checks use the new ongoing-location
+            APK with source-compiled pinned native backports. These are distinct
+            recorded build scopes; earlier groups are not claimed to have run on
+            the newest binary.
+          </li>
+          <li>
+            The first notification setup attempt changed preferences through the
+            API while the app still cached alerts-off state. No fresh native
+            heartbeat was established. That invalid setup and its two
+            observations are preserved under notification-setup-attempt1; the
+            corrected run restores the app and verifies presence before creating
+            a test order.
+          </li>
+          <li>
+            The inventory test originally expected BAD_REQUEST for an inactive
+            canteen. The API correctly returned NOT_FOUND; the corrected
+            assertion and original result are retained in regressions.json
+            previousAttempts.
+          </li>
+          <li>
+            Native journeys and the 36 API routes are reported separately. API
+            routes supply campus coordinates directly; they are not extra
+            emulator journeys.
+          </li>
+          <li>
+            Native QA orders are isolated in a private schema. Cloud
+            private-channel membership policies use public orders, so native QA
+            chat/maps include their API recovery path. Private WebSocket
+            transport and authorization are independently verified using a
+            historical synthetic public order channel. No new public orders are
+            created.
+          </li>
+          <li>
+            The local test APK uses a loopback API. Its embedded public
+            configuration and absence of database/service credentials were
+            verified.
+          </li>
+          <li>
+            The thirty-minute test uses real elapsed time with screens off: one
+            UI task is removed from Recents and the other stays
+            Home-backgrounded. Explicitly opted-in Android location services
+            continue on both devices. This does not claim a killed process or
+            FCM-only delivery. Force stop is a separate expected OS block.
+          </li>
+          <li>
+            No real money transfers, live email OTP delivery,
+            physical-device/OEM battery behavior or production deployment are
+            validated by this emulator run.
+          </li>
+          <li>
+            The original three-process deadlock and intermittent navigation loop
+            are not claimed to have been exactly reproduced. Four focused
+            concurrent closure checks and five repeated native admin sign-outs
+            validate the implemented changes.
+          </li>
+          <li>
+            Original background failures were preserved before enabling the new
+            monitoring mode. Traces proved data push receipt but stalled GPS
+            acquisition; native timer/context lifetime fixes and the explicitly
+            consented ongoing service address that path.
+          </li>
+          <li>
+            The OTP-lock test initially expected the wrong counter behavior; a
+            focused retest verifies the actual future lock deadline and
+            rejection of even the correct code during lockout. The original
+            attempt is retained.
+          </li>
+          <li>
+            The contact harness was corrected for Android 16 resumed-activity
+            labels and the current API-authorized QA contact. Actual dialer
+            opening and number prefill passed, with no call placed.
+          </li>
+          <li>
+            Previous failed attempts and harness setup failures remain in the
+            local evidence and per-case histories; latest-result counts do not
+            erase them.
+          </li>
+          <li>
+            Both original aged business-alert deliveries passed. The first
+            opening attempts tapped Android collapsed group summaries and are
+            retained under previousAttempts. Grouped-child navigation is
+            retested with fresh followup alerts; it is not described as opening
+            the original aged notifications.
+          </li>
+          <li>
+            One emulator wall clock drifted behind the host. The real untouched
+            interval uses the host monotonic clock, and alert matching uses the
+            unique order identifier. Notification timestamps from different
+            clocks are not treated as exact delivery latency.
+          </li>
+        </ul>
+        <h3>Recorded APKs</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Scope</th>
+              <th>SHA-256</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Final ongoing/background monitoring</td>
+              <td>
+                <code
+                  >ad481f12b70ba9d93f2cbab7800d0e125f34241d6b8ef74bb55e5a2b3104d4b7</code
+                >
+              </td>
+            </tr>
+            <tr>
+              <td>Foreground/startup followups</td>
+              <td>
+                <code
+                  >58d919afdbb717d297c5689a37c174eaff9cc500433326d9bb5eba2ad5800e10</code
+                >
+              </td>
+            </tr>
+            <tr>
+              <td>Six native campus deliveries</td>
+              <td>
+                <code
+                  >1e1869c5382b9c11052d53f745b32fbd2174f97e661fce1333932ada7a30ed88</code
+                >
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          Final background APK reviewed against product revision
+          <code>fd10ce4</code>. The CI snapshot on <code>6ad7cfc</code> passed
+          lint, format, typecheck, client builds, universal Android APK and
+          deployment checks. These are the tested revisions, rather than a claim
+          of production deployment acceptance.
+        </p>
+        <p>
+          <a
+            href="https://github.com/keptbeetle/CAmpdeliver/blob/main/docs/campus-e2e-fixes-2026-12-09.md"
+            >Implementation and verification notes</a
+          >
+          ·
+          <a
+            href="https://github.com/keptbeetle/CAmpdeliver/blob/main/patches/README.md"
+            >Native patch provenance</a
+          >
+        </p>
+      </section>
+      <section id="results">
+        <h2>All 375 case outcomes</h2>
+        <p class="muted">
+          374 passing checks and one expected OS block. Expand a group or search
+          below. Original failures and harness corrections remain documented;
+          raw private fixtures and device logs are not published here.
+        </p>
+        <label for="search">Search cases</label
+        ><input
+          class="search"
+          id="search"
+          type="search"
+          placeholder="Search a workflow, finding or case ID"
+        />
+        <p id="match-count" aria-live="polite">375 cases</p>
+        <details class="case-group">
+          <summary>Cold session links <small>(3 checks)</small></summary>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>COLD-LINK-QUESTS</strong><br /><small
+                  >COLD-LINK-QUESTS</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Saved session restored directly to /quests</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>COLD-LINK-CANTEEN</strong><br /><small
+                  >COLD-LINK-CANTEEN</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Saved session restored directly to /canteen/[QA identifier]</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>COLD-LINK-ORDERS</strong><br /><small
+                  >COLD-LINK-ORDERS</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Saved session restored directly to /history_tab</p>
+          </article>
+        </details>
+        <details class="case-group">
+          <summary>
+            Foreground presence liveness <small>(6 checks)</small>
+          </summary>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>PRESENCE-Amul Store-INSIDE</strong><br /><small
+                  >PRESENCE-Amul Store-INSIDE</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>PRESENCE-Amul Store-OUTSIDE</strong><br /><small
+                  >PRESENCE-Amul Store-OUTSIDE</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>PRESENCE-Hall-1 canteen-INSIDE</strong><br /><small
+                  >PRESENCE-Hall-1 canteen-INSIDE</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>PRESENCE-Hall-1 canteen-OUTSIDE</strong><br /><small
+                  >PRESENCE-Hall-1 canteen-OUTSIDE</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>PRESENCE-Nescafe-INSIDE</strong><br /><small
+                  >PRESENCE-Nescafe-INSIDE</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>PRESENCE-Nescafe-OUTSIDE</strong><br /><small
+                  >PRESENCE-Nescafe-OUTSIDE</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+        </details>
+        <details class="case-group">
+          <summary>
+            Independent push registration <small>(1 checks)</small>
+          </summary>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>PUSH-REGISTRATION-INDEPENDENT</strong><br /><small
+                  >PUSH-REGISTRATION-INDEPENDENT</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              {&quot;devices&quot;: 2, &quot;registered&quot;: 2,
+              &quot;distinct_tokens&quot;: 2}
+            </p>
+          </article>
+        </details>
+        <details class="case-group">
+          <summary>Monitoring server guards <small>(4 checks)</small></summary>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong
+                  >Presence acknowledges active background monitoring</strong
+                ><br /><small>MONITORING-API-ENABLED</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong
+                  >Foreground-only presence asks native monitoring to
+                  stop</strong
+                ><br /><small>MONITORING-API-FOREGROUND-ONLY</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong
+                  >Logout clears availability, precise presence and
+                  token</strong
+                ><br /><small>MONITORING-API-LOGOUT</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong
+                  >Late presence after logout cannot republish location</strong
+                ><br /><small>MONITORING-API-AFTER-LOGOUT</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+        </details>
+        <details class="case-group">
+          <summary>
+            Native monitoring lifecycle <small>(4 checks)</small>
+          </summary>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong
+                  >Explicit ongoing location consent and visible
+                  notification</strong
+                ><br /><small>SERVICE-VISIBLE</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Explicit on-device opt-in starts the visible Android location
+              service.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Native opt-out stops monitoring</strong><br /><small
+                  >SERVICE-OPT-OUT</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Native switch-off stops the location service and clears server
+              availability/presence.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong
+                  >Native logout stops monitoring and server
+                  availability</strong
+                ><br /><small>SERVICE-LOGOUT</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Native logout stops monitoring, clears availability/presence and
+              unregisters push delivery.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong
+                  >Signed-in identity restored without ongoing tracking</strong
+                ><br /><small>SERVICE-RESTORE-OFF</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              The same account signs back in with monitoring off; no automatic
+              re-consent.
+            </p>
+          </article>
+        </details>
+        <details class="case-group">
+          <summary>API smoke <small>(21 checks)</small></summary>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Preview payment/database readiness</strong><br /><small
+                  >ENV-01</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Signup domain configuration</strong><br /><small
+                  >AUTH-API-01</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Anonymous session lookup</strong><br /><small
+                  >AUTH-API-02</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Reject empty login identifier</strong><br /><small
+                  >AUTH-API-03</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Reject malformed login identifier</strong><br /><small
+                  >AUTH-API-04</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Reject blank password</strong><br /><small
+                  >AUTH-API-05</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Reject extra login role field</strong><br /><small
+                  >AUTH-API-06</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong
+                  >Reject outside-college signup email before sending
+                  OTP</strong
+                ><br /><small>AUTH-API-07</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Reject malformed signup email</strong><br /><small
+                  >AUTH-API-08</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Reject invalid Indian phone before sending OTP</strong
+                ><br /><small>AUTH-API-09</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Profile requires authentication</strong><br /><small
+                  >ACCESS-01</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Orders require authentication</strong><br /><small
+                  >ACCESS-02</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Earnings require authentication</strong><br /><small
+                  >ACCESS-03</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Admin canteens require authentication</strong
+                ><br /><small>ACCESS-04</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Admin landmarks require authentication</strong
+                ><br /><small>ACCESS-05</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Admin payment dashboard requires authentication</strong
+                ><br /><small>ACCESS-06</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Payment settings require authentication</strong
+                ><br /><small>ACCESS-07</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Order creation rejects anonymous requests</strong
+                ><br /><small>ACCESS-08</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Chat sending rejects anonymous requests</strong
+                ><br /><small>ACCESS-09</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Active canteen listing is available</strong><br /><small
+                  >DATA-01</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Campus landmark listing is available</strong
+                ><br /><small>DATA-02</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+        </details>
+        <details class="case-group">
+          <summary>Direct payment and roles <small>(48 checks)</small></summary>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Buyer signs in with phone</strong><br /><small
+                  >LOGIN-01</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Wrong password rejected</strong><br /><small
+                  >LOGIN-02</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>The email/phone number or password is incorrect.</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Student cannot access admin dashboard</strong
+                ><br /><small>ROLE-01</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Only administrators can perform this action</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Admin dashboard accessible</strong><br /><small
+                  >ROLE-02</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Canteen and menu visible</strong><br /><small
+                  >CATALOG-01</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Tampered item price rejected</strong><br /><small
+                  >ORDER-INPUT-01</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              [ { &quot;code&quot;: &quot;unrecognized_keys&quot;,
+              &quot;keys&quot;: [ &quot;price&quot; ], &quot;path&quot;: [
+              &quot;items&quot;, 0 ], &quot;message&quot;: &quot;Unrecognized
+              key: \&quot;price\&quot;&quot; } ]
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Zero quantity rejected</strong><br /><small
+                  >ORDER-INPUT-02</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              [ { &quot;origin&quot;: &quot;number&quot;, &quot;code&quot;:
+              &quot;too_small&quot;, &quot;minimum&quot;: 0,
+              &quot;inclusive&quot;: false, &quot;path&quot;: [
+              &quot;items&quot;, 0, &quot;quantity&quot; ], &quot;message&quot;:
+              &quot;Too small: expected number to be &gt;0&quot; } ]
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Order uses server prices and direct POD</strong
+                ><br /><small>ORDER-01</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Second active buyer order rejected</strong><br /><small
+                  >ORDER-02</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Finish or cancel your active order before placing another one.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Outside canteen hides quest</strong><br /><small
+                  >QUEST-01</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Missing GPS hides quests</strong><br /><small
+                  >QUEST-02</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Nearby deliverer sees quest</strong><br /><small
+                  >QUEST-03</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Buyer cannot accept own quest</strong><br /><small
+                  >QUEST-04</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>This quest is no longer available.</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Outside radius acceptance rejected</strong><br /><small
+                  >QUEST-05</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              You must be inside this canteen&#x27;s pickup radius before
+              accepting the quest.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Nearby deliverer accepts</strong><br /><small
+                  >QUEST-06</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Second deliverer cannot steal assigned order</strong
+                ><br /><small>QUEST-07</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>This quest is no longer available.</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Cannot start delivery before purchase</strong
+                ><br /><small>FLOW-01</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Order must be PURCHASED before moving to ON_THE_WAY.</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Buyer cannot confirm purchase</strong><br /><small
+                  >FLOW-02</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Only the assigned deliverer can confirm purchase.</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Deliverer confirms availability</strong><br /><small
+                  >FLOW-03</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>OTP hidden before nearby handover</strong><br /><small
+                  >OTP-01</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Buyer sends and deliverer reads chat</strong
+                ><br /><small>CHAT-01</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Deliverer replies and buyer reads</strong><br /><small
+                  >CHAT-02</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Outsider cannot read chat</strong><br /><small
+                  >CHAT-03</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>You do not have access to this chat</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Outsider cannot send chat</strong><br /><small
+                  >CHAT-04</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>You do not have access to this chat</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Whitespace-only message rejected</strong><br /><small
+                  >CHAT-05</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              [ { &quot;origin&quot;: &quot;string&quot;, &quot;code&quot;:
+              &quot;too_small&quot;, &quot;minimum&quot;: 1,
+              &quot;inclusive&quot;: true, &quot;path&quot;: [
+              &quot;message&quot; ], &quot;message&quot;: &quot;Too small:
+              expected string to have &gt;=1 characters&quot; } ]
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Canteen purchase works without advance payment</strong
+                ><br /><small>FLOW-04</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Buyer cannot cancel after purchase</strong><br /><small
+                  >CANCEL-01</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              This order cannot be cancelled normally after the deliverer has
+              paid the canteen.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Cannot confirm money before OTP</strong><br /><small
+                  >PAYMENT-01</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Verify the buyer&#x27;s handover OTP before collecting payment.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Deliverer location update persists</strong><br /><small
+                  >TRACK-01</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Buyer cannot spoof deliverer location</strong
+                ><br /><small>TRACK-02</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Only the assigned deliverer can update location.</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Start delivery and mark nearby</strong><br /><small
+                  >FLOW-05</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Buyer sees OTP at NEAR_YOU</strong><br /><small
+                  >OTP-02</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Wrong delivery OTP rejected</strong><br /><small
+                  >OTP-03</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Invalid OTP</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Correct OTP enters PAYMENT_DUE</strong><br /><small
+                  >OTP-04</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Buyer cannot acknowledge deliverer receipt</strong
+                ><br /><small>PAYMENT-02</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Only the assigned deliverer can confirm receipt of payment.</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Deliverer confirms collected payment</strong
+                ><br /><small>PAYMENT-03</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Payment confirmation retry is idempotent</strong
+                ><br /><small>PAYMENT-04</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Delivery earns fee only without settlement</strong
+                ><br /><small>EARN-01</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              {&quot;keys&quot;: [&quot;databaseReady&quot;,
+              &quot;lifetimeEarnings&quot;, &quot;directEarnings&quot;,
+              &quot;completedDeliveries&quot;,
+              &quot;completedDirectDeliveries&quot;, &quot;paidEarnings&quot;,
+              &quot;foodReimbursed&quot;, &quot;availableSettlementAmount&quot;,
+              &quot;pendingSettlementAmount&quot;,
+              &quot;paidSettlementAmount&quot;,
+              &quot;availableSettlements&quot;, &quot;pendingSettlements&quot;,
+              &quot;paidSettlements&quot;, &quot;recent&quot;]}
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Completed order remains in buyer history</strong
+                ><br /><small>HISTORY-01</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Completed order rejects buyer API chat</strong
+                ><br /><small>CHAT-TERMINAL-BUYER</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>This order conversation is read-only.</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Completed order rejects deliverer API chat</strong
+                ><br /><small>CHAT-TERMINAL-DELIVERER</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>This order conversation is read-only.</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Buyer cancels at BROADCASTED</strong><br /><small
+                  >CANCEL-BROADCASTED</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Buyer cancels at ACCEPTED</strong><br /><small
+                  >CANCEL-ACCEPTED</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Buyer cancels at ITEM_AVAILABLE</strong><br /><small
+                  >CANCEL-ITEM_AVAILABLE</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Participant reports handover issue</strong><br /><small
+                  >ISSUE-01</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Admin cannot mark paid before OTP</strong><br /><small
+                  >ISSUE-02</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              An admin can complete the order as paid only after the handover
+              OTP has been verified.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Admin closes failed handover with audit</strong
+                ><br /><small>ISSUE-03</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Admin can complete paid issue after OTP</strong
+                ><br /><small>ISSUE-04</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+        </details>
+        <details class="case-group">
+          <summary>
+            Alternate flows and privacy <small>(17 checks)</small>
+          </summary>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Deliverer cancels before purchase at ACCEPTED</strong
+                ><br /><small>DEL-CANCEL-ACCEPTED</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong
+                  >Deliverer cancels before purchase at ITEM_AVAILABLE</strong
+                ><br /><small>DEL-CANCEL-ITEM_AVAILABLE</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Deliverer cannot cancel after purchase</strong
+                ><br /><small>DEL-CANCEL-PURCHASED</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              This order cannot be cancelled after the canteen purchase has been
+              confirmed.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Outsider cannot report a payment issue</strong
+                ><br /><small>ISSUE-OUTSIDER</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Only the buyer or assigned deliverer can report a handover payment
+              issue.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Outsider cannot read participant phone</strong
+                ><br /><small>CONTACT-OUTSIDER</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>You are not authorized for this order.</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>OTP rejected before delivery reaches buyer</strong
+                ><br /><small>OTP-EARLY</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              The order must be at the handover stage before OTP verification.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Five wrong OTP attempts lock even correct OTP</strong
+                ><br /><small>OTP-LOCK</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              {&quot;failureCodes&quot;: [&quot;BAD_REQUEST&quot;,
+              &quot;BAD_REQUEST&quot;, &quot;BAD_REQUEST&quot;,
+              &quot;BAD_REQUEST&quot;, &quot;TOO_MANY_REQUESTS&quot;],
+              &quot;counterAfterLock&quot;: 0, &quot;lockUntil&quot;:
+              &quot;2026-12-10T07:08:41.342Z&quot;,
+              &quot;correctOtpRejected&quot;: true, &quot;note&quot;:
+              &quot;Counter resets to zero by design when the 15-minute lock
+              starts; original counter&gt;=5 assertion was incorrect.&quot;}
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Correct OTP works after lock window</strong><br /><small
+                  >OTP-UNLOCK</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong
+                  >Concurrent payment confirmations produce one
+                  completion</strong
+                ><br /><small>PAYMENT-RACE</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Expired broadcast cancels on server</strong><br /><small
+                  >TTL-BROADCAST</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Expired accepted order cancels before purchase</strong
+                ><br /><small>TTL-ACCEPTED</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Purchased order never expires automatically</strong
+                ><br /><small>TTL-PURCHASED</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Student REST cannot read backend-only orders</strong
+                ><br /><small>RLS-ORDERS</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Anonymous REST cannot obtain handover OTP</strong
+                ><br /><small>RLS-OTP</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Presence ignored while alerts disabled</strong
+                ><br /><small>PRESENCE-01</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong
+                  >Opt-in canteen availability records nearby presence</strong
+                ><br /><small>PRESENCE-02</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Opt-out clears stored coordinates</strong><br /><small
+                  >PRESENCE-03</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+        </details>
+        <details class="case-group">
+          <summary>Admin CRUD <small>(17 checks)</small></summary>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Student cannot create canteens</strong><br /><small
+                  >ADMIN-01</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Only administrators can perform this action</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Admin creates inactive canteen</strong><br /><small
+                  >ADMIN-02</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Inactive canteen hidden from active catalog</strong
+                ><br /><small>ADMIN-03</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Admin updates canteen radius and name</strong
+                ><br /><small>ADMIN-04</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Admin creates menu item</strong><br /><small
+                  >ADMIN-05</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Negative menu price rejected</strong><br /><small
+                  >ADMIN-06</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              [ { &quot;origin&quot;: &quot;number&quot;, &quot;code&quot;:
+              &quot;too_small&quot;, &quot;minimum&quot;: 0,
+              &quot;inclusive&quot;: false, &quot;path&quot;: [
+              &quot;price&quot; ], &quot;message&quot;: &quot;Too small:
+              expected number to be &gt;0&quot; } ]
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Student cannot edit menu price</strong><br /><small
+                  >ADMIN-07</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Only administrators can perform this action</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Admin changes price and availability</strong
+                ><br /><small>ADMIN-08</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Admin deletes disposable menu</strong><br /><small
+                  >ADMIN-09</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Repeated menu deletion returns NOT_FOUND</strong
+                ><br /><small>ADMIN-10</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Menu item not found</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Admin deletes disposable canteen</strong><br /><small
+                  >ADMIN-11</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Admin creates inactive landmark</strong><br /><small
+                  >ADMIN-12</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Inactive landmark hidden from checkout list</strong
+                ><br /><small>ADMIN-13</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Admin updates landmark</strong><br /><small
+                  >ADMIN-14</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Student cannot delete landmark</strong><br /><small
+                  >ADMIN-15</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Only administrators can perform this action</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Admin deletes disposable landmark</strong><br /><small
+                  >ADMIN-16</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Unknown menu ID rejects update</strong><br /><small
+                  >ADMIN-17</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Menu item not found</p>
+          </article>
+        </details>
+        <details class="case-group">
+          <summary>
+            Authentication, inventory and races <small>(11 checks)</small>
+          </summary>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Email login normalizes uppercase and whitespace</strong
+                ><br /><small>AUTH-ALT-01</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Login accepts the +91 phone format</strong><br /><small
+                  >AUTH-ALT-02</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong
+                  >Duplicate email blocks signup without sending OTP</strong
+                ><br /><small>AUTH-ALT-03</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>This college email is already registered. Sign in instead.</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong
+                  >Duplicate phone blocks signup without sending OTP</strong
+                ><br /><small>AUTH-ALT-04</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>This phone number is already registered. Sign in instead.</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Invalid push-token format rejected</strong><br /><small
+                  >AUTH-ALT-05</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              [ { &quot;origin&quot;: &quot;string&quot;, &quot;code&quot;:
+              &quot;invalid_format&quot;, &quot;format&quot;: &quot;regex&quot;,
+              &quot;pattern&quot;:
+              &quot;/^(?:Expo|Exponent)PushToken\\[[^\\]]+\\]$/&quot;,
+              &quot;path&quot;: [ &quot;pushToken&quot; ], &quot;message&quot;:
+              &quot;Invalid string: must match pattern
+              /^(?:Expo|Exponent)PushToken\\[[^\\]]+\\]$/&quot; } ]
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Quantity above 20 rejected</strong><br /><small
+                  >INPUT-ALT-01</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              [ { &quot;origin&quot;: &quot;number&quot;, &quot;code&quot;:
+              &quot;too_big&quot;, &quot;maximum&quot;: 20,
+              &quot;inclusive&quot;: true, &quot;path&quot;: [
+              &quot;items&quot;, 0, &quot;quantity&quot; ], &quot;message&quot;:
+              &quot;Too big: expected number to be &lt;=20&quot; } ]
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Out-of-range GPS rejected</strong><br /><small
+                  >INPUT-ALT-02</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              [ { &quot;origin&quot;: &quot;number&quot;, &quot;code&quot;:
+              &quot;too_big&quot;, &quot;maximum&quot;: 90,
+              &quot;inclusive&quot;: true, &quot;path&quot;: [
+              &quot;deliveryLatitude&quot; ], &quot;message&quot;: &quot;Too
+              big: expected number to be &lt;=90&quot; } ]
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Unavailable menu item cannot be ordered</strong
+                ><br /><small>INVENTORY-01</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>One or more selected items are unavailable at this canteen.</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Inactive canteen cannot receive an order</strong
+                ><br /><small>INVENTORY-02</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Inactive canteen correctly returns NOT_FOUND. Original BAD_REQUEST
+              assertion was outdated; no order was created. Original observation
+              retained in previousAttempts and regressions.log.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong
+                  >Concurrent quest acceptance assigns exactly one
+                  deliverer</strong
+                ><br /><small>RACE-ACCEPT</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Earnings equal only completed delivery fees</strong
+                ><br /><small>EARN-EXACT</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+        </details>
+        <details class="case-group">
+          <summary>Native authentication <small>(12 checks)</small></summary>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Native cold start reaches sign-in</strong><br /><small
+                  >N-AUTH-01</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Empty sign-in shows validation</strong><br /><small
+                  >N-AUTH-02</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Malformed login identifier rejected</strong><br /><small
+                  >N-AUTH-03</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Wrong password rejected safely</strong><br /><small
+                  >N-AUTH-04</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Password can be revealed and concealed</strong
+                ><br /><small>N-AUTH-05</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Signup screen is reachable</strong><br /><small
+                  >N-AUTH-06</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Incomplete signup rejected</strong><br /><small
+                  >N-AUTH-07</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Malformed signup email rejected</strong><br /><small
+                  >N-AUTH-08</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Invalid phone rejected</strong><br /><small
+                  >N-AUTH-09</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Short signup password rejected</strong><br /><small
+                  >N-AUTH-10</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Non-college signup rejected by backend</strong
+                ><br /><small>N-AUTH-11</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong
+                  >Duplicate registered email rejected before OTP send</strong
+                ><br /><small>N-AUTH-12</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+        </details>
+        <details class="case-group">
+          <summary>Campus API routes <small>(36 checks)</small></summary>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Amul Store</strong><br /><small>CAMPUS-1-1</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Amul Store</strong><br /><small>CAMPUS-1-2</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Amul Store</strong><br /><small>CAMPUS-1-3</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Amul Store</strong><br /><small>CAMPUS-1-4</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Amul Store</strong><br /><small>CAMPUS-1-5</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Amul Store</strong><br /><small>CAMPUS-1-6</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hall-1 canteen</strong><br /><small>CAMPUS-2-1</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hall-1 canteen</strong><br /><small>CAMPUS-2-2</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hall-1 canteen</strong><br /><small>CAMPUS-2-3</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hall-1 canteen</strong><br /><small>CAMPUS-2-4</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hall-1 canteen</strong><br /><small>CAMPUS-2-5</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hall-1 canteen</strong><br /><small>CAMPUS-2-6</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hall-3 canteen</strong><br /><small>CAMPUS-3-1</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hall-3 canteen</strong><br /><small>CAMPUS-3-2</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hall-3 canteen</strong><br /><small>CAMPUS-3-3</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hall-3 canteen</strong><br /><small>CAMPUS-3-4</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hall-3 canteen</strong><br /><small>CAMPUS-3-5</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hall-3 canteen</strong><br /><small>CAMPUS-3-6</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hall-4 canteen</strong><br /><small>CAMPUS-4-1</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hall-4 canteen</strong><br /><small>CAMPUS-4-2</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hall-4 canteen</strong><br /><small>CAMPUS-4-3</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hall-4 canteen</strong><br /><small>CAMPUS-4-4</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hall-4 canteen</strong><br /><small>CAMPUS-4-5</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hall-4 canteen</strong><br /><small>CAMPUS-4-6</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hexagon canteen</strong><br /><small>CAMPUS-5-1</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hexagon canteen</strong><br /><small>CAMPUS-5-2</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hexagon canteen</strong><br /><small>CAMPUS-5-3</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hexagon canteen</strong><br /><small>CAMPUS-5-4</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hexagon canteen</strong><br /><small>CAMPUS-5-5</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hexagon canteen</strong><br /><small>CAMPUS-5-6</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div><strong>Nescafe</strong><br /><small>CAMPUS-6-1</small></div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div><strong>Nescafe</strong><br /><small>CAMPUS-6-2</small></div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div><strong>Nescafe</strong><br /><small>CAMPUS-6-3</small></div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div><strong>Nescafe</strong><br /><small>CAMPUS-6-4</small></div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div><strong>Nescafe</strong><br /><small>CAMPUS-6-5</small></div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div><strong>Nescafe</strong><br /><small>CAMPUS-6-6</small></div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+        </details>
+        <details class="case-group">
+          <summary>Native campus journeys <small>(89 checks)</small></summary>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Buyer account</strong><br /><small
+                  >IDENTITY-BUYER</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Verified E2E buyer</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Deliverer account</strong><br /><small
+                  >IDENTITY-DELIVERER</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Verified E2E deliverer</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Menu and quantity adjustment</strong><br /><small
+                  >NATIVE-1-CART</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>amul cool</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Current product total and zero platform fee</strong
+                ><br /><small>NATIVE-1-CHECKOUT</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Catalog price + ₹5 fee verified</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Offline checkout retains cart and recovers</strong
+                ><br /><small>NATIVE-1-OFFLINE</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Connection failure shown, no order created, checkout/cart retained
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>GPS order at actual hostel</strong><br /><small
+                  >NATIVE-1-ORDER</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Delivery point: Girls Hostel</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Accept inside actual canteen pickup radius</strong
+                ><br /><small>NATIVE-1-ACCEPT</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Expected quest accepted after tapping its actual Android broadcast
+              notification
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Confirm menu item available</strong><br /><small
+                  >NATIVE-1-AVAILABLE</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Confirm canteen purchase</strong><br /><small
+                  >NATIVE-1-PURCHASE</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Bidirectional emulator chat</strong><br /><small
+                  >NATIVE-1-CHAT</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Messages read on the other emulator in both directions</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Campus live map</strong><br /><small
+                  >NATIVE-1-MAP</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Map opened with campus pickup and hostel drop-off</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Start delivery</strong><br /><small
+                  >NATIVE-1-START</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Arrive at actual hostel</strong><br /><small
+                  >NATIVE-1-ARRIVAL</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Buyer OTP handover</strong><br /><small
+                  >NATIVE-1-OTP</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Buyer-visible OTP accepted; receipt still required; wrong OTP also
+              rejected
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Receipt confirmation and completion</strong><br /><small
+                  >NATIVE-1-PAYMENT</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Synthetic receipt confirmation; persisted OTP/payment timestamps
+              verified
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Buyer delivery history</strong><br /><small
+                  >NATIVE-1-HISTORY</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Completed conversation UI is read-only</strong
+                ><br /><small>NATIVE-1-CLOSED-CHAT</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Menu and quantity adjustment</strong><br /><small
+                  >NATIVE-2-CART</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>diet coke</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Current product total and zero platform fee</strong
+                ><br /><small>NATIVE-2-CHECKOUT</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Catalog price + ₹5 fee verified</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>GPS order at actual hostel</strong><br /><small
+                  >NATIVE-2-ORDER</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Delivery point: Hall-1 (Vashishtha)</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Accept inside actual canteen pickup radius</strong
+                ><br /><small>NATIVE-2-ACCEPT</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Expected quest accepted</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Confirm menu item available</strong><br /><small
+                  >NATIVE-2-AVAILABLE</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Confirm canteen purchase</strong><br /><small
+                  >NATIVE-2-PURCHASE</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Bidirectional emulator chat</strong><br /><small
+                  >NATIVE-2-CHAT</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Messages read on the other emulator in both directions</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Campus live map</strong><br /><small
+                  >NATIVE-2-MAP</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Map opened with campus pickup and hostel drop-off</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Start delivery</strong><br /><small
+                  >NATIVE-2-START</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Arrive at actual hostel</strong><br /><small
+                  >NATIVE-2-ARRIVAL</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Buyer OTP handover</strong><br /><small
+                  >NATIVE-2-OTP</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Buyer-visible OTP accepted; receipt still required</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Receipt confirmation and completion</strong><br /><small
+                  >NATIVE-2-PAYMENT</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Synthetic receipt confirmation; persisted OTP/payment timestamps
+              verified
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Buyer delivery history</strong><br /><small
+                  >NATIVE-2-HISTORY</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Completed conversation UI is read-only</strong
+                ><br /><small>NATIVE-2-CLOSED-CHAT</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Menu and quantity adjustment</strong><br /><small
+                  >NATIVE-3-CART</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>banana shake</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Current product total and zero platform fee</strong
+                ><br /><small>NATIVE-3-CHECKOUT</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Catalog price + ₹5 fee verified</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>GPS order at actual hostel</strong><br /><small
+                  >NATIVE-3-ORDER</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Delivery point: Hall-3 (Arryabhatta)</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Accept inside actual canteen pickup radius</strong
+                ><br /><small>NATIVE-3-ACCEPT</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Expected quest accepted</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Confirm menu item available</strong><br /><small
+                  >NATIVE-3-AVAILABLE</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Confirm canteen purchase</strong><br /><small
+                  >NATIVE-3-PURCHASE</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Bidirectional emulator chat</strong><br /><small
+                  >NATIVE-3-CHAT</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Messages read on the other emulator in both directions</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Campus live map</strong><br /><small
+                  >NATIVE-3-MAP</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Map opened with campus pickup and hostel drop-off</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Start delivery</strong><br /><small
+                  >NATIVE-3-START</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Arrive at actual hostel</strong><br /><small
+                  >NATIVE-3-ARRIVAL</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Buyer OTP handover</strong><br /><small
+                  >NATIVE-3-OTP</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Buyer-visible OTP accepted; receipt still required</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Receipt confirmation and completion</strong><br /><small
+                  >NATIVE-3-PAYMENT</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Synthetic receipt confirmation; persisted OTP/payment timestamps
+              verified
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Buyer delivery history</strong><br /><small
+                  >NATIVE-3-HISTORY</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Completed conversation UI is read-only</strong
+                ><br /><small>NATIVE-3-CLOSED-CHAT</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Menu and quantity adjustment</strong><br /><small
+                  >NATIVE-4-CART</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>aalu masala</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Current product total and zero platform fee</strong
+                ><br /><small>NATIVE-4-CHECKOUT</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Catalog price + ₹5 fee verified</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>GPS order at actual hostel</strong><br /><small
+                  >NATIVE-4-ORDER</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Delivery point: Hall-4 (Vivekananda)</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Accept inside actual canteen pickup radius</strong
+                ><br /><small>NATIVE-4-ACCEPT</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Expected quest accepted</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Confirm menu item available</strong><br /><small
+                  >NATIVE-4-AVAILABLE</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Confirm canteen purchase</strong><br /><small
+                  >NATIVE-4-PURCHASE</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Bidirectional emulator chat</strong><br /><small
+                  >NATIVE-4-CHAT</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Messages read on the other emulator in both directions</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Campus live map</strong><br /><small
+                  >NATIVE-4-MAP</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Map opened with campus pickup and hostel drop-off</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Start delivery</strong><br /><small
+                  >NATIVE-4-START</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Arrive at actual hostel</strong><br /><small
+                  >NATIVE-4-ARRIVAL</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Buyer OTP handover</strong><br /><small
+                  >NATIVE-4-OTP</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Buyer-visible OTP accepted; receipt still required</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Receipt confirmation and completion</strong><br /><small
+                  >NATIVE-4-PAYMENT</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Synthetic receipt confirmation; persisted OTP/payment timestamps
+              verified
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Buyer delivery history</strong><br /><small
+                  >NATIVE-4-HISTORY</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Completed conversation UI is read-only</strong
+                ><br /><small>NATIVE-4-CLOSED-CHAT</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Menu and quantity adjustment</strong><br /><small
+                  >NATIVE-5-CART</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>idli sambhar</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Current product total and zero platform fee</strong
+                ><br /><small>NATIVE-5-CHECKOUT</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Catalog price + ₹5 fee verified</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>GPS order at actual hostel</strong><br /><small
+                  >NATIVE-5-ORDER</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Delivery point: Nagarjuna Hostel</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Accept inside actual canteen pickup radius</strong
+                ><br /><small>NATIVE-5-ACCEPT</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Expected quest accepted</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Confirm menu item available</strong><br /><small
+                  >NATIVE-5-AVAILABLE</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Confirm canteen purchase</strong><br /><small
+                  >NATIVE-5-PURCHASE</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Bidirectional emulator chat</strong><br /><small
+                  >NATIVE-5-CHAT</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Messages read on the other emulator in both directions</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Campus live map</strong><br /><small
+                  >NATIVE-5-MAP</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Map opened with campus pickup and hostel drop-off</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Start delivery</strong><br /><small
+                  >NATIVE-5-START</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Arrive at actual hostel</strong><br /><small
+                  >NATIVE-5-ARRIVAL</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Buyer OTP handover</strong><br /><small
+                  >NATIVE-5-OTP</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Buyer-visible OTP accepted; receipt still required</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Receipt confirmation and completion</strong><br /><small
+                  >NATIVE-5-PAYMENT</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Synthetic receipt confirmation; persisted OTP/payment timestamps
+              verified
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Buyer delivery history</strong><br /><small
+                  >NATIVE-5-HISTORY</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Completed conversation UI is read-only</strong
+                ><br /><small>NATIVE-5-CLOSED-CHAT</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Menu and quantity adjustment</strong><br /><small
+                  >NATIVE-6-CART</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>bread</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Current product total and zero platform fee</strong
+                ><br /><small>NATIVE-6-CHECKOUT</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Catalog price + ₹5 fee verified</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>GPS order at actual hostel</strong><br /><small
+                  >NATIVE-6-ORDER</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Delivery point: Panini Hostel</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Accept inside actual canteen pickup radius</strong
+                ><br /><small>NATIVE-6-ACCEPT</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Expected quest accepted</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Confirm menu item available</strong><br /><small
+                  >NATIVE-6-AVAILABLE</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Confirm canteen purchase</strong><br /><small
+                  >NATIVE-6-PURCHASE</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Bidirectional emulator chat</strong><br /><small
+                  >NATIVE-6-CHAT</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Messages read on the other emulator in both directions</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Campus live map</strong><br /><small
+                  >NATIVE-6-MAP</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Map opened with campus pickup and hostel drop-off</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Start delivery</strong><br /><small
+                  >NATIVE-6-START</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Arrive at actual hostel</strong><br /><small
+                  >NATIVE-6-ARRIVAL</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Buyer OTP handover</strong><br /><small
+                  >NATIVE-6-OTP</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Buyer-visible OTP accepted; receipt still required</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Receipt confirmation and completion</strong><br /><small
+                  >NATIVE-6-PAYMENT</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Synthetic receipt confirmation; persisted OTP/payment timestamps
+              verified
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Buyer delivery history</strong><br /><small
+                  >NATIVE-6-HISTORY</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Completed conversation UI is read-only</strong
+                ><br /><small>NATIVE-6-CLOSED-CHAT</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Session survives process restart</strong><br /><small
+                  >SESSION-PERSISTENCE</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Six campus deliveries earn ₹30 total</strong
+                ><br /><small>EARNINGS</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>true</p>
+          </article>
+        </details>
+        <details class="case-group">
+          <summary>
+            Current catalog in native cart <small>(13 checks)</small>
+          </summary>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Amul Store · amul cool</strong><br /><small
+                  >CATALOG-NATIVE-1-1</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Current database price matched; item added and removed in native
+              cart
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Amul Store · amul taza</strong><br /><small
+                  >CATALOG-NATIVE-1-2</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Current database price matched; item added and removed in native
+              cart
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Amul Store · veg burger</strong><br /><small
+                  >CATALOG-NATIVE-1-3</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Current database price matched; item added and removed in native
+              cart
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hall-1 canteen · diet coke</strong><br /><small
+                  >CATALOG-NATIVE-2-1</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Current database price matched; item added and removed in native
+              cart
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hall-1 canteen · Paneer wrap</strong><br /><small
+                  >CATALOG-NATIVE-2-2</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Current database price matched; item added and removed in native
+              cart
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hall-3 canteen · banana shake</strong><br /><small
+                  >CATALOG-NATIVE-3-1</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Current database price matched; item added and removed in native
+              cart
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hall-3 canteen · chicken noodles</strong><br /><small
+                  >CATALOG-NATIVE-3-2</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Current database price matched; item added and removed in native
+              cart
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hall-4 canteen · aalu masala</strong><br /><small
+                  >CATALOG-NATIVE-4-1</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Current database price matched; item added and removed in native
+              cart
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hexagon canteen · idli sambhar</strong><br /><small
+                  >CATALOG-NATIVE-5-1</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Current database price matched; item added and removed in native
+              cart
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hexagon canteen · manchurian noodles</strong
+                ><br /><small>CATALOG-NATIVE-5-2</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Current database price matched; item added and removed in native
+              cart
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hexagon canteen · masala dosa</strong><br /><small
+                  >CATALOG-NATIVE-5-3</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Current database price matched; item added and removed in native
+              cart
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Nescafe · bread</strong><br /><small
+                  >CATALOG-NATIVE-6-1</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Current database price matched; item added and removed in native
+              cart
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Nescafe · veg burger</strong><br /><small
+                  >CATALOG-NATIVE-6-2</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Current database price matched; item added and removed in native
+              cart
+            </p>
+          </article>
+        </details>
+        <details class="case-group">
+          <summary>Native finding checks <small>(8 checks)</small></summary>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>INVALID-CANTEEN-FIX</strong><br /><small
+                  >INVALID-CANTEEN-FIX</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Unknown UUID has unavailable state and returns to catalog</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>STUDENT-SIGNOUT-FIX</strong><br /><small
+                  >STUDENT-SIGNOUT-FIX</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Login screen reached in same app process</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>ADMIN-SIGNOUT-FIX-1</strong><br /><small
+                  >ADMIN-SIGNOUT-FIX-1</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Login screen reached in same app process</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>ADMIN-SIGNOUT-FIX-2</strong><br /><small
+                  >ADMIN-SIGNOUT-FIX-2</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Login screen reached in same app process</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>ADMIN-SIGNOUT-FIX-3</strong><br /><small
+                  >ADMIN-SIGNOUT-FIX-3</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Login screen reached in same app process</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>ADMIN-SIGNOUT-FIX-4</strong><br /><small
+                  >ADMIN-SIGNOUT-FIX-4</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Login screen reached in same app process</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>ADMIN-SIGNOUT-FIX-5</strong><br /><small
+                  >ADMIN-SIGNOUT-FIX-5</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Login screen reached in same app process</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>BUYER-IDENTITY-AFTER-ADMIN</strong><br /><small
+                  >BUYER-IDENTITY-AFTER-ADMIN</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>[null, true, null, &quot;Buyer identity restored&quot;]</p>
+          </article>
+        </details>
+        <details class="case-group">
+          <summary>Native admin validation <small>(8 checks)</small></summary>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong
+                  >Student deep link redirects away from canteen
+                  administration</strong
+                ><br /><small>ADMIN-GUARD-CANTEEN</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong
+                  >Student deep link redirects away from landmark
+                  administration</strong
+                ><br /><small>ADMIN-GUARD-LANDMARK</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Admin sees actual campus canteens</strong><br /><small
+                  >ADMIN-NATIVE-CATALOG</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Blank canteen name validation</strong><br /><small
+                  >ADMIN-NATIVE-CANTEEN-REQUIRED</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Admin sees actual campus hostels</strong><br /><small
+                  >ADMIN-NATIVE-LANDMARKS</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Blank landmark name validation</strong><br /><small
+                  >ADMIN-NATIVE-LANDMARK-REQUIRED</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Admin sees direct-POD order operations</strong
+                ><br /><small>ADMIN-NATIVE-OPERATIONS</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Buyer session restored after admin checks</strong
+                ><br /><small>ADMIN-RESTORE-BUYER</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+        </details>
+        <details class="case-group">
+          <summary>
+            Native exception workflows <small>(8 checks)</small>
+          </summary>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Deliverer reports items unavailable</strong><br /><small
+                  >UNAVAILABLE-NATIVE</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Item unavailable action cancelled before purchase; buyer sees
+              cancellation and persisted actor is DELIVERER
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Buyer reports a handover/payment issue</strong
+                ><br /><small>ISSUE-NATIVE</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Buyer reports handover issue through native form after purchase,
+              before OTP/payment; delivery status stays NEAR_YOU
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Admin records a note-only review</strong><br /><small
+                  >ADMIN-NOTE-NATIVE</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              NOTE_ONLY records review and removes the open issue without
+              completing the order or recording payment
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Deliverer reopens a reviewed issue</strong><br /><small
+                  >REOPEN-ISSUE-NATIVE</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Assigned deliverer reopens the reviewed issue through native UI
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Admin closes failed handover without payment</strong
+                ><br /><small>ADMIN-RESOLUTION-NATIVE</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Admin resolves the unpaid handover as failed through the native
+              dashboard; no receipt/earnings recorded
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Admin completes OTP-verified paid handover</strong
+                ><br /><small>ADMIN-PAID-RESOLUTION-NATIVE</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Admin completes an API-arranged OTP-verified payment-due issue
+              through the native dashboard; simulated receipt only, no transfer
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong
+                  >Buyer restored using registered phone and password</strong
+                ><br /><small>EXCEPTION-RESTORE-BUYER</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong
+                  >Active-order Call Buyer opens dialer without placing a
+                  call</strong
+                ><br /><small>CONTACT-NATIVE</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Call Buyer opened Android dialer with the current API-authorized
+              synthetic contact; no call was placed
+            </p>
+          </article>
+        </details>
+        <details class="case-group">
+          <summary>Native cancellation <small>(1 checks)</small></summary>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong
+                  >Buyer cancels a real-campus order before acceptance</strong
+                ><br /><small>NATIVE-CANCEL-BROADCAST</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              A fresh private QA order using current campus products was
+              cancelled through the native buyer UI before acceptance; persisted
+              actor is BUYER.
+            </p>
+          </article>
+        </details>
+        <details class="case-group">
+          <summary>Native permission denial <small>(2 checks)</small></summary>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong
+                  >Deny location at checkout; clear explanation and cart
+                  retained</strong
+                ><br /><small>PERMISSION-LOCATION</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong
+                  >Blocked notification permission prevents alert
+                  availability</strong
+                ><br /><small>PERMISSION-NOTIFICATIONS</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+        </details>
+        <details class="case-group">
+          <summary>
+            Canteen dwell, entry and background <small>(24 checks)</small>
+          </summary>
+          <article class="case">
+            <div class="case-title">
+              <div><strong>Amul Store</strong><br /><small>DWELL-1</small></div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Actual notification matched by unique order ID; host/emulator
+              wall-clock mismatch corrected in harness.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Amul Store</strong><br /><small>OUTSIDE-1</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Fresh outside presence observed: true; visible alerts before
+              entry: 0.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div><strong>Amul Store</strong><br /><small>ENTRY-1</small></div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Entered configured pickup radius with a pending quest; quest
+              visible=true, matching alerts=1.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hall-1 canteen</strong><br /><small>DWELL-2</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Actual notification matched by unique order ID; host/emulator
+              wall-clock mismatch corrected in harness.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hall-1 canteen</strong><br /><small>OUTSIDE-2</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Fresh outside presence observed: true; visible alerts before
+              entry: 0.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hall-1 canteen</strong><br /><small>ENTRY-2</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Entered configured pickup radius with a pending quest; quest
+              visible=true, matching alerts=1.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hall-3 canteen</strong><br /><small>DWELL-3</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Actual notification matched by unique order ID; host/emulator
+              wall-clock mismatch corrected in harness.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hall-3 canteen</strong><br /><small>OUTSIDE-3</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Fresh outside presence observed: true; visible alerts before
+              entry: 0.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hall-3 canteen</strong><br /><small>ENTRY-3</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Entered configured pickup radius with a pending quest; quest
+              visible=true, matching alerts=1.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hall-4 canteen</strong><br /><small>DWELL-4</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Actual notification matched by unique order ID; host/emulator
+              wall-clock mismatch corrected in harness.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hall-4 canteen</strong><br /><small>OUTSIDE-4</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Fresh outside presence observed: true; visible alerts before
+              entry: 0.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hall-4 canteen</strong><br /><small>ENTRY-4</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Entered configured pickup radius with a pending quest; quest
+              visible=true, matching alerts=1.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hexagon canteen</strong><br /><small>DWELL-5</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Actual notification matched by unique order ID; host/emulator
+              wall-clock mismatch corrected in harness.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hexagon canteen</strong><br /><small>OUTSIDE-5</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Fresh outside presence observed: true; visible alerts before
+              entry: 0.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hexagon canteen</strong><br /><small>ENTRY-5</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Entered configured pickup radius with a pending quest; quest
+              visible=true, matching alerts=1.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div><strong>Nescafe</strong><br /><small>DWELL-6</small></div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Actual notification matched by unique order ID; host/emulator
+              wall-clock mismatch corrected in harness.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div><strong>Nescafe</strong><br /><small>OUTSIDE-6</small></div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Fresh outside presence observed: true; visible alerts before
+              entry: 0.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div><strong>Nescafe</strong><br /><small>ENTRY-6</small></div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Entered configured pickup radius with a pending quest; quest
+              visible=true, matching alerts=1.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Amul Store</strong><br /><small>BACKGROUND-1</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              UI stayed on Home for 52 seconds before the new broadcast; ongoing
+              native monitoring produced 1 actual alerts. This is not a
+              stale-presence or pure FCM-only claim.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hall-1 canteen</strong><br /><small>BACKGROUND-2</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              UI stayed on Home for 52 seconds before the new broadcast; ongoing
+              native monitoring produced 1 actual alerts. This is not a
+              stale-presence or pure FCM-only claim.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hall-3 canteen</strong><br /><small>BACKGROUND-3</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              UI stayed on Home for 52 seconds before the new broadcast; ongoing
+              native monitoring produced 1 actual alerts. This is not a
+              stale-presence or pure FCM-only claim.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hall-4 canteen</strong><br /><small>BACKGROUND-4</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              UI stayed on Home for 52 seconds before the new broadcast; ongoing
+              native monitoring produced 1 actual alerts. This is not a
+              stale-presence or pure FCM-only claim.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Hexagon canteen</strong><br /><small
+                  >BACKGROUND-5</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              UI stayed on Home for 52 seconds before the new broadcast; ongoing
+              native monitoring produced 1 actual alerts. This is not a
+              stale-presence or pure FCM-only claim.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Nescafe</strong><br /><small>BACKGROUND-6</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              UI stayed on Home for 52 seconds before the new broadcast; ongoing
+              native monitoring produced 1 actual alerts. This is not a
+              stale-presence or pure FCM-only claim.
+            </p>
+          </article>
+        </details>
+        <details class="case-group">
+          <summary>
+            Movement and alert preferences <small>(4 checks)</small>
+          </summary>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Nescafe</strong><br /><small>CACHED-INSIDE-LEFT</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Background user leaves pickup radius before order broadcast;
+              visible alerts=0
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Nescafe</strong><br /><small
+                  >CACHED-OUTSIDE-ENTERED</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Background user enters pickup radius before order broadcast;
+              visible alerts=1
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div><strong>Nescafe</strong><br /><small>OPT-OUT</small></div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Opted-out profile receives no quest alert</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Nescafe</strong><br /><small>WRONG-CANTEEN</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>Only Amul is selected; Nescafe broadcasts produce no alert</p>
+          </article>
+        </details>
+        <details class="case-group">
+          <summary>Background alternatives <small>(2 checks)</small></summary>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong
+                  >Ongoing background monitoring outside suppresses
+                  alert</strong
+                ><br /><small>BACKGROUND-STALE-OUTSIDE</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Outside pickup radius after 52 seconds background; visible
+              alerts=0. Positive inside controls with ongoing native monitoring
+              passed at all six canteens.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Background entry alerts for an existing quest</strong
+                ><br /><small>BACKGROUND-PENDING-ENTRY</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Entered Nescafe while app stayed backgrounded for 35 seconds;
+              alerts=1. The quest is visible after resuming=true.
+            </p>
+          </article>
+        </details>
+        <details class="case-group">
+          <summary>
+            Private realtime protocol <small>(10 checks)</small>
+          </summary>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>RT-JOIN-buyer</strong><br /><small>RT-JOIN-buyer</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>RT-JOIN-deliverer</strong><br /><small
+                  >RT-JOIN-deliverer</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>RT-JOIN-outsider</strong><br /><small
+                  >RT-JOIN-outsider</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>RT-RECEIVE-buyer-location_update</strong><br /><small
+                  >RT-RECEIVE-buyer-location_update</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>RT-RECEIVE-buyer-chat_update</strong><br /><small
+                  >RT-RECEIVE-buyer-chat_update</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>RT-RECEIVE-buyer-order_update</strong><br /><small
+                  >RT-RECEIVE-buyer-order_update</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>RT-RECEIVE-deliverer-location_update</strong
+                ><br /><small>RT-RECEIVE-deliverer-location_update</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>RT-RECEIVE-deliverer-chat_update</strong><br /><small
+                  >RT-RECEIVE-deliverer-chat_update</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>RT-RECEIVE-deliverer-order_update</strong><br /><small
+                  >RT-RECEIVE-deliverer-order_update</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>RT-CLIENT-WRITE-REMAINS-DENIED</strong><br /><small
+                  >RT-CLIENT-WRITE-REMAINS-DENIED</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+          </article>
+        </details>
+        <details class="case-group">
+          <summary>
+            Thirty-minute idle and force stop <small>(10 checks)</small>
+          </summary>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Amul Store</strong><br /><small
+                  >RECENT-BACKGROUND-emulator-5556</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Recently opened app, then Home background: 1 actual quest
+              notifications.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Nescafe</strong><br /><small
+                  >RECENT-BACKGROUND-emulator-5554</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Recently opened app, then Home background: 1 actual quest
+              notifications.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Amul Store</strong><br /><small
+                  >AGED-emulator-5556</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Fresh order after 30 minutes untouched, screen off: 1 visible
+              quest alerts before waking the device.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>DIRECT-TRANSPORT-emulator-5556</strong><br /><small
+                  >DIRECT-TRANSPORT-emulator-5556</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Independent visible FCM transport control with UI still closed:
+              notifications=1. This does not change the original aged-alert
+              result.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Nescafe</strong><br /><small>AGED-emulator-5554</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Fresh order after 30 minutes untouched, screen off: 1 visible
+              quest alerts before waking the device.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>DIRECT-TRANSPORT-emulator-5554</strong><br /><small
+                  >DIRECT-TRANSPORT-emulator-5554</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Independent visible FCM transport control with UI still closed:
+              notifications=1. This does not change the original aged-alert
+              result.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>GROUPED-QUEST-OPEN-emulator-5556</strong><br /><small
+                  >GROUPED-QUEST-OPEN-emulator-5556</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Fresh followup, not an additional aged test: expanded the Android
+              notification group, tapped the actual quest child, and opened
+              Quests with the saved session. The original aged summary-tap
+              failure is retained.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>GROUPED-QUEST-OPEN-emulator-5554</strong><br /><small
+                  >GROUPED-QUEST-OPEN-emulator-5554</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Fresh followup, not an additional aged test: expanded the Android
+              notification group, tapped the actual quest child, and opened
+              Quests with the saved session. The original aged summary-tap
+              failure is retained.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>FORCE-STOP</strong><br /><small>FORCE-STOP</small>
+              </div>
+              <span class="badge expected">EXPECTED_OS_BLOCK</span>
+            </div>
+            <p>
+              Android Force stop, stopped=true: alerts=0. Firebase documents
+              that manual reopening is required after a settings force-stop.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>FORCE-STOP-RECOVERY</strong><br /><small
+                  >FORCE-STOP-RECOVERY</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              After manually reopening, a new order produced 1 actual quest
+              alerts.
+            </p>
+          </article>
+        </details>
+        <details class="case-group">
+          <summary>Buyer order status push <small>(6 checks)</small></summary>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Deliverer assigned</strong><br /><small
+                  >PUSH-ASSIGNED</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Buyer Home-backgrounded; actual matching Android alerts=1. Unique
+              title/time window for the sole test order.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Items are available</strong><br /><small
+                  >PUSH-ITEMS</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Buyer Home-backgrounded; actual matching Android alerts=1. Unique
+              title/time window for the sole test order.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Order on the way</strong><br /><small
+                  >PUSH-ON-WAY</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Buyer Home-backgrounded; actual matching Android alerts=1. Unique
+              title/time window for the sole test order.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Your deliverer is nearby</strong><br /><small
+                  >PUSH-NEARBY</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Buyer Home-backgrounded; actual matching Android alerts=1. Unique
+              title/time window for the sole test order.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>OTP verified</strong><br /><small
+                  >PUSH-PAYMENT-DUE</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Buyer Home-backgrounded; actual matching Android alerts=1. Unique
+              title/time window for the sole test order.
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Order completed</strong><br /><small
+                  >PUSH-COMPLETED</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              Buyer Home-backgrounded; actual matching Android alerts=1. Unique
+              title/time window for the sole test order.
+            </p>
+          </article>
+        </details>
+        <details class="case-group">
+          <summary>
+            Final isolation and financial audit <small>(10 checks)</small>
+          </summary>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong
+                  >Private synthetic profiles retain no push registration or
+                  live presence</strong
+                ><br /><small>CLEANUP-PRIVATE-ALERTS</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>{&quot;profiles&quot;: 5, &quot;residual&quot;: 0}</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong
+                  >No real-catalog public orders created by campus tests</strong
+                ><br /><small>ISOLATION-PUBLIC-ORDERS</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>{&quot;count&quot;: 0}</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Only five synthetic QA profiles</strong><br /><small
+                  >ISOLATION-PROFILES</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>{&quot;count&quot;: 5}</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong
+                  >Synthetic public accounts retain no admin role or push
+                  registration</strong
+                ><br /><small>CLEANUP-PUBLIC-TEST-PROFILES</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>{&quot;count&quot;: 0}</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Original real catalog remains unchanged</strong
+                ><br /><small>CATALOG-UNCHANGED</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              6 canteens, 13 menu items and 12 campus landmarks match source
+              snapshot
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong
+                  >All completed QA deliveries have OTP and payment
+                  evidence</strong
+                ><br /><small>AUDIT-COMPLETION</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>{&quot;count&quot;: 0}</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>Direct-POD orders create no legacy settlements</strong
+                ><br /><small>AUDIT-SETTLEMENTS</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>{&quot;count&quot;: 0}</p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong>All QA orders end terminally</strong><br /><small
+                  >AUDIT-NO-ACTIVE</small
+                >
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              [{&quot;status&quot;: &quot;CANCELLED&quot;, &quot;count&quot;:
+              75}, {&quot;status&quot;: &quot;FAILED&quot;, &quot;count&quot;:
+              4}, {&quot;status&quot;: &quot;DELIVERED&quot;, &quot;count&quot;:
+              47}]
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong
+                  >Native deliverer GPS persisted at each completed
+                  hostel</strong
+                ><br /><small>AUDIT-NATIVE-GPS</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              [{&quot;canteen_name&quot;: &quot;Hall-1 canteen&quot;,
+              &quot;delivery_location_name&quot;: &quot;Hall-1
+              (Vashishtha)&quot;, &quot;delivery_latitude&quot;: 23.1782233,
+              &quot;delivery_longitude&quot;: 80.0227883,
+              &quot;deliverer_latitude&quot;: 23.1782168,
+              &quot;deliverer_longitude&quot;: 80.0227912},
+              {&quot;canteen_name&quot;: &quot;Amul Store&quot;,
+              &quot;delivery_location_name&quot;: &quot;Girls Hostel&quot;,
+              &quot;delivery_latitude&quot;: 23.175085,
+              &quot;delivery_longitude&quot;: 80.0222183,
+              &quot;deliverer_latitude&quot;: 23.175085,
+              &quot;deliverer_longitude&quot;: 80.0222183},
+              {&quot;canteen_name&quot;: &quot;Hall-3 canteen&quot;,
+              &quot;delivery_location_name&quot;: &quot;Hall-3
+              (Arryabhatta)&quot;, &quot;delivery_latitude&quot;: 23.1769267,
+              &quot;delivery_longitude&quot;: 80.0205083,
+              &quot;deliverer_latitude&quot;: 23.1769483,
+              &quot;deliverer_longitude&quot;: 80.0204767},
+              {&quot;canteen_name&quot;: &quot;Hexagon canteen&quot;,
+              &quot;delivery_location_name&quot;: &quot;Nagarjuna Hostel&quot;,
+              &quot;delivery_latitude&quot;: 23.1751367,
+              &quot;delivery_longitude&quot;: 80.0213217,
+              &quot;deliverer_latitude&quot;: 23.1751367,
+              &quot;deliverer_longitude&quot;: 80.0213217},
+              {&quot;canteen_name&quot;: &quot;Hall-4 canteen&quot;,
+              &quot;delivery_location_name&quot;: &quot;Hall-4
+              (Vivekananda)&quot;, &quot;delivery_latitude&quot;: 23.176615,
+              &quot;delivery_longitude&quot;: 80.01945,
+              &quot;deliverer_latitude&quot;: 23.1766033,
+              &quot;deliverer_longitude&quot;: 80.019475},
+              {&quot;canteen_name&quot;: &quot;Nescafe&quot;,
+              &quot;delivery_location_name&quot;: &quot;Panini Hostel&quot;,
+              &quot;delivery_latitude&quot;: 23.1753033,
+              &quot;delivery_longitude&quot;: 80.0206033,
+              &quot;deliverer_latitude&quot;: 23.1753033,
+              &quot;deliverer_longitude&quot;: 80.0206033}]
+            </p>
+          </article>
+          <article class="case">
+            <div class="case-title">
+              <div>
+                <strong
+                  >API earnings reconcile with completed delivery fees</strong
+                ><br /><small>AUDIT-EARNINGS</small>
+              </div>
+              <span class="badge pass">PASS</span>
+            </div>
+            <p>
+              [{&quot;role&quot;: &quot;deliverer&quot;, &quot;completed&quot;:
+              6, &quot;amountPaise&quot;: 3000}, {&quot;role&quot;:
+              &quot;racer&quot;, &quot;completed&quot;: 41,
+              &quot;amountPaise&quot;: 20500}]
+            </p>
+          </article>
+        </details>
+      </section>
+      <footer>
+        <p>
+          CAmpDeliver verification snapshot · Completed 10 December 2026 ·
+          Public case summaries, with private account details redacted.
+        </p>
+      </footer>
+    </main>
+    <script>
+      const input = document.getElementById("search");
+      const groups = [...document.querySelectorAll(".case-group")];
+      input.addEventListener("input", () => {
+        const q = input.value.trim().toLocaleLowerCase();
+        let count = 0;
+        for (const group of groups) {
+          let shown = 0;
+          for (const row of group.querySelectorAll(".case")) {
+            const match =
+              !q ||
+              (
+                group.querySelector("summary").textContent +
+                " " +
+                row.textContent
+              )
+                .toLocaleLowerCase()
+                .includes(q);
+            row.hidden = !match;
+            if (match) {
+              shown++;
+              count++;
+            }
+          }
+          group.hidden = shown === 0;
+          if (q && shown) group.open = true;
+        }
+        document.getElementById("match-count").textContent =
+          count + " matching cases";
+      });
+    </script>
+  </body>
+</html>

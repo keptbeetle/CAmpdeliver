@@ -13,6 +13,9 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
+// Legacy base columns are PostgreSQL timestamp without time zone containing UTC.
+// Match their real type so Drizzle decodes UTC consistently on every server.
+// Lifecycle/payment timestamps added by later migrations remain timestamptz.
 export type UserRole = "STUDENT" | "ADMIN";
 
 export const profiles = pgTable(
@@ -46,10 +49,10 @@ export const profiles = pgTable(
     deliveryPresenceUpdatedAt: timestamp("delivery_presence_updated_at", {
       withTimezone: true,
     }),
-    createdAt: timestamp("created_at", { withTimezone: true })
+    createdAt: timestamp("created_at", { withTimezone: false })
       .defaultNow()
       .notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
+    updatedAt: timestamp("updated_at", { withTimezone: false })
       .defaultNow()
       .notNull()
       .$onUpdate(() => new Date()),
@@ -133,10 +136,10 @@ export const canteens = pgTable(
     longitude: doublePrecision("longitude").notNull(),
     radius: integer("radius").default(50).notNull(),
     isActive: boolean("is_active").default(true).notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true })
+    createdAt: timestamp("created_at", { withTimezone: false })
       .defaultNow()
       .notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
+    updatedAt: timestamp("updated_at", { withTimezone: false })
       .defaultNow()
       .notNull()
       .$onUpdate(() => new Date()),
@@ -160,10 +163,10 @@ export const landmarks = pgTable(
     longitude: doublePrecision("longitude").notNull(),
     radius: integer("radius").default(50).notNull(),
     isActive: boolean("is_active").default(true).notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true })
+    createdAt: timestamp("created_at", { withTimezone: false })
       .defaultNow()
       .notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
+    updatedAt: timestamp("updated_at", { withTimezone: false })
       .defaultNow()
       .notNull()
       .$onUpdate(() => new Date()),
@@ -191,10 +194,10 @@ export const menuItems = pgTable(
     name: text("name").notNull(),
     price: integer("price").notNull(),
     isAvailable: boolean("is_available").default(true).notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true })
+    createdAt: timestamp("created_at", { withTimezone: false })
       .defaultNow()
       .notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
+    updatedAt: timestamp("updated_at", { withTimezone: false })
       .defaultNow()
       .notNull()
       .$onUpdate(() => new Date()),
@@ -269,10 +272,10 @@ export const orders = pgTable(
     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
     cancelledBy: text("cancelled_by").$type<OrderCancelledBy>(),
     cancellationReason: text("cancellation_reason"),
-    createdAt: timestamp("created_at", { withTimezone: true })
+    createdAt: timestamp("created_at", { withTimezone: false })
       .defaultNow()
       .notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
+    updatedAt: timestamp("updated_at", { withTimezone: false })
       .defaultNow()
       .notNull()
       .$onUpdate(() => new Date()),
@@ -715,7 +718,7 @@ export const walletTransactions = pgTable("wallet_transactions", {
     .default("PENDING")
     .notNull(),
   utrNumber: text("utr_number").unique(),
-  createdAt: timestamp("created_at", { withTimezone: true })
+  createdAt: timestamp("created_at", { withTimezone: false })
     .defaultNow()
     .notNull(),
 });
@@ -731,7 +734,7 @@ export const chatMessages = pgTable(
       .references(() => profiles.id, { onDelete: "cascade" })
       .notNull(),
     message: text("message").notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true })
+    createdAt: timestamp("created_at", { withTimezone: false })
       .defaultNow()
       .notNull(),
   },

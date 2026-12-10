@@ -1,0 +1,76 @@
+diff --git a/android/src/main/java/expo/modules/notifications/notifications/background/BackgroundRemoteNotificationTaskConsumer.java b/android/src/main/java/expo/modules/notifications/notifications/background/BackgroundRemoteNotificationTaskConsumer.java
+index 07807aa022ad10650dcf74eac1cfa525ee652ef6..a6e76c87884048baaedfa701ef9f6aeb6895f060 100644
+--- a/android/src/main/java/expo/modules/notifications/notifications/background/BackgroundRemoteNotificationTaskConsumer.java
++++ b/android/src/main/java/expo/modules/notifications/notifications/background/BackgroundRemoteNotificationTaskConsumer.java
+@@ -53,6 +53,7 @@ public class BackgroundRemoteNotificationTaskConsumer extends TaskConsumer imple
+ 
+   @Override
+   public void didUnregister() {
++    FirebaseMessagingDelegate.Companion.removeBackgroundTaskConsumer(this);
+     mTask = null;
+   }
+ 
+diff --git a/android/src/main/java/expo/modules/notifications/service/delegates/ExpoHandlingDelegate.kt b/android/src/main/java/expo/modules/notifications/service/delegates/ExpoHandlingDelegate.kt
+index 23a8838357f71ebe94d31bd1b8a6b87bd8a88aa6..9f1c8ae1d4e50f795e77aa318e1e1c806e717499 100644
+--- a/android/src/main/java/expo/modules/notifications/service/delegates/ExpoHandlingDelegate.kt
++++ b/android/src/main/java/expo/modules/notifications/service/delegates/ExpoHandlingDelegate.kt
+@@ -13,7 +13,6 @@ import expo.modules.notifications.notifications.model.Notification
+ import expo.modules.notifications.notifications.model.NotificationResponse
+ import expo.modules.notifications.service.NotificationForwarderActivity
+ import expo.modules.notifications.service.NotificationsService
+-import expo.modules.notifications.service.delegates.FirebaseMessagingDelegate.Companion.runTaskManagerTasks
+ import expo.modules.notifications.service.interfaces.HandlingDelegate
+ import java.lang.ref.WeakReference
+ import java.util.*
+@@ -138,14 +137,13 @@ class ExpoHandlingDelegate(protected val context: Context) : HandlingDelegate {
+   }
+ 
+   override fun handleNotificationResponse(notificationResponse: NotificationResponse) {
+-    if (!isAppInForeground()) {
+-      // do not run in foreground for better alignment with iOS
+-      // iOS doesn't run background tasks for notification responses at all
+-      runTaskManagerTasks(context.applicationContext, NotificationSerializer.toBundle(notificationResponse))
+-    }
+     if (notificationResponse.action.opensAppToForeground()) {
+       openAppToForeground(context, notificationResponse)
+     }
++    // Default taps launch the foreground app; a racing headless app invalidates its task manager.
++    if (!isAppInForeground() && notificationResponse.actionIdentifier != NotificationResponse.DEFAULT_ACTION_IDENTIFIER) {
++      FirebaseMessagingDelegate.runTaskManagerTasks(context.applicationContext, NotificationSerializer.toBundle(notificationResponse))
++    }
+     // NOTE the listeners are not set up when the app is killed
+     // and is launched in response to tapping a notification button
+     // this code is a noop in that case
+diff --git a/android/src/main/java/expo/modules/notifications/service/delegates/FirebaseMessagingDelegate.kt b/android/src/main/java/expo/modules/notifications/service/delegates/FirebaseMessagingDelegate.kt
+index 90ca4ff35132b33dcccb80b90d68572506fef603..8afca402728560d006304978cb26ad0d84d6489b 100644
+--- a/android/src/main/java/expo/modules/notifications/service/delegates/FirebaseMessagingDelegate.kt
++++ b/android/src/main/java/expo/modules/notifications/service/delegates/FirebaseMessagingDelegate.kt
+@@ -61,7 +61,7 @@ open class FirebaseMessagingDelegate(protected val context: Context) : FirebaseM
+      * is already registered and to iterate over when notifying of new notification received
+      * while the app is not in the foreground.
+      */
+-    protected var sBackgroundTaskConsumerReferences = WeakHashMap<BackgroundRemoteNotificationTaskConsumer, WeakReference<BackgroundRemoteNotificationTaskConsumer>>()
++    protected val sBackgroundTaskConsumers = mutableSetOf<BackgroundRemoteNotificationTaskConsumer>()
+ 
+     /**
+      * Background tasks are registered in [BackgroundRemoteNotificationTaskConsumer] instances.
+@@ -69,13 +69,14 @@ open class FirebaseMessagingDelegate(protected val context: Context) : FirebaseM
+      * @param taskConsumer A task instance to be executed when a notification is received while the * app is not in the foreground
+      */
+     fun addBackgroundTaskConsumer(taskConsumer: BackgroundRemoteNotificationTaskConsumer) {
+-      if (sBackgroundTaskConsumerReferences.containsKey(taskConsumer)) {
+-        return
+-      }
+-      sBackgroundTaskConsumerReferences[taskConsumer] = WeakReference(taskConsumer)
++      sBackgroundTaskConsumers.add(taskConsumer)
++    }
++
++    fun removeBackgroundTaskConsumer(taskConsumer: BackgroundRemoteNotificationTaskConsumer) {
++      sBackgroundTaskConsumers.remove(taskConsumer)
+     }
+ 
+-    fun getBackgroundTasks() = sBackgroundTaskConsumerReferences.values.mapNotNull { it.get() }
++    fun getBackgroundTasks() = sBackgroundTaskConsumers.toList()
+ 
+     fun runTaskManagerTasks(applicationContext: Context, bundle: Bundle) {
+       // getTaskServiceImpl() has a side effect:

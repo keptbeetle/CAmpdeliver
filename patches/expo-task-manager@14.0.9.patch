@@ -1,0 +1,461 @@
+diff --git a/android/build.gradle b/android/build.gradle
+index 856c83d894f06318264dedf4514db452609c63f5..63823535da9727f7de8b6d4d4890c9bc5fd2bf81 100644
+--- a/android/build.gradle
++++ b/android/build.gradle
+@@ -16,5 +16,6 @@ android {
+ 
+ dependencies {
+   implementation project(':unimodules-app-loader')
++  compileOnly "com.facebook.react:react-android"
+   api "androidx.core:core:1.0.0"
+ }
+diff --git a/android/src/main/java/expo/modules/taskManager/TaskManagerUtils.java b/android/src/main/java/expo/modules/taskManager/TaskManagerUtils.java
+index c54fb7d59eeb6ebff4dc5b59e8e7d2661192ac3d..937c1e74ca8765313ba262c98753f5bd282cfea8 100644
+--- a/android/src/main/java/expo/modules/taskManager/TaskManagerUtils.java
++++ b/android/src/main/java/expo/modules/taskManager/TaskManagerUtils.java
+@@ -15,15 +15,11 @@ import android.os.PersistableBundle;
+ import android.util.Log;
+ 
+ import java.util.ArrayList;
+-import java.util.Collections;
+-import java.util.Comparator;
+ import java.util.List;
+ import java.util.Map;
+-import java.util.Set;
+ 
+ import androidx.annotation.NonNull;
+ import androidx.annotation.Nullable;
+-import androidx.collection.ArraySet;
+ 
+ import expo.modules.interfaces.taskManager.TaskExecutionCallback;
+ import expo.modules.interfaces.taskManager.TaskInterface;
+@@ -31,7 +27,8 @@ import expo.modules.interfaces.taskManager.TaskManagerUtilsInterface;
+ 
+ public class TaskManagerUtils implements TaskManagerUtilsInterface {
+ 
+-  // Key that every job created by the task manager must contain in its extras bundle.
++  // Key that every job created by the task manager must contain in its extras
++  // bundle.
+   private static final String EXTRAS_REQUIRED_KEY = "expo.modules.taskManager";
+   private static final String TAG = "TaskManagerUtils";
+ 
+@@ -40,9 +37,15 @@ public class TaskManagerUtils implements TaskManagerUtilsInterface {
+ 
+   private static final int DEFAULT_OVERRIDE_DEADLINE = 60 * 1000; // 1 minute
+ 
+-  private static final Set<TaskInterface> sTasksReschedulingJob = new ArraySet<>();
++  // Leave buffer before Android's job limit to avoid edge cases.
++  private static final int JOB_LIMIT_BUFFER = 10;
+ 
+-  //region TaskManagerUtilsInterface
++  private static int getJobLimit() {
++    // Android 12 (API 31+) increased limit from 100 to 150
++    return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? 150 : 100;
++  }
++
++  // region TaskManagerUtilsInterface
+ 
+   @Override
+   public PendingIntent createTaskIntent(Context context, TaskInterface task) {
+@@ -100,18 +103,6 @@ public class TaskManagerUtils implements TaskManagerUtilsInterface {
+   }
+ 
+   //endregion TaskManagerUtilsInterface
+-  //region static helpers
+-
+-  static boolean notifyTaskJobCancelled(TaskInterface task) {
+-    boolean isRescheduled = sTasksReschedulingJob.contains(task);
+-
+-    if (isRescheduled) {
+-      sTasksReschedulingJob.remove(task);
+-    }
+-    return isRescheduled;
+-  }
+-
+-  //endregion static helpers
+   //region private helpers
+ 
+   private void updateOrScheduleJob(Context context, TaskInterface task, List<PersistableBundle> data) {
+@@ -129,47 +120,41 @@ public class TaskManagerUtils implements TaskManagerUtilsInterface {
+       pendingJobs = new ArrayList<>();
+     }
+ 
+-    Collections.sort(pendingJobs, new Comparator<JobInfo>() {
+-      @Override
+-      public int compare(JobInfo a, JobInfo b) {
+-        return Integer.compare(a.getId(), b.getId());
+-      }
+-    });
+-
+-    // We will be looking for the lowest number that is not being used yet.
++    // Find newest job for this task (for merging if needed) and next available ID
+     int newJobId = 0;
++    JobInfo newestJob = null;
+ 
+     for (JobInfo jobInfo : pendingJobs) {
+       int jobId = jobInfo.getId();
+-
++      if (jobId >= newJobId) {
++        newJobId = jobId + 1;
++      }
+       if (isJobInfoRelatedToTask(jobInfo, task)) {
+-        JobInfo mergedJobInfo = createJobInfoByAddingData(jobInfo, data);
+-
+-        // Add the task to the list of rescheduled tasks.
+-        sTasksReschedulingJob.add(task);
+-
+-        try {
+-          // Cancel jobs with the same ID to let them be rescheduled.
+-          jobScheduler.cancel(jobId);
+-
+-          // Reschedule job for given task.
+-          jobScheduler.schedule(mergedJobInfo);
+-        } catch (IllegalStateException e) {
+-          Log.e(this.getClass().getName(), "Unable to reschedule a job: " + e.getMessage());
++        if (newestJob == null || jobId > newestJob.getId()) {
++          newestJob = jobInfo;
+         }
+-        return;
+       }
+-      if (newJobId == jobId) {
+-        newJobId++;
++    }
++
++    // At Android's job limit? Merge into newest job for this task.
++    if (pendingJobs.size() >= getJobLimit() - JOB_LIMIT_BUFFER && newestJob != null) {
++      Log.i(TAG, "Approaching job limit (" + pendingJobs.size() + "). Merging data for task '" + task.getName() + "'.");
++      try {
++        JobInfo mergedJobInfo = createJobInfoByAddingData(newestJob, data);
++        jobScheduler.cancel(newestJob.getId());
++        jobScheduler.schedule(mergedJobInfo);
++      } catch (IllegalStateException e) {
++        Log.e(this.getClass().getName(), "Unable to merge job: " + e.getMessage());
+       }
++      return;
+     }
+ 
++    // Under limit: schedule as new job. Don't touch existing jobs.
+     try {
+-      // Given task doesn't have any pending jobs yet, create a new JobInfo and schedule it then.
+       JobInfo jobInfo = createJobInfo(context, task, newJobId, data);
+       jobScheduler.schedule(jobInfo);
+     } catch (IllegalStateException e) {
+-      Log.e(this.getClass().getName(), "Unable to schedule a new job: " + e.getMessage());
++      Log.e(this.getClass().getName(), "Unable to schedule job: " + e.getMessage());
+     }
+   }
+ 
+@@ -215,11 +200,24 @@ public class TaskManagerUtils implements TaskManagerUtilsInterface {
+   }
+ 
+   private JobInfo createJobInfo(int jobId, ComponentName jobService, PersistableBundle extras) {
+-    return new JobInfo.Builder(jobId, jobService)
+-      .setExtras(extras)
+-      .setMinimumLatency(0)
+-      .setOverrideDeadline(DEFAULT_OVERRIDE_DEADLINE)
+-      .build();
++    JobInfo.Builder jobBuilder = new JobInfo.Builder(jobId, jobService)
++        .setExtras(extras)
++        .setPersisted(true)
++        .setRequiresDeviceIdle(false);
++
++    if (Build.VERSION.SDK_INT < 28) {
++      // For Android versions below 28 (Android 9 and below)
++      jobBuilder.setMinimumLatency(0)
++          .setOverrideDeadline(DEFAULT_OVERRIDE_DEADLINE);
++    } else if (Build.VERSION.SDK_INT < 31) {
++      // For Android 9 (API 28) to Android 11 (API 30)
++      jobBuilder.setImportantWhileForeground(true);
++    } else {
++      // For Android 12 (API 31) and above
++      jobBuilder.setExpedited(true);
++    }
++
++    return jobBuilder.build();
+   }
+ 
+   private JobInfo createJobInfo(Context context, TaskInterface task, int jobId, List<PersistableBundle> data) {
+diff --git a/android/src/main/java/expo/modules/taskManager/TaskService.java b/android/src/main/java/expo/modules/taskManager/TaskService.java
+index 2b6c2fa60a8c52dda8a41641d416563db6e15725..45ce87e5e83edff6b2c1ff28576069bf61da5d76 100644
+--- a/android/src/main/java/expo/modules/taskManager/TaskService.java
++++ b/android/src/main/java/expo/modules/taskManager/TaskService.java
+@@ -25,6 +25,16 @@ import java.util.Map;
+ import java.util.UUID;
+ 
+ import androidx.annotation.Nullable;
++import androidx.annotation.NonNull;
++import com.facebook.react.ReactApplication;
++import com.facebook.react.ReactHost;
++import com.facebook.react.ReactInstanceEventListener;
++import com.facebook.react.bridge.ReactContext;
++import com.facebook.react.bridge.UiThreadUtil;
++import com.facebook.react.bridge.WritableNativeMap;
++import com.facebook.react.jstasks.HeadlessJsTaskConfig;
++import com.facebook.react.jstasks.HeadlessJsTaskContext;
++
+ 
+ import expo.modules.interfaces.taskManager.TaskConsumerInterface;
+ import expo.modules.interfaces.taskManager.TaskExecutionCallback;
+@@ -67,10 +77,11 @@ public class TaskService implements SingletonModule, TaskServiceInterface {
+ 
+   // Map of callbacks for task execution events. Schema: { "<eventId>": TaskExecutionCallback }
+   private static final Map<String, TaskExecutionCallback> sTaskCallbacks = new HashMap<>();
++  private static final Map<String, Integer> sHeadlessTaskIds = new HashMap<>();
+ 
+   public TaskService(Context context) {
+     super();
+-    mContextRef = new WeakReference<>(context);
++    mContextRef = new WeakReference<>(context.getApplicationContext());
+     mTasksAndEventsRepository = TasksAndEventsRepository.create(context);
+ 
+     if (!mTasksAndEventsRepository.tasksExist()) {
+@@ -205,6 +216,7 @@ public class TaskService implements SingletonModule, TaskServiceInterface {
+ 
+       if (appEvents.size() == 0) {
+         sEvents.remove(appScopeKey);
++        maybeFinishHeadlessTask(appScopeKey);
+ 
+         // Invalidate app record but after 2 seconds delay so we can still take batched events.
+         Handler handler = new Handler();
+@@ -220,7 +232,7 @@ public class TaskService implements SingletonModule, TaskServiceInterface {
+     }
+ 
+     // Invoke task callback
+-    TaskExecutionCallback taskCallback = sTaskCallbacks.get(eventId);
++    TaskExecutionCallback taskCallback = sTaskCallbacks.remove(eventId);
+ 
+     if (taskCallback != null) {
+       taskCallback.onFinished(response);
+@@ -232,6 +244,7 @@ public class TaskService implements SingletonModule, TaskServiceInterface {
+     // It may be called with null when the host activity is destroyed.
+     if (taskManager == null) {
+       sTaskManagers.remove(appScopeKey);
++      sHeadlessTaskManagers.remove(appScopeKey);
+       return;
+     }
+ 
+@@ -349,10 +362,7 @@ public class TaskService implements SingletonModule, TaskServiceInterface {
+ 
+     TaskInterface task = getTask(taskName, appScopeKey);
+ 
+-    // `notifyTaskJobCancelled` notifies TaskManagerUtils about a job for task being cancelled.
+-    // It returns `true` if the job has been intentionally cancelled to be rescheduled,
+-    // in that case we don't want to inform the consumer about cancellation.
+-    if (task != null && !TaskManagerUtils.notifyTaskJobCancelled(task)) {
++    if (task != null) {
+       TaskConsumerInterface consumer = task.getConsumer();
+ 
+       if (consumer == null) {
+@@ -361,7 +371,6 @@ public class TaskService implements SingletonModule, TaskServiceInterface {
+ 
+       Log.i(TAG, "Job for task '" + taskName + "' has been cancelled by the system.");
+ 
+-      // cancels task
+       return consumer.didCancelJob(jobService, params);
+     }
+ 
+@@ -386,16 +395,21 @@ public class TaskService implements SingletonModule, TaskServiceInterface {
+       sTaskCallbacks.put(eventId, callback);
+     }
+ 
++    boolean isFirstEvent = sEvents.get(appScopeKey) == null;
+     final List<String> appEvents;
+-    if (sEvents.get(appScopeKey) == null) {
++    if (isFirstEvent) {
+       appEvents = new ArrayList<>();
+       appEvents.add(eventId);
+       sEvents.put(appScopeKey, appEvents);
+     } else {
+-      appEvents = new ArrayList<>();
++      appEvents = sEvents.get(appScopeKey);
+       appEvents.add(eventId);
+     }
+ 
++    if (isFirstEvent) {
++      maybeStartHeadlessTask(appScopeKey);
++    }
++
+     if (taskManager != null) {
+       taskManager.executeTaskWithBody(body);
+       return;
+@@ -603,9 +617,7 @@ public class TaskService implements SingletonModule, TaskServiceInterface {
+   private void invalidateAppRecord(String appScopeKey) {
+     HeadlessAppLoader appLoader = getAppLoader();
+     if (appLoader != null) {
+-      if (getAppLoader().invalidateApp(appScopeKey)) {
+-        sHeadlessTaskManagers.remove(appScopeKey);
+-      }
++      appLoader.invalidateApp(appScopeKey);
+     }
+   }
+ 
+@@ -619,4 +631,100 @@ public class TaskService implements SingletonModule, TaskServiceInterface {
+     }, timeout);
+   }
+ 
++
++  /**
++   * Registers a headless JS task with React Native's HeadlessJsTaskContext to signal that
++   * background work is in progress. This prevents JavaTimerManager from pausing JS timers
++   * when the Activity is backgrounded (isPaused=true), which would cause all async JS
++   * operations (promises, setTimeout, etc.) to hang indefinitely.
++   *
++   * @see <a href="https://github.com/facebook/react-native/blob/63800af9438ea9ddaec84b6f17793a4f1bffe342/packages/react-native/ReactAndroid/src/main/java/com/facebook/react/modules/core/JavaTimerManager.kt#L291">JavaTimerManager timer guard</a>
++   */
++  private void maybeStartHeadlessTask(String appScopeKey) {
++    try {
++      Context context = mContextRef.get();
++      if (context == null) return;
++
++      ReactContext reactContext = getReactContext(context);
++      if (reactContext != null) {
++        invokeStartHeadlessTask(reactContext, appScopeKey);
++      } else {
++        // App was killed — context not ready yet. Listen for creation and start then.
++        waitForReactContextAndStartTask(context, appScopeKey);
++      }
++    } catch (Exception e) {
++      Log.w(TAG, "Failed to start headless task: " + e.getMessage());
++    }
++  }
++
++  private void invokeStartHeadlessTask(ReactContext reactContext, String appScopeKey) {
++    HeadlessJsTaskContext headlessContext = HeadlessJsTaskContext.getInstance(reactContext);
++    HeadlessJsTaskConfig taskConfig = new HeadlessJsTaskConfig(
++      "expo-task-manager",
++      new WritableNativeMap(),
++      0, // no timeout, managed by the task consumer
++      true // allow in foreground to avoid exceptions if app returns
++    );
++
++    UiThreadUtil.runOnUiThread(() -> {
++      try {
++        int taskId = headlessContext.startTask(taskConfig);
++        sHeadlessTaskIds.put(appScopeKey, taskId);
++        Log.i(TAG, "Started headless task " + taskId + " to keep JS timers alive for '" + appScopeKey + "'");
++      } catch (Exception e) {
++        Log.w(TAG, "Failed to start headless task: " + e.getMessage());
++      }
++    });
++  }
++
++  private void waitForReactContextAndStartTask(Context context, String appScopeKey) {
++    ReactApplication app = (ReactApplication) context.getApplicationContext();
++    ReactHost reactHost = app.getReactHost();
++    if (reactHost == null) return;
++
++    reactHost.addReactInstanceEventListener(new ReactInstanceEventListener() {
++      @Override
++      public void onReactContextInitialized(@NonNull ReactContext reactContext) {
++        invokeStartHeadlessTask(reactContext, appScopeKey);
++        reactHost.removeReactInstanceEventListener(this);
++      }
++    });
++  }
++
++  /**
++   * Finishes the headless JS task for the given appScopeKey, allowing JavaTimerManager
++   * to pause timers again when all background tasks are complete.
++   */
++  private void maybeFinishHeadlessTask(String appScopeKey) {
++    // Run on UI thread to match startTask and ensure sHeadlessTaskIds
++    // is only accessed from the UI thread.
++    UiThreadUtil.runOnUiThread(() -> {
++      Integer taskId = sHeadlessTaskIds.remove(appScopeKey);
++      if (taskId == null) return;
++
++      try {
++        Context context = mContextRef.get();
++        if (context == null) return;
++
++        ReactContext reactContext = getReactContext(context);
++        if (reactContext == null) return;
++
++        HeadlessJsTaskContext headlessContext = HeadlessJsTaskContext.getInstance(reactContext);
++        headlessContext.finishTask(taskId);
++        Log.i(TAG, "Finished headless task " + taskId + " for '" + appScopeKey + "'");
++      } catch (Exception e) {
++        Log.w(TAG, "Failed to finish headless task: " + e.getMessage());
++      }
++    });
++  }
++
++  /**
++   * Gets the current ReactContext via ReactHost.
++   */
++  @Nullable
++  private ReactContext getReactContext(Context context) {
++    ReactApplication app = (ReactApplication) context.getApplicationContext();
++    ReactHost reactHost = app.getReactHost();
++    return reactHost != null ? reactHost.getCurrentReactContext() : null;
++  }
+ }
+diff --git a/android/src/main/java/expo/modules/taskManager/Utils.java b/android/src/main/java/expo/modules/taskManager/Utils.java
+index 36b4e573409a80aac0087fe713992e69ba698c62..98615ca0363ba70f8a20eee4c8cfa4d42e643ccd 100644
+--- a/android/src/main/java/expo/modules/taskManager/Utils.java
++++ b/android/src/main/java/expo/modules/taskManager/Utils.java
+@@ -103,7 +103,10 @@ public class Utils {
+       for (int i = 0; i < json.length(); i++) {
+         Object value = json.get(i);
+ 
+-        if (value instanceof JSONArray) {
++        // Handle JSONObject.NULL - convert to actual Java null
++        if (value == JSONObject.NULL) {
++          value = null;
++        } else if (value instanceof JSONArray) {
+           value = jsonToList((JSONArray) value);
+         } else if (value instanceof JSONObject) {
+           value = jsonToMap((JSONObject) value);
+@@ -117,6 +120,12 @@ public class Utils {
+   }
+ 
+   public static Object jsonObjectToObject(Object json) {
++    // Handle JSONObject.NULL - convert to actual Java null
++    // JSONObject.NULL is returned when a JSON key has a null value
++    // and it's an instance of a special singleton class (JSONObject$1)
++    if (json == null || json == JSONObject.NULL) {
++      return null;
++    }
+     if (json instanceof JSONObject) {
+       return jsonToMap((JSONObject) json);
+     }
+diff --git a/build/TaskManager.js b/build/TaskManager.js
+index 63f2fb63ca313bb82c3cff962667aeae35056de0..5ea19de849bf87889dfcc666d68cb50f813daa6a 100644
+--- a/build/TaskManager.js
++++ b/build/TaskManager.js
+@@ -1,5 +1,13 @@
+-import { LegacyEventEmitter, UnavailabilityError } from 'expo-modules-core';
++import { LegacyEventEmitter, Platform, UnavailabilityError } from 'expo-modules-core';
++import { AppRegistry } from 'react-native';
+ import ExpoTaskManager from './ExpoTaskManager';
++
++// Native TaskService finishes this keeper when its last Expo event completes.
++// Resolving immediately would let React Native pause background JS timers again.
++if (Platform.OS === 'android') {
++  AppRegistry.registerHeadlessTask('expo-task-manager', () => () => new Promise(() => {}));
++}
++
+ const tasks = new Map();
+ function _validate(taskName) {
+     if (!taskName || typeof taskName !== 'string') {
+diff --git a/src/TaskManager.ts b/src/TaskManager.ts
+index 88aa2d996d1b42d7677523a177fa99f5a1cf1706..317ea010923c3c8bfeaa3b77ee62e27ac6db3378 100644
+--- a/src/TaskManager.ts
++++ b/src/TaskManager.ts
+@@ -1,7 +1,15 @@
+-import { LegacyEventEmitter, UnavailabilityError } from 'expo-modules-core';
++import { LegacyEventEmitter, Platform, UnavailabilityError } from 'expo-modules-core';
+ 
++import { AppRegistry } from 'react-native';
+ import ExpoTaskManager from './ExpoTaskManager';
+ 
++// Native TaskService finishes this keeper when its last Expo event completes.
++// Resolving immediately would let React Native pause background JS timers again.
++if (Platform.OS === 'android') {
++  AppRegistry.registerHeadlessTask('expo-task-manager', () => () => new Promise<void>(() => {}));
++}
++
++
+ // @needsAudit @docsMissing
+ /**
+  * Error object that can be received through [`TaskManagerTaskBody`](#taskmanagertaskbody) when the

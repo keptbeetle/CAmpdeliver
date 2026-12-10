@@ -32,16 +32,13 @@ export default function ChatPage({
   const order = orders?.find((o) => o.id === orderId);
   const isAccepted = order?.status === "ACCEPTED";
 
-  const { broadcastChatEvent } = useOrderRealtime(
-    paymentConfig?.databaseReady === true ? orderId : "",
-    {
-      onChatUpdate: () => {
-        void queryClient.invalidateQueries({
-          queryKey: trpc.chat.getMessages.queryKey({ orderId }),
-        });
-      },
+  useOrderRealtime(paymentConfig?.databaseReady === true ? orderId : "", {
+    onChatUpdate: () => {
+      void queryClient.invalidateQueries({
+        queryKey: trpc.chat.getMessages.queryKey({ orderId }),
+      });
     },
-  );
+  });
 
   const sendMessageMutation = useMutation(
     trpc.chat.sendMessage.mutationOptions({
@@ -50,7 +47,6 @@ export default function ChatPage({
         await queryClient.invalidateQueries({
           queryKey: trpc.chat.getMessages.queryKey({ orderId }),
         });
-        await broadcastChatEvent();
       },
     }),
   );

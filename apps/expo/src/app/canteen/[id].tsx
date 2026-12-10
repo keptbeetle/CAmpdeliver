@@ -10,7 +10,12 @@ import { useQuery } from "@tanstack/react-query";
 
 import type { RouterOutputs } from "~/utils/api";
 import { colors, formatCurrency, radius, shadow } from "~/components/app/theme";
-import { EmptyState, MotionView, SkeletonBlock } from "~/components/app/ui";
+import {
+  EmptyState,
+  LoadingState,
+  MotionView,
+  SkeletonBlock,
+} from "~/components/app/ui";
 import { useCart } from "~/components/cart/CartContext";
 import { trpc } from "~/utils/api";
 
@@ -21,7 +26,8 @@ export default function CanteenDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
-  const { data: canteens } = useQuery(trpc.canteen.listActive.queryOptions());
+  const canteensQuery = useQuery(trpc.canteen.listActive.queryOptions());
+  const canteen = canteensQuery.data?.find((item) => item.id === id);
   const {
     data: menuItems,
     isLoading,
@@ -29,12 +35,44 @@ export default function CanteenDetailScreen() {
     refetch,
   } = useQuery({
     ...trpc.menu.listByCanteen.queryOptions({ canteenId: id }),
-    enabled: Boolean(id),
+    enabled: Boolean(canteen),
   });
 
   const { items, addItem, removeItem, updateQuantity, totalItems, totalPrice } =
     useCart();
-  const canteen = canteens?.find((item) => item.id === id);
+  if (canteensQuery.isPending) {
+    return (
+      <SafeAreaView style={styles.root}>
+        <LoadingState title="Loading canteen" />
+      </SafeAreaView>
+    );
+  }
+  if (canteensQuery.isError) {
+    return (
+      <SafeAreaView style={styles.root}>
+        <EmptyState
+          icon="wifi-off"
+          title="Canteen could not be loaded"
+          copy="Your cart is safe. Retry when your connection is available."
+          actionLabel="Retry"
+          onAction={() => void canteensQuery.refetch()}
+        />
+      </SafeAreaView>
+    );
+  }
+  if (!canteen) {
+    return (
+      <SafeAreaView style={styles.root}>
+        <EmptyState
+          icon="coffee"
+          title="Canteen not found"
+          copy="This canteen is unavailable or the link is no longer valid."
+          actionLabel="Back to canteens"
+          onAction={() => router.replace("/" as never)}
+        />
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.root} edges={["top"]}>
@@ -52,7 +90,7 @@ export default function CanteenDetailScreen() {
         </Pressable>
         <View style={styles.headerCopy}>
           <Text numberOfLines={1} style={styles.headerTitle}>
-            {canteen?.name ?? "Canteen"}
+            {canteen.name}
           </Text>
           <Text style={styles.headerSubtitle}>Menu and ordering</Text>
         </View>
@@ -73,9 +111,7 @@ export default function CanteenDetailScreen() {
                   <Text style={styles.activeText}>Active</Text>
                 </View>
               </View>
-              <Text style={styles.summaryTitle}>
-                {canteen?.name ?? "Campus canteen"}
-              </Text>
+              <Text style={styles.summaryTitle}>{canteen.name}</Text>
               <Text style={styles.summaryCopy}>
                 Choose available items below. Your cart stays with this canteen
                 until checkout.
@@ -145,7 +181,7 @@ export default function CanteenDetailScreen() {
                     name: item.name,
                     price: item.price,
                     canteenId: id,
-                    canteenName: canteen?.name ?? "Campus Canteen",
+                    canteenName: canteen.name,
                   })
                 }
                 onRemove={() => removeItem(item.id)}

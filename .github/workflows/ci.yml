@@ -64,7 +64,8 @@ jobs:
             git diff --name-only --diff-filter=ACMR "$base_sha"...HEAD -- \
               '*.ts' '*.tsx' '*.js' '*.jsx' '*.mjs' '*.cjs' \
               '*.json' '*.md' '*.mdx' '*.yml' '*.yaml' \
-              '*.css' '*.scss' '*.html'
+              '*.css' '*.scss' '*.html' \
+              ':(exclude)pnpm-lock.yaml'
           )
 
           if (( ${#files[@]} == 0 )); then
@@ -109,6 +110,10 @@ jobs:
           node --test
           apps/expo/scripts/resolve-backend-url.test.mjs
           apps/expo/scripts/vercel-dns-fallback.test.mjs
+          apps/expo/scripts/dialer-queries.test.mjs
+
+      - name: Test quest notification entry and deduplication
+        run: pnpm -F @acme/expo test:notifications
 
       - name: Resolve branch-aware Vercel backend
         id: backend

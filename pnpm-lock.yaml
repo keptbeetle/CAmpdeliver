@@ -64,6 +64,14 @@ overrides:
   lightningcss: 1.30.1
   vite: 7.1.12
 
+patchedDependencies:
+  expo-notifications@0.32.17:
+    hash: 497c1e5a809c9c7ade04833086b670f5b93cd62eb93b80de260964056d5f9557
+    path: patches/expo-notifications@0.32.17.patch
+  expo-task-manager@14.0.9:
+    hash: ecf4f316b48ebf99e92a8d61dbfca87209f0760c390b0a6756a34550217d4bf7
+    path: patches/expo-task-manager@14.0.9.patch
+
 importers:
 
   .:
@@ -151,7 +159,7 @@ importers:
         version: 19.0.8(expo@54.0.36)
       expo-notifications:
         specifier: ~0.32.17
-        version: 0.32.17(expo@54.0.36)(react-native@0.81.5(@babel/core@7.28.5)(@types/react@19.1.12)(bufferutil@4.0.8)(react@19.1.0))(react@19.1.0)(typescript@5.9.3)
+        version: 0.32.17(patch_hash=497c1e5a809c9c7ade04833086b670f5b93cd62eb93b80de260964056d5f9557)(expo@54.0.36)(react-native@0.81.5(@babel/core@7.28.5)(@types/react@19.1.12)(bufferutil@4.0.8)(react@19.1.0))(react@19.1.0)(typescript@5.9.3)
       expo-router:
         specifier: ~6.0.24
         version: 6.0.24(b606c9477157e58f74baa1371f0b74cf)
@@ -169,7 +177,7 @@ importers:
         version: 6.0.9(expo@54.0.36)(react-native-web@0.21.2(react-dom@19.1.0(react@19.1.0))(react@19.1.0))(react-native@0.81.5(@babel/core@7.28.5)(@types/react@19.1.12)(bufferutil@4.0.8)(react@19.1.0))
       expo-task-manager:
         specifier: ~14.0.9
-        version: 14.0.9(expo@54.0.36)(react-native@0.81.5(@babel/core@7.28.5)(@types/react@19.1.12)(bufferutil@4.0.8)(react@19.1.0))
+        version: 14.0.9(patch_hash=ecf4f316b48ebf99e92a8d61dbfca87209f0760c390b0a6756a34550217d4bf7)(expo@54.0.36)(react-native@0.81.5(@babel/core@7.28.5)(@types/react@19.1.12)(bufferutil@4.0.8)(react@19.1.0))
       expo-web-browser:
         specifier: ~15.0.11
         version: 15.0.11(expo@54.0.36)(react-native@0.81.5(@babel/core@7.28.5)(@types/react@19.1.12)(bufferutil@4.0.8)(react@19.1.0))
@@ -13090,7 +13098,7 @@ snapshots:
       react: 19.1.0
       react-native: 0.81.5(@babel/core@7.28.5)(@types/react@19.1.12)(bufferutil@4.0.8)(react@19.1.0)
 
-  expo-notifications@0.32.17(expo@54.0.36)(react-native@0.81.5(@babel/core@7.28.5)(@types/react@19.1.12)(bufferutil@4.0.8)(react@19.1.0))(react@19.1.0)(typescript@5.9.3):
+  expo-notifications@0.32.17(patch_hash=497c1e5a809c9c7ade04833086b670f5b93cd62eb93b80de260964056d5f9557)(expo@54.0.36)(react-native@0.81.5(@babel/core@7.28.5)(@types/react@19.1.12)(bufferutil@4.0.8)(react@19.1.0))(react@19.1.0)(typescript@5.9.3):
     dependencies:
       '@expo/image-utils': 0.8.14(typescript@5.9.3)
       '@ide/backoff': 1.0.0
@@ -13180,7 +13188,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  expo-task-manager@14.0.9(expo@54.0.36)(react-native@0.81.5(@babel/core@7.28.5)(@types/react@19.1.12)(bufferutil@4.0.8)(react@19.1.0)):
+  expo-task-manager@14.0.9(patch_hash=ecf4f316b48ebf99e92a8d61dbfca87209f0760c390b0a6756a34550217d4bf7)(expo@54.0.36)(react-native@0.81.5(@babel/core@7.28.5)(@types/react@19.1.12)(bufferutil@4.0.8)(react@19.1.0)):
     dependencies:
       expo: 54.0.36(@babel/core@7.28.5)(@expo/metro-runtime@6.1.2)(bufferutil@4.0.8)(expo-router@6.0.24)(graphql@15.8.0)(react-native@0.81.5(@babel/core@7.28.5)(@types/react@19.1.12)(bufferutil@4.0.8)(react@19.1.0))(react@19.1.0)(typescript@5.9.3)
       react-native: 0.81.5(@babel/core@7.28.5)(@types/react@19.1.12)(bufferutil@4.0.8)(react@19.1.0)

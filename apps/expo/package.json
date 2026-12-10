@@ -2,6 +2,17 @@
   "name": "@acme/expo",
   "private": true,
   "main": "index.ts",
+  "expo": {
+    "autolinking": {
+      "android": {
+        "buildFromSource": [
+          "expo-notifications",
+          "expo-task-manager",
+          "unimodules-app-loader"
+        ]
+      }
+    }
+  },
   "scripts": {
     "clean": "git clean -xdf .cache .expo .turbo android ios node_modules",
     "dev": "pnpm with-env expo start",
@@ -12,6 +23,7 @@
     "format": "prettier --check . --ignore-path ../../.gitignore --ignore-path .prettierignore",
     "lint": "eslint --flag unstable_native_nodejs_ts_config",
     "typecheck": "tsc --noEmit",
+    "test:notifications": "node --experimental-strip-types --test scripts/quest-*.test.mjs",
     "with-env": "node ./scripts/with-branch-env.mjs",
     "dev:web": "pnpm with-env expo start --web",
     "export:web": "pnpm with-env expo export --platform web",
