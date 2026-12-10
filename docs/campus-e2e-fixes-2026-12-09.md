@@ -1,154 +1,146 @@
 # Campus E2E findings: fixes and verification
 
 Branch: `codex/fix-campus-e2e-findings`. Baseline: main merge `60d2c47`.
+Review: [PR #19](https://github.com/keptbeetle/CAmpdeliver/pull/19).
 
-The original two-emulator run found 24 failed checks across ten findings.
-The changes below are implemented. Native acceptance remains pending until the
-rebuilt APK completes the campus suite, including the untouched 30-minute test.
+The original two-emulator run recorded 24 failed checks across ten findings.
+All twelve tracked findings, including two additional startup/presence findings,
+have implemented fixes and passing verification within the build scopes below.
+The completed rerun on 2026-12-10 records 374 passing checks, zero current failures
+and one expected Android Force-stop block, plus 159 passing unit/helper tests.
 
-| Finding                                                    | Change                                                                                                                                                       | Focused verification                                                                                                              |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
-| Cached presence decides alerts after movement              | Opted-in background recipients always perform a live eligibility check                                                                                       | Eight eligibility tests passed                                                                                                    |
-| No alert when entering a canteen with a pending quest      | Register selected canteen geofences; query pending eligible quests on entry and foreground location changes; share per-account deduplication with push       | Thirteen entry/deduplication tests, four native-to-API adapter tests and ten private-QA API checks passed                         |
-| Transient location failure drops a background alert        | Request a fresh precise fix, with three bounded attempts and backoff                                                                                         | Six location adapter tests passed; aged native verification pending                                                               |
-| Client broadcasts rejected by private-channel write policy | Authorized API mutations publish private database broadcasts after commit; clients subscribe without direct publishing                                       | Four mapping tests and seven live transport/API checks passed                                                                     |
-| Terminal orders accept chat messages through the API       | Lock and verify active assigned order status before inserting a message                                                                                      | Nine private-QA API checks passed                                                                                                 |
-| Timestamps shift with server time zone                     | Match the twelve legacy UTC timestamp columns to their actual PostgreSQL type                                                                                | Three time-zone tests and five live API comparisons passed; no stored data altered                                                |
-| Android reports no dialer                                  | Add a scoped `VIEW` / `tel` package visibility query                                                                                                         | Three plugin tests and Expo manifest introspection passed; APK dialer check pending                                               |
-| Unknown canteen appears active                             | Resolve catalog loading, errors and missing IDs before rendering menu or checkout                                                                            | Native invalid-link check, typecheck and targeted lint passed                                                                     |
-| Admin sign-out intermittently loops navigation             | Root protected routes own signed-out removal; cancel identity queries and clear cache after old screens unmount; remove competing sign-in/sign-out redirects | Five repeated native admin sign-outs, student sign-out, identity restoration, typecheck and targeted lint passed                  |
-| Admin closure deadlocks during GPS updates                 | GPS writes take the same order lock as closure; retry whole rolled-back admin transactions for deadlock/serialization failures; coalesce client updates      | Three retry tests and four live concurrent closures passed (32 GPS requests, eight admin requests, one closure audit record each) |
+## Causes, solutions and verification
 
-The concurrent checks accept GPS rejection after an order becomes terminal.
-They do not treat that rejection as a failed delivery. The precise historical
-three-process deadlock sequence and the original intermittent navigation loop
-were not independently reproduced during these focused checks.
+| Finding                                         | Cause and solution                                                                                                                                                                            | Verification                                                                                                                                                                                                         |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cached coordinates decide alerts after movement | Cached presence survived movement. Require fresh precise GPS and server eligibility checks for background candidates.                                                                         | Native cached-inside/leave and cached-outside/enter checks pass; unselected-canteen and opt-out suppression pass.                                                                                                    |
+| No alert on entry with a pending quest          | Entry recovery was absent, and SDK job rescheduling could starve background callbacks. Register selected regions, query pending quests and preserve queued native jobs.                       | Entry checks across six canteens pass. The final APK passes outside suppression and background pending-entry within the original 35-second window, before reopening.                                                 |
+| Background GPS and aged alerts                  | Pushes reached the app, but fresh acquisition and JavaScript timeout work stalled with the UI closed. Add explicitly consented ongoing location and pinned native lifecycle/scheduling fixes. | Six background canteen controls pass with exactly one alert each. Native monitoring lifecycle passes. Both phones receive exactly one alert after more than 30 minutes untouched; independent push probes also pass. |
+| Private realtime publication rejected           | Client publication conflicted with the private write policy. Publish authorized changes from the API after commit and retain protected subscriptions.                                         | Both members receive location, chat and order events; outsider membership and client publication remain denied.                                                                                                      |
+| Terminal order chat accepted                    | The API did not enforce terminal status under the order lock. Check active assignment and status before inserting.                                                                            | Nine focused API checks pass, including terminal-state rejection.                                                                                                                                                    |
+| Timestamp drift                                 | Legacy UTC columns were mapped to the wrong PostgreSQL timestamp type. Match the actual twelve column types without rewriting stored data.                                                    | Three time-zone tests and five live API comparisons pass.                                                                                                                                                            |
+| Android reports no dialer                       | The manifest omitted scoped package visibility for the dialer intent. Add the `VIEW` / `tel` query.                                                                                           | Native dialer opening and current authorized QA number prefill pass; no call placed.                                                                                                                                 |
+| Missing canteen appears active                  | Loading/error/missing catalog responses reached menu rendering. Resolve these states before menu and checkout.                                                                                | Native invalid-canteen link, lint and typecheck pass.                                                                                                                                                                |
+| Admin logout navigation races                   | Competing redirects and old identity caches raced. Let protected routes own removal, cancel identity queries and clear caches after unmount. Stop old-account monitoring.                     | Five repeated native admin sign-outs, student sign-out and identity restoration pass.                                                                                                                                |
+| Admin closure conflicts with GPS                | GPS and admin transactions locked inconsistently. Share the order lock and retry whole rolled-back transactions after deadlock/serialization errors.                                          | Four focused closures with 32 GPS and eight admin requests pass, with one closure audit each. Native exception resolution also passes.                                                                               |
+| Saved-session cold links disappear              | Early redirects replaced the requested route before identity/cache restoration. Wait for readiness and redirect only from focused auth screens.                                               | Native cold Quests, canteen and order-history links pass.                                                                                                                                                            |
+| Last foreground location sample is lost         | Rate limiting dropped the final movement sample. Coalesce the latest sample and cancel stale watches and queued work.                                                                         | Six scheduler tests and six native inside/outside checks pass at Amul, Hall-1 and Nescafe.                                                                                                                           |
 
-## Rerun progress
+## Ongoing quest monitoring
 
-All six native campus deliveries (89 step checks) and all 36 API routes passed.
-The 48 direct-payment/role API checks, 17 admin CRUD checks, 21 API smoke checks,
-and 11 auth/inventory/concurrency checks passed. The inactive-canteen check
-initially expected the wrong error code; its original observation is retained.
+The user explicitly selected an ongoing Android service while Quest alerts are
+enabled. Fresh on-device consent is required; existing availability flags do not
+silently enable continuous location. The app explains the visible notification,
+background location and battery use. Native callbacks publish precise fresh
+presence and check eligible pending quests while the UI is closed.
 
-A first notification setup attempt changed availability through the API while
-the app retained its previous cached preference. It lacked the required native
-heartbeat and was archived as invalid setup. Restoring the app established the
-precondition and the Amul dwell control passed. Further review caught full Expo
-location metadata being passed to a strict API input. The client now sends only
-latitude and longitude, covered by four additional adapter tests. The rebuilt
-APK is installed for the remaining notification and exception checks.
+Opt-out stops local monitoring before updating network preferences. Logout and
+identity changes stop the old account's tasks; logout also clears server
+availability, presence and push registration. Same-account UI recreation retains
+monitoring, and foreground restoration reapplies a persisted native registration.
+Native checks verify the visible notification, service removal on opt-out,
+logout cleanup and sign-in restoration with monitoring off.
 
-There are now 135 passing unit/helper tests. The native happy-path journeys and
-the subsequent notification phase have separate APK identities in the local
-report. The projection change leaves the tested two-field foreground requests
-unchanged. Native background/entry, contact, concurrent admin and aged push
-acceptance checks remain in progress.
+This mode retains an active location service while the UI is closed. It does not
+establish killed-process or FCM-only business-alert delivery. Android Force stop
+is tested separately and requires manual reopening.
 
-## Verification boundaries
+## Native dependency fixes
 
-- Tests use five synthetic accounts in private QA schemas, with the current six
-  real IIITDM Jabalpur campus canteens, thirteen products and six hostel locations.
-- The fixed-build rerun has a fresh schema and separate result directory. The
-  original evidence is preserved. No real campus orders or money transfers are
-  created by these tests.
-- The local APK uses a loopback API and is for emulator testing. The production
-  branch and production database schema are not changed by this rerun.
-- Android force-stop requires manual reopening. A transport outage is recorded
-  separately from a business-alert failure using a visible push control.
-- A successful unit or API check is not evidence that Android delivered an
-  aged background notification. That requires the timed native observation.
+Diagnostic traces identified collected React contexts, headless lifetime/timer
+problems and an SDK cancel/reschedule loop that withheld JavaScript dispatch even
+though native location intents continued. SDK 54 backports cover application
+context ownership, pending headless work, manager lifetime, callback release,
+notification-tap recovery and job scheduling. Upstream references and the React
+Native 0.81 adaptation are documented in [patches/README.md](../patches/README.md).
 
-Focused evidence is under `test-results/fixes-2026-12-09`; the fixed native rerun
-is under `test-results/emulator-e2e-fixed-2026-12-09`. These ignored directories
-also contain private fixture material and must not be bulk committed.
+The affected modules compile from source through explicit Expo autolinking
+configuration; SDK prebuilt archives would bypass these patches. The APK DEX and
+staged dependencies were checked for the compiled backports. An installed-package
+regression check verifies the pending headless Promise rather than just a local
+copy of the source.
 
-## Follow-up verification on 2026-12-10
+The first ongoing APK passed all six background broadcasts but failed pending
+Nescafe entry. That failure and its diagnostic evidence remain archived. After
+the scheduling fix, the focused entry test passed within the same window, then
+all six background and four movement/preference checks passed again.
 
-Cold startup now waits for the saved identity and its query cache before mounting
-protected routes. Authentication redirects run only while the auth screen is
-focused. Quests, canteen and order-history cold links all passed native checks.
+## Verification
 
-Foreground presence now coalesces samples during its ten-second rate limit
-instead of dropping the last movement sample. Cleanup cancels queued work and
-removes late native watch registrations. Six scheduler tests and six native
-inside/outside checks at Amul, Hall-1 and Nescafe passed. The notification rerun
-also passed the previously failing Amul outside-presence precondition.
+There are 159 passing unit/helper tests: API 63, database 32, notification 47 and
+Android helpers 17. Workspace lint/typecheck completed 21 successful tasks;
+existing Next.js image warnings remain. API/database builds, native Android
+source compilation, CI client builds and the universal Android APK build pass.
 
-The two followups are pushed in `382c375` and `719e763`. All 141 unit/helper
-checks, workspace lint and workspace typecheck passed. Background notification,
-native exception and aged-push acceptance work is still running.
+Campus verification includes six fully native deliveries with 89 step checks,
+36 API canteen/hostel routes, 48 direct-payment/role checks, 21 API smoke checks,
+17 admin CRUD checks, 11 auth/inventory/concurrency checks and 17 alternate API
+checks. Native catalog, negative authentication, admin, exception, cancellation,
+permission-denial and monitoring lifecycle checks also pass. No live email OTP
+was sent, and the dialer check placed no call.
 
-### Background GPS investigation and opt-in monitoring
+Both emulators passed recent-background quest controls and have distinct push
+registrations. The real screen-off experiment passed after 1,814 seconds with the
+deliverer UI removed from Recents and 1,801 seconds with the buyer UI on Home.
+The opted-in location services were still active, and each phone received exactly
+one matching fresh-order quest alert before waking. Independent visible push
+transport probes also passed on both phones. No clock acceleration or forced
+Doze was used. One emulator's wall clock drifted, so elapsed idle uses a host
+monotonic clock and alert matching uses the unique order identifier; wall clocks
+are not subtracted to claim exact delivery latency.
 
-All eighteen foreground dwell/outside/entry checks passed across the six campus
-canteens. Two Home-background controls still failed. A separate diagnostic build
-confirmed the data push was received and parsed, notification/background-location
-permissions were granted, and GPS acquisition started but did not complete while
-the UI remained backgrounded. A visible push transport control passed. Adding
-`_contentAvailable` did not resolve the stalled Android location acquisition.
-JavaScript timeout/backoff tests therefore do not establish background reliability.
+The first notification-opening attempts selected collapsed Android group
+summaries. Those attempts and a transient followup network failure are retained.
+The corrected harness explicitly expands the group and selects the actual quest
+child. Fresh followups passed on both phones, opening Quests with the saved
+session. These are navigation followups, not claims that the original aged
+notifications were successfully tapped.
 
-The fix branch now includes an Android ongoing-location mode that requires fresh,
-explicit on-device consent. Existing availability flags do not enable it. The UI
-explains the ongoing notification, background location and battery cost. Native
-location callbacks publish precise fresh presence and check eligible pending
-quests without depending on JavaScript retry timers. Foreground restoration
-reapplies the native task so a persisted registration can recover its service.
+Android Force stop produced no alert while `stopped=true`, as expected. Manual
+reopening restored monitoring, and a new order produced exactly one quest alert.
+All six buyer status notifications passed while Home-backgrounded: assignment,
+item availability, on the way, nearby arrival, OTP verified and completion.
 
-Opt-out stops local monitoring before the network preference update. Logout and
-account changes stop the previous account's native tasks; server logout also
-clears availability and presence. Same-account UI recreation retains monitoring.
-Queued alert checks honor the local opt-out marker. Lifecycle, identity and
-privacy regression checks pass; emulator service and aged-alert acceptance are
-still pending. This mode must not be described as a killed-process or FCM-only
-delivery result: the visible location service continues while the UI is closed.
+All ten final audit checks passed. No public campus test orders were created;
+the six canteens, thirteen products and twelve landmarks are unchanged. The five
+synthetic public accounts retain no admin role or push registration, and private
+QA push registrations, availability and live presence are cleared. All QA orders
+are terminal. Every completed delivery has OTP and payment evidence, no legacy
+settlements were created, all six native hostel GPS endpoints match, and API
+earnings reconcile with completed fees. These are simulated direct-payment
+acknowledgements; no real transfer occurred.
 
-Seventeen alternate API workflows passed. The OTP-lock harness initially expected
-the failure counter to remain at five; the implementation resets it when the
-15-minute lock starts. A focused retest verified the future lock deadline and
-rejection of even the correct OTP during that lock, retaining the first result.
-The contact harness also required Android 16's current resumed-activity labels;
-the actual dialer handoff will be retested before claiming native acceptance.
+The tested background APK is `ad481f12b70ba9d93f2cbab7800d0e125f34241d6b8ef74bb55e5a2b3104d4b7`,
+reviewed against product revision `fd10ce4`. CI lint, formatting, typecheck,
+client builds and the universal Android APK build passed on that revision.
 
-The dialer handoff subsequently passed against the current API-authorized QA
-buyer contact, with no call placed. All eight native exception checks passed,
-including note-only review, issue reopening, unpaid failed closure and paid
-completion after OTP. A fresh native buyer cancellation also passed. All twelve
-native negative authentication checks passed without sending an OTP.
+## Evidence and boundaries
 
-The first ongoing-mode setup exposed a separate native dependency failure:
-Expo's process-wide TaskService held a weak reference to a collected React
-context, making saved task preferences null. SDK 54 dependency backports now
-cover that context lifetime, background JavaScript timers, headless-manager
-recovery, completed-callback release and notification-tap recovery. Their upstream
-references and React Native 0.81 adaptation are documented in `patches/README.md`.
-All 47 notification/helper tests pass, including the installed-package headless
-keeper check. Rebuilt native acceptance remains pending.
+- Five synthetic accounts and isolated QA orders use the current six real IIITDM
+  Jabalpur canteens, thirteen products and six hostel coordinates. The final audit
+  verifies all twelve campus landmarks and the public catalog against the snapshot.
+- Six native deliveries use the recorded native-journey APK. Foreground alerts
+  and startup/presence followups use another recorded build; exception, contact,
+  admin, auth and permissions include intermediate builds. The final background,
+  movement, service lifecycle and aged checks use the scheduler-fixed APK. The
+  report records these scopes rather than treating all checks as one binary run.
+- The local x86_64 APK uses a loopback QA API. Embedded public configuration and
+  absence of database/service credentials were checked. Production deployment is
+  outside this acceptance run; main is unchanged by the fix branch.
+- Cloud private-channel membership policies reference public orders. Private QA
+  native chat/maps include API recovery polling. Independent protected WebSocket
+  tests use an existing synthetic public-order channel without creating or
+  modifying public campus orders.
+- The exact historical three-process deadlock and intermittent navigation race
+  were not independently reproduced. Focused concurrent closures and repeated
+  native logouts validate the implemented changes.
+- Original failures and corrected harness attempts remain in the evidence. These
+  include the inactive-canteen error expectation, OTP-lock counter expectation,
+  Android 16 resumed-activity labels and a concurrent-producer setup collision.
+- No real money transfer, live email OTP delivery, physical-device/OEM battery
+  behavior, iOS runtime or production deployment is established by these results.
 
-The backported Java/Kotlin modules compiled successfully from source. The final
-APK's DEX contains the headless timer keeper and notification-consumer changes;
-the staged dependency files also match the pinned patched packages. The emulator
-trace now shows native headless work starting and finishing while backgrounded.
-Four live QA API checks passed for enabled monitoring, foreground-only mode,
-logout cleanup and rejection of late presence after logout. The six-canteen
-background pass and the untouched 30-minute observation are running on this APK.
-
-All six background broadcast controls subsequently passed with exactly one
-matching alert each. The two cached-position movement cases, opt-out and
-unselected-canteen checks also passed. Nescafe entry with an already-existing
-quest still failed its 35-second background window, so the pipeline stopped
-before the aged test. That failed result is retained.
-
-A diagnostic build showed precise fresh callbacks while foregrounded, then
-continued native location intents without JavaScript job dispatch after Home.
-The installed SDK's cancel/reschedule loop matches Expo's upstream #41688
-scheduling defect. Its task-manager backport is being added before repeating
-background entry and the longer acceptance run. The six broadcast passes alone
-are not evidence that this separate entry path is fixed.
-
-The scheduling backport compiled from source and is present in the APK. The
-focused rerun passed both outside suppression and pending Nescafe entry within
-the original 35-second observation window, with exactly one matching alert before
-reopening the UI. The earlier failure remains in the evidence history. Affected
-campus background and movement checks are being repeated before aged acceptance.
+Focused evidence is under `test-results/fixes-2026-12-09`; native rerun evidence
+and the generated HTML/JSON report are under
+`test-results/emulator-e2e-fixed-2026-12-09`. These ignored directories also hold
+private fixture material and must not be bulk committed.
