@@ -12,6 +12,10 @@ Native acceptance requires the corresponding source compilation tasks to run.
 
 `expo-task-manager@14.0.9.patch` backports these upstream changes:
 
+- [Job scheduling, #41688](https://github.com/expo/expo/pull/41688):
+  preserve pending batches instead of repeatedly cancelling/rescheduling them;
+  use the Android version's appropriate scheduling priority and bound merging
+  near the system job limit. Also restore nullable JSON task options correctly.
 - [Application-context lifetime, #49498](https://github.com/expo/expo/pull/49498):
   avoid a collected React context returning null task preferences.
 - [Background JavaScript timer lifetime, #43821](https://github.com/expo/expo/pull/43821):

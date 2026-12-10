@@ -133,3 +133,22 @@ trace now shows native headless work starting and finishing while backgrounded.
 Four live QA API checks passed for enabled monitoring, foreground-only mode,
 logout cleanup and rejection of late presence after logout. The six-canteen
 background pass and the untouched 30-minute observation are running on this APK.
+
+All six background broadcast controls subsequently passed with exactly one
+matching alert each. The two cached-position movement cases, opt-out and
+unselected-canteen checks also passed. Nescafe entry with an already-existing
+quest still failed its 35-second background window, so the pipeline stopped
+before the aged test. That failed result is retained.
+
+A diagnostic build showed precise fresh callbacks while foregrounded, then
+continued native location intents without JavaScript job dispatch after Home.
+The installed SDK's cancel/reschedule loop matches Expo's upstream #41688
+scheduling defect. Its task-manager backport is being added before repeating
+background entry and the longer acceptance run. The six broadcast passes alone
+are not evidence that this separate entry path is fixed.
+
+The scheduling backport compiled from source and is present in the APK. The
+focused rerun passed both outside suppression and pending Nescafe entry within
+the original 35-second observation window, with exactly one matching alert before
+reopening the UI. The earlier failure remains in the evidence history. Affected
+campus background and movement checks are being repeated before aged acceptance.
