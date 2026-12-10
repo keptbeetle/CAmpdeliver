@@ -64,7 +64,8 @@ jobs:
             git diff --name-only --diff-filter=ACMR "$base_sha"...HEAD -- \
               '*.ts' '*.tsx' '*.js' '*.jsx' '*.mjs' '*.cjs' \
               '*.json' '*.md' '*.mdx' '*.yml' '*.yaml' \
-              '*.css' '*.scss' '*.html'
+              '*.css' '*.scss' '*.html' \
+              ':(exclude)pnpm-lock.yaml'
           )
 
           if (( ${#files[@]} == 0 )); then
