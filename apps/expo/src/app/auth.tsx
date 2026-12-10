@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Animated,
   KeyboardAvoidingView,
@@ -11,7 +11,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
@@ -80,31 +80,33 @@ export default function AuthScreen() {
     retry: false,
   });
 
-  useEffect(() => {
-    if (
-      checkingSession ||
-      signupCompletionInFlight ||
-      !session ||
-      profileState.isPending
-    )
-      return;
-    if (profileState.data?.hasProfile) {
-      router.replace("/" as never);
-      return;
-    }
-    if (profileState.data && !profileState.data.hasProfile) {
-      setIsSignUp(true);
-      setStep(1);
-      void supabase.auth.signOut({ scope: "local" });
-    }
-  }, [
-    checkingSession,
-    profileState.data,
-    profileState.isPending,
-    router,
-    session,
-    signupCompletionInFlight,
-  ]);
+  useFocusEffect(
+    useCallback(() => {
+      if (
+        checkingSession ||
+        signupCompletionInFlight ||
+        !session ||
+        profileState.isPending
+      )
+        return;
+      if (profileState.data?.hasProfile) {
+        router.replace("/" as never);
+        return;
+      }
+      if (profileState.data && !profileState.data.hasProfile) {
+        setIsSignUp(true);
+        setStep(1);
+        void supabase.auth.signOut({ scope: "local" });
+      }
+    }, [
+      checkingSession,
+      profileState.data,
+      profileState.isPending,
+      router,
+      session,
+      signupCompletionInFlight,
+    ]),
+  );
 
   useEffect(() => {
     if (timer <= 0 || session) return;

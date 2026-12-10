@@ -16,6 +16,7 @@ import { cacheAuthSession, supabase } from "~/utils/auth";
 
 interface AuthSessionContextValue {
   isLoading: boolean;
+  isInitialized: boolean;
   session: Session | null;
 }
 
@@ -28,8 +29,10 @@ export function AuthSessionProvider({
 }) {
   const [session, setSession] = useState<Session | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isInitialized, setIsInitialized] = useState(false);
   const [cacheUserId, setCacheUserId] = useState<string | null>(null);
   const authRevisionRef = useRef(0);
+  const sessionIdentityRef = useRef<string | null>(null);
 
   const userId = session?.user.id ?? null;
   useEffect(() => {
@@ -41,6 +44,7 @@ export function AuthSessionProvider({
       if (cancelled) return;
       queryClient.removeQueries();
       setCacheUserId(userId);
+      setIsInitialized(true);
     });
     return () => {
       cancelled = true;
@@ -53,6 +57,7 @@ export function AuthSessionProvider({
 
     const applySession = (nextSession: Session | null) => {
       if (!isMounted) return;
+      sessionIdentityRef.current = nextSession?.user.id ?? null;
       cacheAuthSession(nextSession);
       void supabase.realtime.setAuth(nextSession?.access_token ?? null);
       setSession(nextSession);
@@ -75,7 +80,10 @@ export function AuthSessionProvider({
         })
         .finally(() => {
           restoreInFlight = null;
-          if (initial && isMounted) setIsLoading(false);
+          if (initial && isMounted) {
+            setIsLoading(false);
+            if (sessionIdentityRef.current === null) setIsInitialized(true);
+          }
         });
 
       return restoreInFlight;
@@ -143,8 +151,12 @@ export function AuthSessionProvider({
   }, []);
 
   const value = useMemo(
-    () => ({ isLoading: isLoading || cacheUserId !== userId, session }),
-    [cacheUserId, isLoading, session, userId],
+    () => ({
+      isLoading: isLoading || cacheUserId !== userId,
+      isInitialized: isInitialized && !isLoading,
+      session,
+    }),
+    [cacheUserId, isInitialized, isLoading, session, userId],
   );
 
   return (
