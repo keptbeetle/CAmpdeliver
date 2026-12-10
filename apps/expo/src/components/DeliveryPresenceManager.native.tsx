@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { AppState } from "react-native";
 import * as Location from "expo-location";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -9,6 +9,7 @@ import { syncQuestGeofences } from "~/background/quest-geofence-task.native";
 import { locationService } from "~/platform/location";
 import { useAuthSession } from "~/providers/AuthSessionProvider";
 import { trpc } from "~/utils/api";
+import { createLocationPublisher } from "~/utils/location-publisher";
 
 const PRESENCE_REFRESH_MS = 10_000;
 const LEGACY_GEOFENCE_TASK_NAME = "LOCATION_GEOFENCE_TASK";
@@ -26,7 +27,6 @@ export function DeliveryPresenceManager() {
   const { mutateAsync: updatePresence } = useMutation(
     trpc.auth.updateDeliveryPresence.mutationOptions(),
   );
-  const lastSentAt = useRef(0);
   const userId = session?.user.id;
   const selection = profile?.deliveryCanteenIds.join(",") ?? "";
 
@@ -98,40 +98,15 @@ export function DeliveryPresenceManager() {
 
     let cancelled = false;
     let watch: LocationSubscription | null = null;
+    let publisher: ReturnType<typeof createLocationPublisher> | null = null;
     let startTimer: ReturnType<typeof setTimeout> | null = null;
     let permissionRetryUsed = false;
-    let updateInFlight = false;
-
-    const publish = async (coords: { latitude: number; longitude: number }) => {
-      const now = Date.now();
-      if (
-        cancelled ||
-        updateInFlight ||
-        now - lastSentAt.current < PRESENCE_REFRESH_MS
-      ) {
-        return;
-      }
-      updateInFlight = true;
-      try {
-        await updatePresence(coords);
-        lastSentAt.current = Date.now();
-        // Cleanup may run while the presence request is awaiting the network.
-        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-        if (profile.nearbyQuestAlertsEnabled && !cancelled) {
-          await checkNearbyQuestAlerts(coords, {
-            userId: session.user.id,
-          }).catch((error: unknown) =>
-            console.warn("Could not check nearby quest alerts:", error),
-          );
-        }
-      } catch (error) {
-        console.warn("Could not refresh delivery presence:", error);
-      } finally {
-        updateInFlight = false;
-      }
-    };
+    let generation = 0;
 
     const stopWatch = () => {
+      generation++;
+      publisher?.stop();
+      publisher = null;
       watch?.remove();
       watch = null;
       if (startTimer) {
@@ -142,13 +117,16 @@ export function DeliveryPresenceManager() {
 
     const startWatch = async () => {
       stopWatch();
-      if (cancelled || AppState.currentState !== "active") return;
+      const startedGeneration = generation;
+      const inactive = () =>
+        cancelled ||
+        generation !== startedGeneration ||
+        AppState.currentState !== "active";
+      if (inactive()) return;
 
       const hasPermission = await locationService.hasForegroundPermission();
+      if (inactive()) return;
       if (!hasPermission) {
-        // Permission onboarding runs at the same authenticated boundary. Retry
-        // only once after its system dialog has had time to resolve; after a
-        // denial we wait for the next foreground transition instead of polling.
         if (!permissionRetryUsed) {
           permissionRetryUsed = true;
           startTimer = setTimeout(() => void startWatch(), 1500);
@@ -159,21 +137,38 @@ export function DeliveryPresenceManager() {
       const current = await locationService.getCurrentPosition({
         highAccuracy: true,
       });
-      await publish(current);
-      // Cleanup/backgrounding can happen while GPS/network work is awaiting.
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-      if (cancelled || AppState.currentState !== "active") return;
-
-      watch = await locationService.watchPosition(
+      if (inactive()) return;
+      const activePublisher = createLocationPublisher({
+        intervalMs: PRESENCE_REFRESH_MS,
+        async send(coords) {
+          await updatePresence(coords);
+          if (!inactive() && profile.nearbyQuestAlertsEnabled) {
+            await checkNearbyQuestAlerts(coords, {
+              userId: session.user.id,
+            }).catch((error: unknown) =>
+              console.warn("Could not check nearby quest alerts:", error),
+            );
+          }
+        },
+        onError: (error) =>
+          console.warn("Could not refresh delivery presence:", error),
+      });
+      publisher = activePublisher;
+      activePublisher.publish(current);
+      const subscription = await locationService.watchPosition(
         {
           highAccuracy: true,
           timeInterval: PRESENCE_REFRESH_MS,
-          // Keep a heartbeat even when the deliverer is standing still inside
-          // the canteen so server-side presence does not expire spuriously.
           distanceInterval: 0,
         },
-        (coords) => void publish(coords),
+        (coords) => activePublisher.publish(coords),
       );
+      if (inactive()) {
+        subscription.remove();
+        activePublisher.stop();
+        return;
+      }
+      watch = subscription;
     };
 
     void startWatch().catch((error: unknown) =>
@@ -184,7 +179,6 @@ export function DeliveryPresenceManager() {
       "change",
       (state) => {
         if (state === "active") {
-          lastSentAt.current = 0;
           permissionRetryUsed = false;
           void startWatch().catch((error: unknown) =>
             console.warn("Could not resume delivery presence tracking:", error),
