@@ -56,6 +56,7 @@ function fixture({ permission = "granted", start } = {}) {
       },
     },
     "expo-task-manager": {
+      isTaskRegisteredAsync: async () => started,
       isTaskDefined: (name) => tasks.has(name),
       defineTask: (name, fn) => tasks.set(name, fn),
     },
@@ -63,6 +64,9 @@ function fixture({ permission = "granted", start } = {}) {
       checkNearbyQuestAlerts: async (...args) => {
         checks.push(args);
       },
+    },
+    "./quest-location-consent": {
+      questLocationConsentKey: (id) => `consent.${id}`,
     },
     "./quest-location.native": {
       getQuestLocation: async () => {
@@ -155,5 +159,25 @@ test("a pending registration cannot undo a later logout", async () => {
   await f.event(1);
   assert.equal(f.state().started, false);
   assert.equal(f.storage.size, 0);
+  assert.equal(f.checks.length, 0);
+});
+
+test("same-user restore retains geofences, but an identity change removes them", async () => {
+  const f = fixture();
+  await f.api.syncQuestGeofences(config);
+  await f.api.reconcileQuestGeofenceIdentity("user-a");
+  assert.equal(f.state().started, true);
+  await f.api.reconcileQuestGeofenceIdentity("user-b");
+  await f.event(1);
+  assert.equal(f.state().started, false);
+  assert.equal(f.checks.length, 0);
+});
+
+test("local opt-out blocks a queued entry before reading GPS", async () => {
+  const f = fixture();
+  await f.api.syncQuestGeofences(config);
+  f.storage.set("consent.user-a", "disabled");
+  await f.event(1);
+  assert.equal(f.state().locationReads, 0);
   assert.equal(f.checks.length, 0);
 });

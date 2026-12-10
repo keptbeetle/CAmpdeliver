@@ -21,6 +21,7 @@ function fixture({
   permission = "granted",
   session = () => "user-a",
   candidates = [],
+  consent = () => null,
 } = {}) {
   const requests = [],
     delivered = [];
@@ -29,7 +30,10 @@ function fixture({
       PermissionStatus: { GRANTED: "granted" },
       getPermissionsAsync: async () => ({ status: permission }),
     },
-    "expo-secure-store": {},
+    "expo-secure-store": { getItemAsync: async () => consent() },
+    "./quest-location-consent": {
+      questLocationConsentKey: (id) => `consent.${id}`,
+    },
     "~/platform/push-registration": {},
     "~/utils/auth": {
       supabase: {
@@ -113,6 +117,27 @@ test("denied notification permission prevents the API check", async () => {
   const f = fixture({ permission: "denied" });
   assert.equal(await f.check({ latitude: 23.176, longitude: 80.027 }), 0);
   assert.equal(f.requests.length, 0);
+});
+
+test("local opt-out suppresses alerts even before server preferences update", async () => {
+  const f = fixture({
+    consent: () => "disabled",
+    candidates: [{ orderId: "quest-a" }],
+  });
+  assert.equal(await f.check({ latitude: 23.176, longitude: 80.027 }), 0);
+  assert.equal(f.requests.length, 0);
+  assert.equal(f.delivered.length, 0);
+});
+
+test("opting out during an API request suppresses its returned candidates", async () => {
+  let reads = 0;
+  const f = fixture({
+    consent: () => (++reads > 1 ? "disabled" : null),
+    candidates: [{ orderId: "quest-a" }],
+  });
+  assert.equal(await f.check({ latitude: 23.176, longitude: 80.027 }), 0);
+  assert.equal(f.requests.length, 1);
+  assert.equal(f.delivered.length, 0);
 });
 
 test("push recovery only delivers the requested order after rechecking identity", async () => {

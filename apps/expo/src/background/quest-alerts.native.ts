@@ -6,6 +6,7 @@ import { ensureAndroidNotificationChannel } from "~/platform/push-registration";
 import { apiClient } from "~/utils/api-client";
 import { supabase } from "~/utils/auth";
 import { createQuestAlertDelivery } from "./quest-alert-delivery";
+import { questLocationConsentKey } from "./quest-location-consent";
 
 const ledgerKey = (userId: string) => `campdeliver.quest-alerts.v2.${userId}`;
 
@@ -42,6 +43,10 @@ export async function checkNearbyQuestAlerts(
   if (error) throw error;
   const userId = data.session?.user.id;
   if (!userId || (options.userId && userId !== options.userId)) return 0;
+  const optedOut = async () =>
+    (await SecureStore.getItemAsync(questLocationConsentKey(userId))) ===
+    "disabled";
+  if (await optedOut()) return 0;
   const permission = await Notifications.getPermissionsAsync();
   if (permission.status !== Notifications.PermissionStatus.GRANTED) return 0;
 
@@ -55,7 +60,7 @@ export async function checkNearbyQuestAlerts(
     if (options.orderId && candidate.orderId !== options.orderId) continue;
     // A sign-out or account switch can happen while the request is in flight.
     const current = await supabase.auth.getSession();
-    if (current.data.session?.user.id !== userId) break;
+    if (current.data.session?.user.id !== userId || (await optedOut())) break;
     if (await deliver(userId, candidate)) notified++;
   }
   return notified;

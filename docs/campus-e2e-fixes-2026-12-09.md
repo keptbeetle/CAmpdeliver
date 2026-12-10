@@ -78,3 +78,58 @@ also passed the previously failing Amul outside-presence precondition.
 The two followups are pushed in `382c375` and `719e763`. All 141 unit/helper
 checks, workspace lint and workspace typecheck passed. Background notification,
 native exception and aged-push acceptance work is still running.
+
+### Background GPS investigation and opt-in monitoring
+
+All eighteen foreground dwell/outside/entry checks passed across the six campus
+canteens. Two Home-background controls still failed. A separate diagnostic build
+confirmed the data push was received and parsed, notification/background-location
+permissions were granted, and GPS acquisition started but did not complete while
+the UI remained backgrounded. A visible push transport control passed. Adding
+`_contentAvailable` did not resolve the stalled Android location acquisition.
+JavaScript timeout/backoff tests therefore do not establish background reliability.
+
+The fix branch now includes an Android ongoing-location mode that requires fresh,
+explicit on-device consent. Existing availability flags do not enable it. The UI
+explains the ongoing notification, background location and battery cost. Native
+location callbacks publish precise fresh presence and check eligible pending
+quests without depending on JavaScript retry timers. Foreground restoration
+reapplies the native task so a persisted registration can recover its service.
+
+Opt-out stops local monitoring before the network preference update. Logout and
+account changes stop the previous account's native tasks; server logout also
+clears availability and presence. Same-account UI recreation retains monitoring.
+Queued alert checks honor the local opt-out marker. Lifecycle, identity and
+privacy regression checks pass; emulator service and aged-alert acceptance are
+still pending. This mode must not be described as a killed-process or FCM-only
+delivery result: the visible location service continues while the UI is closed.
+
+Seventeen alternate API workflows passed. The OTP-lock harness initially expected
+the failure counter to remain at five; the implementation resets it when the
+15-minute lock starts. A focused retest verified the future lock deadline and
+rejection of even the correct OTP during that lock, retaining the first result.
+The contact harness also required Android 16's current resumed-activity labels;
+the actual dialer handoff will be retested before claiming native acceptance.
+
+The dialer handoff subsequently passed against the current API-authorized QA
+buyer contact, with no call placed. All eight native exception checks passed,
+including note-only review, issue reopening, unpaid failed closure and paid
+completion after OTP. A fresh native buyer cancellation also passed. All twelve
+native negative authentication checks passed without sending an OTP.
+
+The first ongoing-mode setup exposed a separate native dependency failure:
+Expo's process-wide TaskService held a weak reference to a collected React
+context, making saved task preferences null. SDK 54 dependency backports now
+cover that context lifetime, background JavaScript timers, headless-manager
+recovery, completed-callback release and notification-tap recovery. Their upstream
+references and React Native 0.81 adaptation are documented in `patches/README.md`.
+All 47 notification/helper tests pass, including the installed-package headless
+keeper check. Rebuilt native acceptance remains pending.
+
+The backported Java/Kotlin modules compiled successfully from source. The final
+APK's DEX contains the headless timer keeper and notification-consumer changes;
+the staged dependency files also match the pinned patched packages. The emulator
+trace now shows native headless work starting and finishing while backgrounded.
+Four live QA API checks passed for enabled monitoring, foreground-only mode,
+logout cleanup and rejection of late presence after logout. The six-canteen
+background pass and the untouched 30-minute observation are running on this APK.

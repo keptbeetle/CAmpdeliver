@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   Linking,
+  Platform,
   Pressable,
   StyleSheet,
   Switch,
@@ -15,8 +16,13 @@ import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { ensureQuestNotificationTaskRegistered } from "~/background/quest-notification-task";
+import {
+  hasQuestLocationConsent,
+  setQuestLocationConsent,
+  syncQuestPresence,
+} from "~/background/quest-presence-task";
 import { colors, radius } from "~/components/app/theme";
-import { InlineNotice, SectionCard } from "~/components/app/ui";
+import { AppButton, InlineNotice, SectionCard } from "~/components/app/ui";
 import { trpc } from "~/utils/api";
 
 export function DeliveryAvailabilityCard() {
@@ -28,6 +34,19 @@ export function DeliveryAvailabilityCard() {
   const [userSelectedCanteenIds, setUserSelectedCanteenIds] = useState<
     string[] | null
   >(null);
+  const [closedAppConsent, setClosedAppConsent] = useState(false);
+  const [configuring, setConfiguring] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    if (profile?.id) {
+      void hasQuestLocationConsent(profile.id).then((enabled) => {
+        if (!cancelled) setClosedAppConsent(enabled);
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [profile?.id]);
 
   const selectedCanteenIds =
     userSelectedCanteenIds ?? profile?.deliveryCanteenIds ?? [];
@@ -42,8 +61,15 @@ export function DeliveryAvailabilityCard() {
     enabled: boolean,
     canteenIds: string[],
     backgroundAlertsEnabled: boolean,
+    explicitClosedAppConsent = false,
   ) => {
     try {
+      if (!profile) return;
+      // A local opt-out must take effect even when the server is unreachable.
+      if (!enabled || canteenIds.length === 0) {
+        await setQuestLocationConsent(profile.id, false);
+        setClosedAppConsent(false);
+      }
       await availabilityMutation.mutateAsync({
         enabled,
         canteenIds,
@@ -51,6 +77,14 @@ export function DeliveryAvailabilityCard() {
           enabled && canteenIds.length > 0 && backgroundAlertsEnabled,
       });
       setUserSelectedCanteenIds(canteenIds);
+      if (explicitClosedAppConsent && Platform.OS === "android") {
+        await setQuestLocationConsent(profile.id, true);
+        setClosedAppConsent(true);
+      }
+      await syncQuestPresence(
+        profile.id,
+        enabled && backgroundAlertsEnabled && canteenIds.length > 0,
+      );
       await queryClient.invalidateQueries({
         queryKey: trpc.auth.getMyProfile.queryKey(),
       });
@@ -119,7 +153,7 @@ export function DeliveryAvailabilityCard() {
       if (backgroundPermission.status !== Location.PermissionStatus.GRANTED) {
         Alert.alert(
           "Background location is required for quest alerts",
-          'Set Location to "Allow all the time" so CAmpDeliver can check nearby quests when a selected canteen broadcasts or you enter its pickup area. CAmpDeliver does not continuously track your location in the background.',
+          'Set Location to "Allow all the time" for nearby quest alerts. On Android, enabling alerts keeps location active while you are available and shows an ongoing notification. Turn Quest alerts off to stop.',
           [
             { text: "Not now", style: "cancel" },
             {
@@ -144,7 +178,22 @@ export function DeliveryAvailabilityCard() {
       backgroundAlertsEnabled = true;
     }
 
-    await persist(enabled, canteenIds, backgroundAlertsEnabled);
+    await persist(enabled, canteenIds, backgroundAlertsEnabled, enabled);
+  };
+
+  const configureAvailability = async (enabled: boolean) => {
+    if (configuring) return;
+    setConfiguring(true);
+    try {
+      await setDeliveryAvailability(enabled);
+    } catch (error) {
+      Alert.alert(
+        "Quest alerts could not be configured",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    } finally {
+      setConfiguring(false);
+    }
   };
 
   const toggleCanteen = (canteenId: string) => {
@@ -161,7 +210,7 @@ export function DeliveryAvailabilityCard() {
     void persist(active, next, active && backgroundAlertsCapable);
   };
 
-  const isSaving = availabilityMutation.isPending;
+  const isSaving = configuring || availabilityMutation.isPending;
 
   return (
     <SectionCard style={styles.card}>
@@ -184,14 +233,15 @@ export function DeliveryAvailabilityCard() {
         <View style={styles.rowCopy}>
           <Text style={styles.rowTitle}>Notify me about nearby quests</Text>
           <Text style={styles.rowDescription}>
-            Get alerts when a selected canteen broadcasts nearby or you enter
-            its pickup area while a quest is available.
+            {Platform.OS === "android"
+              ? "Enabling keeps location active while available, including with the app closed. Android shows an ongoing notification. Turn this off to stop; this uses more battery."
+              : "Get alerts when a selected canteen broadcasts nearby or you enter its pickup area while a quest is available."}
           </Text>
         </View>
         <Switch
           accessibilityLabel="Notify me about nearby delivery quests"
           disabled={isSaving || canteensLoading}
-          onValueChange={(enabled) => void setDeliveryAvailability(enabled)}
+          onValueChange={(enabled) => void configureAvailability(enabled)}
           thumbColor={colors.white}
           trackColor={{ false: colors.borderStrong, true: colors.primary }}
           value={active}
@@ -244,9 +294,24 @@ export function DeliveryAvailabilityCard() {
           <InlineNotice
             tone="success"
             icon="crosshair"
-            title="Event-driven background alerts"
-            copy="No continuous GPS polling or keep-alive service runs. A silent push wakes one location check, and the alert is shown only when you are inside that canteen's pickup radius."
+            title={
+              closedAppConsent
+                ? "Closed-app alerts enabled"
+                : "Nearby alerts enabled"
+            }
+            copy={
+              closedAppConsent
+                ? "Location stays active while you are available, with an ongoing Android notification. Alerts appear only inside a selected canteen's pickup radius. Turning Quest alerts off or signing out stops monitoring."
+                : "Background alerts currently use best-effort location checks. Android may delay them when the app is closed. Ongoing location can improve delivery, with a visible notification and more battery use."
+            }
           />
+          {Platform.OS === "android" && !closedAppConsent ? (
+            <AppButton
+              label="Enable alerts with app closed"
+              disabled={isSaving}
+              onPress={() => void configureAvailability(true)}
+            />
+          ) : null}
         </>
       ) : (
         <InlineNotice

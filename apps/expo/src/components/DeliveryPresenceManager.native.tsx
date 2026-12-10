@@ -6,6 +6,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import type { LocationSubscription } from "~/platform/location.types";
 import { checkNearbyQuestAlerts } from "~/background/quest-alerts.native";
 import { syncQuestGeofences } from "~/background/quest-geofence-task.native";
+import { syncQuestPresence } from "~/background/quest-presence-task.native";
 import { locationService } from "~/platform/location";
 import { useAuthSession } from "~/providers/AuthSessionProvider";
 import { trpc } from "~/utils/api";
@@ -29,8 +30,12 @@ export function DeliveryPresenceManager() {
   );
   const userId = session?.user.id;
   const selection = profile?.deliveryCanteenIds.join(",") ?? "";
+  const profileLoaded = Boolean(profile);
 
   useEffect(() => {
+    // Initial query loading is not an opt-out. Keep native monitoring alive
+    // through UI restarts until the restored identity/preferences are known.
+    if (!userId || !profileLoaded || !canteens) return;
     const selected = new Set(selection.split(","));
     const enabled =
       userId &&
@@ -39,7 +44,7 @@ export function DeliveryPresenceManager() {
     const config = enabled
       ? {
           userId,
-          regions: (canteens ?? [])
+          regions: canteens
             .filter((c) => selected.has(c.id))
             .map((c) => ({
               identifier: c.id,
@@ -55,6 +60,9 @@ export function DeliveryPresenceManager() {
       void syncQuestGeofences(config).catch((error: unknown) =>
         console.warn("Could not configure quest entry alerts:", error),
       );
+      void syncQuestPresence(userId, Boolean(enabled)).catch((error: unknown) =>
+        console.warn("Could not configure closed-app quest alerts:", error),
+      );
     };
     configure();
     const foregroundSubscription = AppState.addEventListener(
@@ -65,14 +73,12 @@ export function DeliveryPresenceManager() {
     );
     return () => {
       foregroundSubscription.remove();
-      void syncQuestGeofences(null).catch((error: unknown) =>
-        console.warn("Could not remove quest entry alerts:", error),
-      );
     };
   }, [
     canteens,
     selection,
     userId,
+    profileLoaded,
     profile?.deliveryNotificationsEnabled,
     profile?.nearbyQuestAlertsEnabled,
   ]);

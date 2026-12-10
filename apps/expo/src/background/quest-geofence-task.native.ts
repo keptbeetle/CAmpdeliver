@@ -4,6 +4,7 @@ import * as SecureStore from "expo-secure-store";
 import * as TaskManager from "expo-task-manager";
 
 import { checkNearbyQuestAlerts } from "./quest-alerts.native";
+import { questLocationConsentKey } from "./quest-location-consent";
 import { getQuestLocation } from "./quest-location.native";
 
 const TASK = "CAMPDELIVER_QUEST_ENTRY_V1";
@@ -26,6 +27,12 @@ if (Platform.OS === "android" && !TaskManager.isTaskDefined(TASK)) {
       const raw = await SecureStore.getItemAsync(CONFIG_KEY);
       if (!raw) return;
       const config = JSON.parse(raw) as GeofenceConfiguration;
+      if (
+        (await SecureStore.getItemAsync(
+          questLocationConsentKey(config.userId),
+        )) === "disabled"
+      )
+        return;
       const canteenId = data.region.identifier;
       if (!config.regions.some((r) => r.identifier === canteenId)) return;
       const location = await getQuestLocation();
@@ -41,6 +48,25 @@ if (Platform.OS === "android" && !TaskManager.isTaskDefined(TASK)) {
 
 let configurationQueue: Promise<unknown> = Promise.resolve();
 
+async function stopGeofences() {
+  await SecureStore.deleteItemAsync(CONFIG_KEY);
+  if (await TaskManager.isTaskRegisteredAsync(TASK)) {
+    await Location.stopGeofencingAsync(TASK);
+  }
+}
+
+export function reconcileQuestGeofenceIdentity(userId: string | null) {
+  const sync = configurationQueue.then(async () => {
+    if (Platform.OS !== "android") return;
+    const raw = await SecureStore.getItemAsync(CONFIG_KEY);
+    if (raw && (JSON.parse(raw) as GeofenceConfiguration).userId !== userId) {
+      await stopGeofences();
+    }
+  });
+  configurationQueue = sync.catch(() => undefined);
+  return sync;
+}
+
 export function syncQuestGeofences(config: GeofenceConfiguration | null) {
   const sync = configurationQueue.then(async () => {
     if (Platform.OS !== "android") return;
@@ -49,10 +75,7 @@ export function syncQuestGeofences(config: GeofenceConfiguration | null) {
       !config?.regions.length ||
       permission.status !== Location.PermissionStatus.GRANTED
     ) {
-      await SecureStore.deleteItemAsync(CONFIG_KEY);
-      if (await Location.hasStartedGeofencingAsync(TASK)) {
-        await Location.stopGeofencingAsync(TASK);
-      }
+      await stopGeofences();
       return;
     }
     await SecureStore.setItemAsync(CONFIG_KEY, JSON.stringify(config));

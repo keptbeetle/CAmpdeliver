@@ -1,9 +1,12 @@
 import { Platform } from "react-native";
 import * as Location from "expo-location";
 import * as Notifications from "expo-notifications";
+import * as SecureStore from "expo-secure-store";
 import * as TaskManager from "expo-task-manager";
 
+import { supabase } from "~/utils/auth";
 import { checkNearbyQuestAlerts } from "./quest-alerts.native";
+import { questLocationConsentKey } from "./quest-location-consent";
 import { getQuestLocation } from "./quest-location.native";
 
 const QUEST_NOTIFICATION_TASK = "CAMPDELIVER_QUEST_NOTIFICATION_TASK_V1";
@@ -104,8 +107,19 @@ if (
         return;
 
       try {
+        const { data: auth, error: authError } =
+          await supabase.auth.getSession();
+        const userId = auth.session?.user.id;
+        if (
+          authError ||
+          !userId ||
+          (await SecureStore.getItemAsync(questLocationConsentKey(userId))) ===
+            "disabled"
+        )
+          return;
         const location = await getQuestLocation();
         await checkNearbyQuestAlerts(location.coords, {
+          userId,
           canteenId: candidate.canteenId,
           orderId: candidate.orderId,
         });

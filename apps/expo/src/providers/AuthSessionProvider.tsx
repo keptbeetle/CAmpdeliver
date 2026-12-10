@@ -11,6 +11,8 @@ import {
 import { AppState } from "react-native";
 import { focusManager } from "@tanstack/react-query";
 
+import { reconcileQuestGeofenceIdentity } from "~/background/quest-geofence-task";
+import { reconcileQuestPresenceIdentity } from "~/background/quest-presence-task";
 import { queryClient } from "~/utils/api";
 import { cacheAuthSession, supabase } from "~/utils/auth";
 
@@ -58,6 +60,15 @@ export function AuthSessionProvider({
     const applySession = (nextSession: Session | null) => {
       if (!isMounted) return;
       sessionIdentityRef.current = nextSession?.user.id ?? null;
+      void Promise.all([
+        reconcileQuestPresenceIdentity(nextSession?.user.id ?? null),
+        reconcileQuestGeofenceIdentity(nextSession?.user.id ?? null),
+      ]).catch((error: unknown) =>
+        console.warn(
+          "Could not clear previous account's quest monitoring:",
+          error,
+        ),
+      );
       cacheAuthSession(nextSession);
       void supabase.realtime.setAuth(nextSession?.access_token ?? null);
       setSession(nextSession);

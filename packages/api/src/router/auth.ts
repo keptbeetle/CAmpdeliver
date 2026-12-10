@@ -360,7 +360,15 @@ export const authRouter = {
   clearPushToken: protectedProcedure.mutation(async ({ ctx }) => {
     await ctx.db
       .update(profiles)
-      .set({ pushToken: null, updatedAt: new Date() })
+      .set({
+        pushToken: null,
+        deliveryNotificationsEnabled: false,
+        nearbyQuestAlertsEnabled: false,
+        deliveryPresenceLatitude: null,
+        deliveryPresenceLongitude: null,
+        deliveryPresenceUpdatedAt: null,
+        updatedAt: new Date(),
+      })
       .where(eq(profiles.id, ctx.user.id));
     return { success: true };
   }),
@@ -381,8 +389,8 @@ export const authRouter = {
         .set({
           deliveryNotificationsEnabled: input.enabled,
           deliveryCanteenIds: input.canteenIds,
-          // This flag records whether this device opted into the event-driven
-          // background proximity check. It never bypasses live accept eligibility.
+          // Background proximity consent never bypasses live accept eligibility.
+          // Ongoing Android monitoring additionally requires consent on-device.
           nearbyQuestAlertsEnabled:
             input.enabled &&
             input.canteenIds.length > 0 &&
@@ -425,6 +433,11 @@ export const authRouter = {
           ),
         )
         .returning({ id: profiles.id });
-      return { accepted: Boolean(updated) };
+      return {
+        accepted: Boolean(updated),
+        backgroundMonitoringEnabled:
+          ctx.profile.nearbyQuestAlertsEnabled &&
+          ctx.profile.deliveryCanteenIds.length > 0,
+      };
     }),
 } satisfies TRPCRouterRecord;

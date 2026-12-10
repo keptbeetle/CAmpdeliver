@@ -12,6 +12,8 @@ import { useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
+import { reconcileQuestGeofenceIdentity } from "~/background/quest-geofence-task";
+import { reconcileQuestPresenceIdentity } from "~/background/quest-presence-task";
 import { trpc } from "~/utils/api";
 import { supabase } from "~/utils/auth";
 import { confirmAppAction } from "~/utils/dialog";
@@ -50,6 +52,9 @@ export function ShellHeader({
     if (signingOut) return;
     setSigningOut(true);
     try {
+      // Stop local monitoring before any network-dependent sign-out work.
+      await reconcileQuestPresenceIdentity(null);
+      await reconcileQuestGeofenceIdentity(null);
       await clearPushToken().catch((error: unknown) =>
         console.warn("Unable to unregister push notifications:", error),
       );
