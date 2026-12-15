@@ -1,8 +1,11 @@
 import type { TRPCRouterRecord } from "@trpc/server";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod/v4";
-import { eq } from "@acme/db";
-import { canteens } from "@acme/db/schema";
+
+import { and, eq, isNotNull, sql } from "@acme/db";
+import { canteens, profiles } from "@acme/db/schema";
+
+import { sendExpoPushNotifications } from "../services/push-notification";
 import { adminProcedure, protectedProcedure, publicProcedure } from "../trpc";
 
 export const canteenRouter = {
@@ -65,16 +68,65 @@ export const canteenRouter = {
     )
     .mutation(async ({ ctx, input }) => {
       const { id, ...updates } = input;
-      const [updatedCanteen] = await ctx.db
-        .update(canteens)
-        .set(updates)
-        .where(eq(canteens.id, id))
-        .returning();
-
-      if (!updatedCanteen) {
-        throw new TRPCError({ code: "NOT_FOUND", message: "Canteen not found" });
+      const { updatedCanteen, reopened } = await ctx.db.transaction(
+        async (tx) => {
+          const [previous] = await tx
+            .select({ active: canteens.isActive })
+            .from(canteens)
+            .where(eq(canteens.id, id))
+            .for("update");
+          const [updatedCanteen] = await tx
+            .update(canteens)
+            .set(updates)
+            .where(eq(canteens.id, id))
+            .returning();
+          if (!previous || !updatedCanteen)
+            throw new TRPCError({
+              code: "NOT_FOUND",
+              message: "Canteen not found",
+            });
+          return {
+            updatedCanteen,
+            reopened: !previous.active && updatedCanteen.isActive,
+          };
+        },
+      );
+      if (reopened) {
+        // Only students who enabled alerts for this specific canteen.
+        try {
+          const subscribers = await ctx.db
+            .select({ id: profiles.id, token: profiles.pushToken })
+            .from(profiles)
+            .where(
+              and(
+                isNotNull(profiles.pushToken),
+                eq(profiles.deliveryNotificationsEnabled, true),
+                sql`${profiles.deliveryCanteenIds} @> ${JSON.stringify([id])}::jsonb`,
+              ),
+            );
+          await sendExpoPushNotifications(
+            subscribers.flatMap((user) =>
+              user.token
+                ? [
+                    {
+                      to: user.token,
+                      title: updatedCanteen.name + " is open",
+                      body: "Tap to browse campus menus.",
+                      data: {
+                        type: "CANTEEN_AVAILABLE",
+                        url: "/",
+                        canteenId: id,
+                        recipientId: user.id,
+                      },
+                    },
+                  ]
+                : [],
+            ),
+          );
+        } catch {
+          console.warn("Could not send canteen availability alerts.");
+        }
       }
-
       return updatedCanteen;
     }),
   delete: adminProcedure
@@ -86,7 +138,10 @@ export const canteenRouter = {
         .returning();
 
       if (!deletedCanteen) {
-        throw new TRPCError({ code: "NOT_FOUND", message: "Canteen not found" });
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Canteen not found",
+        });
       }
 
       return { success: true };

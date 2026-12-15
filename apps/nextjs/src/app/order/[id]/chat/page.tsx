@@ -7,6 +7,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useOrderRealtime } from "~/hooks/use-order-realtime";
 import { useTRPC } from "~/trpc/react";
 
+interface Draft {
+  id: string;
+  orderId: string;
+  senderId: string;
+  message: string;
+  state: "sending" | "failed" | "sent";
+}
+
 export default function ChatPage({
   params,
 }: {
@@ -16,6 +24,7 @@ export default function ChatPage({
   const orderId = id;
   const router = useRouter();
   const [message, setMessage] = useState("");
+  const [drafts, setDrafts] = useState<Draft[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const trpc = useTRPC();
@@ -40,27 +49,66 @@ export default function ChatPage({
     },
   });
 
-  const sendMessageMutation = useMutation(
-    trpc.chat.sendMessage.mutationOptions({
-      onSuccess: async () => {
-        setMessage("");
-        await queryClient.invalidateQueries({
-          queryKey: trpc.chat.getMessages.queryKey({ orderId }),
-        });
-      },
-    }),
+  const active =
+    !!order?.delivererId &&
+    [
+      "ACCEPTED",
+      "ITEM_AVAILABLE",
+      "PURCHASED",
+      "ON_THE_WAY",
+      "NEAR_YOU",
+    ].includes(order.status);
+  const sendMessageMutation = useMutation({
+    ...trpc.chat.sendMessage.mutationOptions(),
+    scope: { id: "chat:" + orderId },
+    networkMode: "always",
+    retry: false,
+    onSuccess: (saved, input) => {
+      setDrafts((current) =>
+        current.map((row) =>
+          row.id === input.clientMessageId
+            ? { ...row, id: saved.id, state: "sent" }
+            : row,
+        ),
+      );
+      void queryClient.invalidateQueries({
+        queryKey: trpc.chat.getMessages.queryKey({ orderId: input.orderId }),
+      });
+    },
+    onError: (_err, input) => {
+      setDrafts((current) =>
+        current.map((row) =>
+          row.id === input.clientMessageId ? { ...row, state: "failed" } : row,
+        ),
+      );
+    },
+  });
+  const visibleDrafts = drafts.filter(
+    (row) =>
+      row.orderId === orderId &&
+      row.senderId === profile?.id &&
+      !messages?.some((item) => item.id === row.id),
   );
 
   useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [messages]);
+  }, [messages, drafts]);
 
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!message.trim()) return;
-    sendMessageMutation.mutate({ orderId, message: message.trim() });
+    if (!message.trim() || !active || !profile) return;
+    const id = crypto.randomUUID();
+    const text = message.trim();
+    setDrafts((current) => [
+      { id, orderId, senderId: profile.id, message: text, state: "sending" },
+      ...current.filter(
+        (row) => !messages?.some((saved) => saved.id === row.id),
+      ),
+    ]);
+    setMessage("");
+    sendMessageMutation.mutate({ orderId, message: text, clientMessageId: id });
   };
 
   if (isLoading || !profile) {
@@ -92,6 +140,42 @@ export default function ChatPage({
 
       <div className="flex-1 overflow-y-auto p-4" ref={scrollRef}>
         <div className="flex min-h-full flex-col-reverse justify-end gap-4">
+          {visibleDrafts.map((row) => (
+            <div
+              key={row.id}
+              className="flex max-w-[80%] flex-col self-end rounded-2xl bg-purple-600 p-4 text-sm text-white"
+            >
+              <span className="break-words">{row.message}</span>
+              <span className="text-xs" aria-live="polite">
+                {row.state === "sending"
+                  ? "Sending…"
+                  : row.state === "failed"
+                    ? "Not sent"
+                    : "Sent"}
+              </span>
+              {row.state === "failed" && active && (
+                <button
+                  className="min-h-11 underline"
+                  onClick={() => {
+                    setDrafts((current) =>
+                      current.map((item) =>
+                        item.id === row.id
+                          ? { ...item, state: "sending" }
+                          : item,
+                      ),
+                    );
+                    sendMessageMutation.mutate({
+                      orderId,
+                      message: row.message,
+                      clientMessageId: row.id,
+                    });
+                  }}
+                >
+                  Retry send
+                </button>
+              )}
+            </div>
+          ))}
           {messages?.map((msg) => {
             const isMe = msg.senderId === profile.id;
             return (
@@ -112,7 +196,7 @@ export default function ChatPage({
               </div>
             );
           })}
-          {(!messages || messages.length === 0) && (
+          {!visibleDrafts.length && (!messages || messages.length === 0) && (
             <div className="flex items-center justify-center py-10">
               <span className="text-sm text-zinc-500">
                 No messages yet. Say hello!
@@ -130,12 +214,16 @@ export default function ChatPage({
           type="text"
           value={message}
           onChange={(e) => setMessage(e.target.value)}
-          placeholder="Type a message..."
+          maxLength={1000}
+          disabled={!active}
+          placeholder={
+            active ? "Type a message..." : "This conversation is read-only"
+          }
           className="flex-1 rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white placeholder-zinc-400 focus:border-purple-500 focus:outline-none"
         />
         <button
           type="submit"
-          disabled={sendMessageMutation.isPending || !message.trim()}
+          disabled={!active || !message.trim()}
           className="rounded-xl bg-purple-600 px-6 py-3 font-bold text-white hover:bg-purple-500 disabled:opacity-50"
         >
           Send

@@ -3,8 +3,9 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
 import { desc, eq, sql } from "@acme/db";
-import { chatMessages, orders } from "@acme/db/schema";
+import { chatMessages, orders, profiles } from "@acme/db/schema";
 
+import { sendExpoPushNotifications } from "../services/push-notification";
 import { protectedProcedure } from "../trpc";
 
 export const chatRouter = {
@@ -56,12 +57,13 @@ export const chatRouter = {
       z
         .object({
           orderId: z.string().uuid(),
+          clientMessageId: z.string().uuid().optional(),
           message: z.string().trim().min(1).max(1000),
         })
         .strict(),
     )
     .mutation(async ({ ctx, input }) => {
-      return ctx.db.transaction(async (tx) => {
+      const result = await ctx.db.transaction(async (tx) => {
         await tx.execute(
           sql`select pg_advisory_xact_lock(hashtextextended(${input.orderId}, 0))`,
         );
@@ -89,6 +91,26 @@ export const chatRouter = {
             message: "You do not have access to this chat",
           });
         }
+        // Retry after a lost response must return the original row, even
+        // if the handover completed while the phone was offline.
+        if (input.clientMessageId) {
+          const [prior] = await tx
+            .select()
+            .from(chatMessages)
+            .where(eq(chatMessages.id, input.clientMessageId));
+          if (prior) {
+            if (
+              prior.orderId !== input.orderId ||
+              prior.senderId !== ctx.user.id ||
+              prior.message !== input.message
+            )
+              throw new TRPCError({
+                code: "CONFLICT",
+                message: "Message ID already used.",
+              });
+            return { message: prior, recipient: null };
+          }
+        }
         if (
           !order.delivererId ||
           ![
@@ -108,11 +130,42 @@ export const chatRouter = {
           .insert(chatMessages)
           .values({
             orderId: input.orderId,
+            id: input.clientMessageId,
             senderId: ctx.user.id,
             message: input.message,
           })
           .returning();
-        return message;
+        if (!message) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+        return {
+          message,
+          recipient:
+            order.buyerId === ctx.user.id ? order.delivererId : order.buyerId,
+        };
       });
+      if (result.recipient) {
+        try {
+          const [peer] = await ctx.db
+            .select({ token: profiles.pushToken })
+            .from(profiles)
+            .where(eq(profiles.id, result.recipient));
+          if (peer?.token)
+            await sendExpoPushNotifications([
+              {
+                to: peer.token,
+                title: "New order message",
+                body: "Tap to open your order chat.",
+                data: {
+                  type: "ORDER_CHAT",
+                  orderId: input.orderId,
+                  recipientId: result.recipient,
+                  url: `/order/${input.orderId}/chat`,
+                },
+              },
+            ]);
+        } catch {
+          console.warn("Chat notification failed after message was saved.");
+        }
+      }
+      return result.message;
     }),
 } satisfies TRPCRouterRecord;

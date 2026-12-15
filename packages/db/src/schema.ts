@@ -753,3 +753,39 @@ export const chatMessagesRelations = relations(chatMessages, ({ one }) => ({
     references: [orders.id],
   }),
 }));
+
+// Access is through the authenticated support router only. Each student has
+// one conversation with the admin team, independent of order chats.
+export const supportMessages = pgTable(
+  "support_messages",
+  {
+    id: uuid("id").primaryKey(),
+    studentId: uuid("student_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    senderId: uuid("sender_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<"message" | "report" | "reply">().notNull(),
+    message: text("message").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    readAt: timestamp("read_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("support_student_created").on(t.studentId, t.createdAt.desc()),
+    check(
+      "support_messages_direction",
+      sql`(${t.kind} = 'reply') = (${t.senderId} <> ${t.studentId})`,
+    ),
+    check(
+      "support_messages_kind_check",
+      sql`${t.kind} in ('message','report','reply')`,
+    ),
+    check(
+      "support_messages_message_check",
+      sql`char_length(btrim(${t.message})) between 1 and 1000`,
+    ),
+  ],
+).enableRLS();
