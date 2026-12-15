@@ -1,7 +1,9 @@
-import { StyleSheet, Text, TextInput, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 
-import { colors, radius } from "~/components/app/theme";
+import { radius } from "~/components/app/theme";
+import { Text, TextInput } from "~/components/app/Typography";
+import { createThemedStyles } from "~/providers/AppearanceProvider";
 
 export interface AdminLocationPickerProps {
   latitude: number;
@@ -18,6 +20,8 @@ export function AdminLocationPicker({
   kind,
   onLocationChange,
 }: AdminLocationPickerProps) {
+  const { styles, colors } = useStyles();
+
   const updateLatitude = (value: string) => {
     if (!value.trim()) return;
     const parsedLatitude = Number(value);
@@ -81,59 +85,61 @@ export function AdminLocationPicker({
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    alignItems: "center",
-    backgroundColor: colors.primarySoft,
-    borderColor: colors.borderStrong,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    gap: 10,
-    padding: 18,
-  },
-  copy: {
-    color: colors.muted,
-    fontSize: 12,
-    lineHeight: 18,
-    maxWidth: 560,
-    textAlign: "center",
-  },
-  field: {
-    flex: 1,
-    gap: 6,
-  },
-  iconWrap: {
-    alignItems: "center",
-    backgroundColor: colors.panel,
-    borderRadius: 16,
-    height: 48,
-    justifyContent: "center",
-    width: 48,
-  },
-  input: {
-    backgroundColor: colors.panel,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    color: colors.text,
-    minHeight: 46,
-    paddingHorizontal: 12,
-  },
-  label: {
-    color: colors.muted,
-    fontSize: 11,
-    fontWeight: "800",
-    textTransform: "uppercase",
-  },
-  row: {
-    flexDirection: "row",
-    gap: 10,
-    maxWidth: 560,
-    width: "100%",
-  },
-  title: {
-    color: colors.text,
-    fontSize: 15,
-    fontWeight: "900",
-  },
-});
+const useStyles = createThemedStyles(({ colors }) =>
+  StyleSheet.create({
+    container: {
+      alignItems: "center",
+      backgroundColor: colors.primarySoft,
+      borderColor: colors.borderStrong,
+      borderRadius: radius.lg,
+      borderWidth: 1,
+      gap: 10,
+      padding: 18,
+    },
+    copy: {
+      color: colors.muted,
+      fontSize: 12,
+      lineHeight: 18,
+      maxWidth: 560,
+      textAlign: "center",
+    },
+    field: {
+      flex: 1,
+      gap: 6,
+    },
+    iconWrap: {
+      alignItems: "center",
+      backgroundColor: colors.panel,
+      borderRadius: 2,
+      height: 48,
+      justifyContent: "center",
+      width: 48,
+    },
+    input: {
+      backgroundColor: colors.panel,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      color: colors.text,
+      minHeight: 46,
+      paddingHorizontal: 12,
+    },
+    label: {
+      color: colors.muted,
+      fontSize: 11,
+      fontWeight: "800",
+      textTransform: "uppercase",
+    },
+    row: {
+      flexDirection: "row",
+      gap: 10,
+      maxWidth: 560,
+      width: "100%",
+    },
+    title: {
+      color: colors.text,
+      fontSize: 15,
+      fontWeight: "900",
+    },
+  }),
+);

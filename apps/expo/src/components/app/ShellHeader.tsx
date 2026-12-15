@@ -3,10 +3,16 @@ import {
   ActivityIndicator,
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
-  Text,
+  useWindowDimensions,
   View,
 } from "react-native";
+import Animated, {
+  ReduceMotion,
+  useReducedMotion,
+  ZoomIn,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
@@ -14,24 +20,42 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { reconcileQuestGeofenceIdentity } from "~/background/quest-geofence-task";
 import { reconcileQuestPresenceIdentity } from "~/background/quest-presence-task";
+import { Text } from "~/components/app/Typography";
+import { useCart } from "~/components/cart/CartContext";
+import {
+  createThemedStyles,
+  useAppearance,
+} from "~/providers/AppearanceProvider";
+import { useInbox } from "~/providers/InboxProvider";
 import { trpc } from "~/utils/api";
 import { supabase } from "~/utils/auth";
 import { confirmAppAction } from "~/utils/dialog";
-import { colors, radius, shadow } from "./theme";
+import { BaoThumbnail } from "./DeliveryArt";
+import { layout, radius } from "./theme";
+
+const badgeEnter = ZoomIn.duration(180).reduceMotion(ReduceMotion.System);
 
 interface ShellHeaderProps {
   title?: string;
+  children?: React.ReactNode;
   subtitle?: string;
+  storefront?: boolean;
 }
 
 export function ShellHeader({
-  title = "CAmpDeliver",
+  title = "CampDeliver",
+  children,
   subtitle,
+  storefront = false,
 }: ShellHeaderProps) {
+  const { colors, styles } = useStyles();
+
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const reduceMotion = useReducedMotion();
+  const { totalItems } = useCart();
   const { data: profile } = useQuery({
     ...trpc.auth.getMyProfile.queryOptions(),
     retry: false,
@@ -40,8 +64,13 @@ export function ShellHeader({
     trpc.auth.clearPushToken.mutationOptions(),
   );
 
+  const { unread } = useInbox();
+  const { mode, toggle } = useAppearance();
+  const { width, fontScale } = useWindowDimensions();
+  const compact = width / fontScale < (storefront ? 360 : 340);
   const initial = profile?.name[0]?.toUpperCase() ?? "C";
   const isAdmin = profile?.role === "ADMIN";
+  const primary = colors.primary;
 
   const closeAndGo = (path: string) => {
     setOpen(false);
@@ -78,66 +107,131 @@ export function ShellHeader({
 
   return (
     <>
-      <View style={styles.header}>
-        <View style={styles.brandRow}>
-          <View style={styles.logo}>
-            <Feather name="navigation" size={16} color={colors.white} />
-          </View>
-          <View style={styles.titleWrap}>
-            <Text numberOfLines={1} style={styles.title}>
-              {title}
-            </Text>
-            {subtitle ? (
-              <Text numberOfLines={1} style={styles.subtitle}>
-                {subtitle}
-              </Text>
+      <View style={styles.headerSurface}>
+        <View style={[styles.header, width < 385 && styles.narrowHeader]}>
+          <View style={styles.brandRow}>
+            {!compact ? (
+              <View style={styles.logo}>
+                <BaoThumbnail pose="wave" size={43} />
+              </View>
             ) : null}
+            <View style={styles.titleWrap}>
+              <Text
+                accessibilityRole="header"
+                numberOfLines={1}
+                style={[styles.title, storefront && styles.wordmark]}
+              >
+                {title}
+              </Text>
+              {storefront ? (
+                <View style={styles.campusLocation}>
+                  <Feather
+                    name="map-pin"
+                    size={12}
+                    color={colors.accent}
+                    aria-hidden
+                  />
+                  <Text
+                    numberOfLines={2}
+                    style={[styles.subtitle, styles.campusName]}
+                  >
+                    {profile?.hostelName ?? "Campus delivery"}
+                  </Text>
+                </View>
+              ) : subtitle ? (
+                <Text numberOfLines={2} style={styles.subtitle}>
+                  {subtitle}
+                </Text>
+              ) : null}
+            </View>
           </View>
-        </View>
 
-        <View style={styles.actions}>
-          {profile ? (
+          {children}
+          <View style={styles.actions}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Open earnings"
-              onPress={() => router.push("/earnings" as never)}
+              accessibilityLabel={
+                unread ? `Notifications, ${unread} unread` : "Notifications"
+              }
+              accessibilityLiveRegion="polite"
+              onPress={() => router.push("/notifications")}
               style={({ pressed }) => [
-                styles.earningsPill,
+                styles.iconButton,
                 pressed && styles.pressed,
               ]}
             >
-              <Feather name="trending-up" size={13} color={colors.primary} />
-              <Text style={styles.earningsText}>Earnings</Text>
+              <Feather name="bell" size={21} color={primary} aria-hidden />
+              {unread > 0 ? (
+                <Animated.View
+                  key={unread}
+                  entering={badgeEnter}
+                  aria-hidden
+                  style={[styles.cartBadge, styles.unreadBadge]}
+                >
+                  <Text style={styles.cartBadgeText}>{unread}</Text>
+                </Animated.View>
+              ) : null}
             </Pressable>
-          ) : null}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Open account menu"
-            onPress={() => setOpen(true)}
-            style={({ pressed }) => [
-              styles.avatarButton,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Text style={styles.avatarText}>{initial}</Text>
-          </Pressable>
+            {storefront ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={
+                  totalItems
+                    ? `Open cart, ${totalItems} ${totalItems === 1 ? "item" : "items"}`
+                    : "Open cart"
+                }
+                onPress={() => router.push("/checkout")}
+                style={({ pressed }) => [
+                  styles.iconButton,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Feather
+                  name="shopping-bag"
+                  size={20}
+                  color={primary}
+                  aria-hidden
+                />
+                {totalItems > 0 ? (
+                  <View style={styles.cartBadge}>
+                    <Text style={styles.cartBadgeText}>
+                      {totalItems > 99 ? "99+" : totalItems}
+                    </Text>
+                  </View>
+                ) : null}
+              </Pressable>
+            ) : null}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open account menu"
+              onPress={() => setOpen(true)}
+              style={({ pressed }) => [
+                styles.avatarButton,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={styles.avatarText}>{initial}</Text>
+            </Pressable>
+          </View>
         </View>
       </View>
 
       <Modal
         visible={open}
-        animationType="slide"
+        animationType={reduceMotion ? "none" : "fade"}
         transparent
         statusBarTranslucent
         onRequestClose={() => setOpen(false)}
       >
         <View style={styles.modalRoot}>
           <Pressable
+            accessibilityRole="button"
             accessibilityLabel="Close account menu"
             style={styles.backdrop}
             onPress={() => setOpen(false)}
           />
           <View
+            accessibilityViewIsModal
             style={[
               styles.drawer,
               {
@@ -146,101 +240,141 @@ export function ShellHeader({
               },
             ]}
           >
-            <View style={styles.drawerHeader}>
-              <View>
-                <Text style={styles.drawerKicker}>Account</Text>
-                <Text style={styles.drawerTitle}>Campus dashboard</Text>
+            <ScrollView
+              contentContainerStyle={styles.drawerContent}
+              keyboardShouldPersistTaps="handled"
+            >
+              <View style={styles.drawerHeader}>
+                <View>
+                  <Text style={styles.drawerKicker}>Account</Text>
+                  <Text style={styles.drawerTitle}>Campus dashboard</Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Close account menu"
+                  onPress={() => setOpen(false)}
+                  style={styles.iconButton}
+                >
+                  <Feather name="x" size={20} color={colors.text} />
+                </Pressable>
               </View>
+
+              <View style={styles.profileCard}>
+                <View style={styles.profileAvatar}>
+                  <Text style={styles.profileAvatarText}>{initial}</Text>
+                </View>
+                <View style={styles.profileCopy}>
+                  <Text numberOfLines={1} style={styles.profileName}>
+                    {profile?.name ?? "Campus Student"}
+                  </Text>
+                  <Text numberOfLines={1} style={styles.profileMeta}>
+                    {profile?.hostelName ?? "CAmpDeliver member"}
+                  </Text>
+                </View>
+              </View>
+
               <Pressable
-                accessibilityLabel="Close account menu"
-                onPress={() => setOpen(false)}
-                style={styles.iconButton}
-              >
-                <Feather name="x" size={20} color={colors.text} />
-              </Pressable>
-            </View>
-
-            <View style={styles.profileCard}>
-              <View style={styles.profileAvatar}>
-                <Text style={styles.profileAvatarText}>{initial}</Text>
-              </View>
-              <View style={styles.profileCopy}>
-                <Text numberOfLines={1} style={styles.profileName}>
-                  {profile?.name ?? "Campus Student"}
-                </Text>
-                <Text numberOfLines={1} style={styles.profileMeta}>
-                  {profile?.hostelName ?? "CAmpDeliver member"}
-                </Text>
-              </View>
-            </View>
-
-            <Text style={styles.groupLabel}>Quick navigation</Text>
-            <View style={styles.linkGroup}>
-              <DrawerLink
-                icon="package"
-                label="Orders"
-                helper="Current and completed deliveries"
-                onPress={() => closeAndGo("/history_tab")}
-              />
-              <DrawerLink
-                icon="navigation"
-                label="Quests"
-                helper="Nearby delivery requests"
-                onPress={() => closeAndGo("/quests")}
-              />
-              <DrawerLink
-                icon="trending-up"
-                label="Earnings"
-                helper="Completed deliveries and delivery fees"
-                onPress={() => closeAndGo("/earnings")}
-              />
-            </View>
-
-            {isAdmin ? (
-              <View style={styles.adminGroup}>
-                <Text style={styles.groupLabel}>Administration</Text>
-                <DrawerLink
-                  icon="credit-card"
-                  label="Order operations"
-                  helper="Delivery states and handover issues"
-                  onPress={() => closeAndGo("/admin/payments")}
-                />
-                <DrawerLink
-                  icon="shopping-bag"
-                  label="Canteens"
-                  helper="Catalog and availability"
-                  onPress={() => closeAndGo("/admin/canteens")}
-                />
-                <DrawerLink
-                  icon="map-pin"
-                  label="Landmarks"
-                  helper="Campus delivery zones"
-                  onPress={() => closeAndGo("/admin/landmarks")}
-                />
-              </View>
-            ) : null}
-
-            <View style={styles.drawerFooter}>
-              <Pressable
-                accessibilityRole="button"
-                disabled={signingOut}
-                onPress={requestSignOut}
+                accessibilityRole="switch"
+                accessibilityLabel="Dark mode"
+                aria-checked={mode === "dark"}
+                onPress={toggle}
                 style={({ pressed }) => [
-                  styles.signOutButton,
+                  styles.appearanceRow,
                   pressed && styles.pressed,
-                  signingOut && styles.disabled,
                 ]}
               >
-                {signingOut ? (
-                  <ActivityIndicator color={colors.danger} size="small" />
-                ) : (
-                  <Feather name="log-out" size={16} color={colors.danger} />
-                )}
-                <Text style={styles.signOutText}>
-                  {signingOut ? "Signing out…" : "Sign out"}
+                <Feather
+                  name="moon"
+                  size={19}
+                  color={colors.primary}
+                  aria-hidden
+                />
+                <Text style={[styles.drawerLinkText, styles.drawerLinkCopy]}>
+                  Dark mode
                 </Text>
+                <View
+                  aria-hidden
+                  style={[
+                    styles.switchTrack,
+                    mode === "dark" && styles.switchOn,
+                  ]}
+                >
+                  <Animated.View
+                    key={mode}
+                    entering={badgeEnter}
+                    style={styles.switchThumb}
+                  />
+                </View>
               </Pressable>
-            </View>
+
+              <Text style={styles.groupLabel}>Quick navigation</Text>
+              <View style={styles.linkGroup}>
+                <DrawerLink
+                  icon="package"
+                  label="Orders"
+                  helper="Current and completed deliveries"
+                  onPress={() => closeAndGo("/history_tab")}
+                />
+                <DrawerLink
+                  icon="navigation"
+                  label="Quests"
+                  helper="Nearby delivery requests"
+                  onPress={() => closeAndGo("/quests")}
+                />
+                <DrawerLink
+                  icon="trending-up"
+                  label="Earnings"
+                  helper="Completed deliveries and delivery fees"
+                  onPress={() => closeAndGo("/earnings")}
+                />
+              </View>
+
+              {isAdmin ? (
+                <View style={styles.adminGroup}>
+                  <Text style={styles.groupLabel}>Administration</Text>
+                  <DrawerLink
+                    icon="credit-card"
+                    label="Order operations"
+                    helper="Delivery states and handover issues"
+                    onPress={() => closeAndGo("/admin/payments")}
+                  />
+                  <DrawerLink
+                    icon="shopping-bag"
+                    label="Canteens"
+                    helper="Catalog and availability"
+                    onPress={() => closeAndGo("/admin/canteens")}
+                  />
+                  <DrawerLink
+                    icon="map-pin"
+                    label="Landmarks"
+                    helper="Campus delivery zones"
+                    onPress={() => closeAndGo("/admin/landmarks")}
+                  />
+                </View>
+              ) : null}
+
+              <View style={styles.drawerFooter}>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={signingOut}
+                  onPress={requestSignOut}
+                  style={({ pressed }) => [
+                    styles.signOutButton,
+                    pressed && styles.pressed,
+                    signingOut && styles.disabled,
+                  ]}
+                >
+                  {signingOut ? (
+                    <ActivityIndicator color={colors.danger} size="small" />
+                  ) : (
+                    <Feather name="log-out" size={16} color={colors.danger} />
+                  )}
+                  <Text style={styles.signOutText}>
+                    {signingOut ? "Signing out…" : "Sign out"}
+                  </Text>
+                </Pressable>
+              </View>
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -259,8 +393,11 @@ function DrawerLink({
   helper: string;
   onPress: () => void;
 }) {
+  const { styles, colors } = useStyles();
+
   return (
     <Pressable
+      accessibilityRole="button"
       onPress={onPress}
       style={({ pressed }) => [styles.drawerLink, pressed && styles.pressed]}
     >
@@ -278,237 +415,269 @@ function DrawerLink({
   );
 }
 
-const styles = StyleSheet.create({
-  actions: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 8,
-  },
-  adminGroup: {
-    gap: 8,
-    marginTop: 20,
-  },
-  avatarButton: {
-    alignItems: "center",
-    backgroundColor: colors.primarySoft,
-    borderColor: "#BAD9D7",
-    borderRadius: radius.md,
-    borderWidth: 1,
-    height: 40,
-    justifyContent: "center",
-    width: 40,
-  },
-  avatarText: {
-    color: colors.primaryStrong,
-    fontWeight: "900",
-  },
-  backdrop: {
-    flex: 1,
-  },
-  brandRow: {
-    alignItems: "center",
-    flexDirection: "row",
-    flexShrink: 1,
-    gap: 10,
-  },
-  disabled: {
-    opacity: 0.55,
-  },
-  drawer: {
-    backgroundColor: colors.bgElevated,
-    borderLeftColor: colors.border,
-    borderLeftWidth: 1,
-    height: "100%",
-    paddingHorizontal: 18,
-    width: "86%",
-  },
-  drawerFooter: {
-    borderTopColor: colors.border,
-    borderTopWidth: 1,
-    marginTop: "auto",
-    paddingTop: 16,
-  },
-  drawerHeader: {
-    alignItems: "center",
-    flexDirection: "row",
-    justifyContent: "space-between",
-  },
-  drawerKicker: {
-    color: colors.primary,
-    fontSize: 11,
-    fontWeight: "800",
-    letterSpacing: 0.8,
-    textTransform: "uppercase",
-  },
-  drawerLink: {
-    alignItems: "center",
-    backgroundColor: colors.panel,
-    borderColor: colors.border,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    flexDirection: "row",
-    gap: 11,
-    padding: 12,
-  },
-  drawerLinkCopy: {
-    flex: 1,
-  },
-  drawerLinkHelper: {
-    color: colors.muted,
-    fontSize: 11,
-    marginTop: 2,
-  },
-  drawerLinkIcon: {
-    alignItems: "center",
-    backgroundColor: colors.primarySoft,
-    borderRadius: 12,
-    height: 38,
-    justifyContent: "center",
-    width: 38,
-  },
-  drawerLinkText: {
-    color: colors.text,
-    fontSize: 14,
-    fontWeight: "800",
-  },
-  drawerTitle: {
-    color: colors.text,
-    fontSize: 19,
-    fontWeight: "900",
-    marginTop: 2,
-  },
-  groupLabel: {
-    color: colors.muted,
-    fontSize: 11,
-    fontWeight: "800",
-    letterSpacing: 0.6,
-    marginBottom: 8,
-    marginTop: 20,
-    textTransform: "uppercase",
-  },
-  header: {
-    alignItems: "center",
-    backgroundColor: "rgba(244,248,248,0.98)",
-    borderBottomColor: colors.border,
-    borderBottomWidth: 1,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    minHeight: 64,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-  },
-  iconButton: {
-    alignItems: "center",
-    backgroundColor: colors.panel,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    height: 40,
-    justifyContent: "center",
-    width: 40,
-  },
-  linkGroup: {
-    gap: 8,
-  },
-  logo: {
-    alignItems: "center",
-    backgroundColor: colors.primary,
-    borderRadius: 12,
-    height: 36,
-    justifyContent: "center",
-    width: 36,
-  },
-  modalRoot: {
-    backgroundColor: colors.overlay,
-    flex: 1,
-    flexDirection: "row",
-    justifyContent: "flex-end",
-  },
-  pressed: {
-    opacity: 0.76,
-    transform: [{ scale: 0.99 }],
-  },
-  profileAvatar: {
-    alignItems: "center",
-    backgroundColor: colors.primary,
-    borderRadius: 20,
-    height: 48,
-    justifyContent: "center",
-    width: 48,
-  },
-  profileAvatarText: {
-    color: colors.white,
-    fontSize: 18,
-    fontWeight: "900",
-  },
-  profileCard: {
-    alignItems: "center",
-    backgroundColor: colors.panel,
-    borderColor: colors.border,
-    borderRadius: radius.xl,
-    borderWidth: 1,
-    flexDirection: "row",
-    gap: 12,
-    marginTop: 18,
-    padding: 14,
-    ...shadow,
-  },
-  profileCopy: {
-    flex: 1,
-  },
-  profileMeta: {
-    color: colors.muted,
-    fontSize: 12,
-    marginTop: 2,
-  },
-  profileName: {
-    color: colors.text,
-    fontSize: 15,
-    fontWeight: "800",
-  },
-  signOutButton: {
-    alignItems: "center",
-    backgroundColor: colors.dangerSoft,
-    borderColor: "#E4CCB5",
-    borderRadius: radius.md,
-    borderWidth: 1,
-    flexDirection: "row",
-    gap: 8,
-    justifyContent: "center",
-    minHeight: 48,
-  },
-  signOutText: {
-    color: colors.danger,
-    fontSize: 14,
-    fontWeight: "800",
-  },
-  subtitle: {
-    color: colors.muted,
-    fontSize: 11,
-    marginTop: 1,
-  },
-  title: {
-    color: colors.text,
-    fontSize: 17,
-    fontWeight: "900",
-  },
-  titleWrap: {
-    flexShrink: 1,
-  },
-  earningsPill: {
-    alignItems: "center",
-    backgroundColor: colors.panel,
-    borderColor: colors.border,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    flexDirection: "row",
-    gap: 5,
-    paddingHorizontal: 9,
-    paddingVertical: 7,
-  },
-  earningsText: {
-    color: colors.primaryStrong,
-    fontSize: 11,
-    fontWeight: "800",
-  },
-});
+const useStyles = createThemedStyles(({ colors }) =>
+  StyleSheet.create({
+    actions: {
+      alignItems: "center",
+      flexDirection: "row",
+      gap: 8,
+    },
+    adminGroup: {
+      gap: 8,
+      marginTop: 20,
+    },
+    switchTrack: {
+      width: 46,
+      height: 26,
+      padding: 3,
+      borderRadius: radius.circle,
+      backgroundColor: colors.borderStrong,
+      flexDirection: "row",
+    },
+    switchOn: { justifyContent: "flex-end", backgroundColor: colors.action },
+    switchThumb: {
+      width: 20,
+      height: 20,
+      borderRadius: radius.circle,
+      backgroundColor: colors.white,
+    },
+    appearanceRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      minHeight: 52,
+      marginTop: 12,
+      paddingHorizontal: 8,
+    },
+    avatarButton: {
+      alignItems: "center",
+      backgroundColor: colors.night,
+      borderColor: colors.night,
+      borderRadius: radius.circle,
+      borderWidth: 1,
+      height: 48,
+      justifyContent: "center",
+      width: 48,
+    },
+    avatarText: {
+      color: colors.white,
+      fontWeight: "900",
+    },
+    backdrop: {
+      flex: 1,
+    },
+    brandRow: {
+      alignItems: "center",
+      flexDirection: "row",
+      flexShrink: 1,
+      gap: 6,
+    },
+    campusLocation: { alignItems: "center", flexDirection: "row", gap: 4 },
+    campusName: { flexShrink: 1 },
+    cartBadge: {
+      alignItems: "center",
+      backgroundColor: colors.action,
+      borderRadius: radius.circle,
+      minWidth: 19,
+      paddingHorizontal: 4,
+      paddingVertical: 2,
+      position: "absolute",
+      right: -3,
+      top: -3,
+    },
+    unreadBadge: {
+      backgroundColor: colors.notification,
+      borderWidth: 2,
+      borderColor: colors.bg,
+      minWidth: 22,
+      top: 0,
+      right: 0,
+    },
+    cartBadgeText: { color: colors.white, fontSize: 10, fontWeight: "800" },
+    disabled: {
+      opacity: 0.55,
+    },
+    drawer: {
+      backgroundColor: colors.bgElevated,
+      borderLeftColor: colors.border,
+      borderLeftWidth: 1,
+      height: "100%",
+      maxWidth: 440,
+      paddingHorizontal: 18,
+      width: "86%",
+    },
+    drawerContent: { flexGrow: 1, paddingBottom: 8 },
+    drawerFooter: {
+      borderTopColor: colors.border,
+      borderTopWidth: 1,
+      marginTop: 24,
+      paddingTop: 16,
+    },
+    drawerHeader: {
+      alignItems: "center",
+      flexDirection: "row",
+      justifyContent: "space-between",
+    },
+    drawerKicker: {
+      color: colors.primary,
+      fontSize: 11,
+      fontWeight: "800",
+      letterSpacing: 0.8,
+      textTransform: "uppercase",
+    },
+    drawerLink: {
+      alignItems: "center",
+      borderBottomColor: colors.border,
+      borderBottomWidth: 1,
+      flexDirection: "row",
+      gap: 11,
+      paddingVertical: 12,
+    },
+    drawerLinkCopy: {
+      flex: 1,
+    },
+    drawerLinkHelper: {
+      color: colors.muted,
+      fontSize: 11,
+      marginTop: 2,
+    },
+    drawerLinkIcon: {
+      alignItems: "center",
+      backgroundColor: colors.primarySoft,
+      borderRadius: radius.sm,
+      height: 38,
+      justifyContent: "center",
+      width: 38,
+    },
+    drawerLinkText: {
+      color: colors.text,
+      fontSize: 14,
+      fontWeight: "800",
+    },
+    drawerTitle: {
+      color: colors.text,
+      fontSize: 19,
+      fontWeight: "900",
+      marginTop: 2,
+    },
+    groupLabel: {
+      color: colors.muted,
+      fontSize: 11,
+      fontWeight: "800",
+      letterSpacing: 0.6,
+      marginBottom: 8,
+      marginTop: 20,
+      textTransform: "uppercase",
+    },
+    header: {
+      alignItems: "center",
+      alignSelf: "center",
+      flexDirection: "row",
+      justifyContent: "space-between",
+      maxWidth: layout.storefront,
+      minHeight: 66,
+      paddingHorizontal: layout.gutter,
+      paddingVertical: 8,
+      width: "100%",
+    },
+    narrowHeader: { paddingHorizontal: 10 },
+    headerSurface: {
+      backgroundColor: colors.bg,
+    },
+    iconButton: {
+      backgroundColor: colors.bgElevated,
+      borderRadius: radius.square,
+      alignItems: "center",
+      height: 48,
+      justifyContent: "center",
+      width: 48,
+    },
+    linkGroup: {
+      gap: 8,
+    },
+    logo: {
+      alignItems: "center",
+      height: 42,
+      justifyContent: "center",
+      width: 42,
+    },
+    modalRoot: {
+      backgroundColor: colors.overlay,
+      flex: 1,
+      flexDirection: "row",
+      justifyContent: "flex-end",
+    },
+    pressed: {
+      opacity: 0.76,
+    },
+    profileAvatar: {
+      alignItems: "center",
+      backgroundColor: colors.action,
+      borderRadius: radius.circle,
+      height: 48,
+      justifyContent: "center",
+      width: 48,
+    },
+    profileAvatarText: {
+      color: colors.white,
+      fontSize: 18,
+      fontWeight: "900",
+    },
+    profileCard: {
+      alignItems: "center",
+      backgroundColor: colors.panel,
+      borderColor: colors.border,
+      borderRadius: radius.xl,
+      borderWidth: 1,
+      flexDirection: "row",
+      gap: 12,
+      marginTop: 18,
+      padding: 14,
+    },
+    profileCopy: {
+      flex: 1,
+    },
+    profileMeta: {
+      color: colors.muted,
+      fontSize: 12,
+      marginTop: 2,
+    },
+    profileName: {
+      color: colors.text,
+      fontSize: 15,
+      fontWeight: "800",
+    },
+    signOutButton: {
+      alignItems: "center",
+      backgroundColor: colors.dangerSoft,
+      borderColor: colors.dangerSoft,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      flexDirection: "row",
+      gap: 8,
+      justifyContent: "center",
+      minHeight: 48,
+    },
+    signOutText: {
+      color: colors.danger,
+      fontSize: 14,
+      fontWeight: "800",
+    },
+    subtitle: {
+      color: colors.muted,
+      flexShrink: 1,
+      fontSize: 12,
+      marginTop: 1,
+    },
+    title: {
+      color: colors.text,
+      fontSize: 21,
+      fontWeight: "900",
+      letterSpacing: -0.65,
+    },
+    wordmark: { color: colors.primaryStrong, letterSpacing: -0.95 },
+    titleWrap: {
+      flexShrink: 1,
+    },
+  }),
+);

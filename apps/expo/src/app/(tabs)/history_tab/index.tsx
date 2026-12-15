@@ -1,74 +1,116 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   FlatList,
+  Platform,
   Pressable,
   RefreshControl,
   StyleSheet,
-  Text,
+  useWindowDimensions,
   View,
 } from "react-native";
+import Animated, {
+  cancelAnimation,
+  Easing,
+  ReduceMotion,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { RouterOutputs } from "~/utils/api";
-import { ActiveOrderBar } from "~/components/app/ActiveOrderBar";
+import {
+  BaoThumbnail,
+  DeliveryArt,
+  orderPose,
+} from "~/components/app/DeliveryArt";
+import { MotionPressable } from "~/components/app/MotionPressable";
+import { NightSky } from "~/components/app/NightSky";
 import { ShellHeader } from "~/components/app/ShellHeader";
+import { useSkeletonPulse } from "~/components/app/skeleton";
 import {
   ACTIVE_ORDER_STATUSES,
-  colors,
   formatCurrency,
+  isShortLandscape,
+  layout,
   radius,
-  shadow,
   shortId,
+  statusLabels,
 } from "~/components/app/theme";
-import {
-  EmptyState,
-  InlineNotice,
-  MotionView,
-  SkeletonBlock,
-  StatusBadge,
-} from "~/components/app/ui";
+import { Text } from "~/components/app/Typography";
+import { EmptyState, InlineNotice, StatusBadge } from "~/components/app/ui";
+import { createThemedStyles } from "~/providers/AppearanceProvider";
 import { trpc } from "~/utils/api";
 
 type Order = RouterOutputs["order"]["myOrders"][number];
-type Filter = "active" | "past" | "all";
+
+const filters = [
+  { id: "all", label: "All" },
+  { id: "active", label: "Active" },
+  { id: "past", label: "Past" },
+] as const;
+
+type Filter = (typeof filters)[number]["id"];
+
+function isActiveOrder(order: Order) {
+  return ACTIVE_ORDER_STATUSES.includes(order.status);
+}
 
 export default function OrdersTab() {
+  const { styles, colors } = useStyles();
+
   const router = useRouter();
+  const { width, height } = useWindowDimensions();
+  const landscape = isShortLandscape(width, height);
   const queryClient = useQueryClient();
+  const list = useRef<FlatList<Order>>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const { data: profile } = useQuery(trpc.auth.getMyProfile.queryOptions());
   const { data: paymentConfig } = useQuery(trpc.payment.config.queryOptions());
   const {
     data: orders,
-    isLoading,
+    isPending,
     isError,
     refetch,
-  } = useQuery({
-    ...trpc.order.myOrders.queryOptions(),
-    refetchInterval: 5000,
+  } = useQuery(trpc.order.myOrders.queryOptions());
+
+  const allOrders = orders ?? [];
+  const activeOrders = allOrders.filter(isActiveOrder);
+  const pastCount = allOrders.length - activeOrders.length;
+  const visibleOrders =
+    filter === "all"
+      ? allOrders
+      : filter === "active"
+        ? activeOrders
+        : allOrders.filter((order) => !isActiveOrder(order));
+
+  const reduceMotion = useReducedMotion();
+  const reveal = useSharedValue(1);
+  const resultMotion = useAnimatedStyle(() => {
+    const progress = reveal.get();
+    return {
+      opacity: 0.64 + 0.36 * progress,
+      transform: [{ translateY: 6 * (1 - progress) }],
+    };
   });
 
-  const filteredOrders = useMemo(() => {
-    const source = orders ?? [];
-    if (filter === "all") return source;
-    const active = (order: Order) =>
-      ACTIVE_ORDER_STATUSES.includes(order.status);
-    return source.filter((order) =>
-      filter === "active" ? active(order) : !active(order),
+  useEffect(() => {
+    if (reduceMotion) return;
+    reveal.set(0);
+    reveal.set(
+      withTiming(1, {
+        duration: 210,
+        easing: Easing.out(Easing.cubic),
+        reduceMotion: ReduceMotion.System,
+      }),
     );
-  }, [filter, orders]);
-
-  const activeCount = useMemo(
-    () =>
-      (orders ?? []).filter((order) =>
-        ACTIVE_ORDER_STATUSES.includes(order.status),
-      ).length,
-    [orders],
-  );
+    return () => cancelAnimation(reveal);
+  }, [filter, reduceMotion, reveal]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -86,182 +128,250 @@ export default function OrdersTab() {
     }
   }, [queryClient]);
 
+  function chooseFilter(next: Filter) {
+    if (next === filter) return;
+    list.current?.scrollToOffset({ offset: 0, animated: false });
+    setFilter(next);
+  }
+
   return (
     <SafeAreaView style={styles.root} edges={["top"]}>
       <ShellHeader title="Orders" subtitle="Current and past deliveries" />
-      <FlatList
-        data={filteredOrders}
-        keyExtractor={(item) => item.id}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={colors.primary}
-            colors={[colors.primary]}
-          />
-        }
-        ListHeaderComponent={
-          <>
-            <MotionView style={styles.summaryCard}>
-              <View style={styles.summaryIcon}>
-                <Feather name="package" size={21} color={colors.primary} />
-              </View>
-              <View style={styles.summaryCopy}>
-                <Text style={styles.summaryEyebrow}>DELIVERY ACTIVITY</Text>
-                <Text style={styles.summaryTitle}>
-                  {activeCount > 0
-                    ? `${activeCount} active ${activeCount === 1 ? "order" : "orders"}`
-                    : "No active deliveries"}
-                </Text>
-                <Text style={styles.summarySubtitle}>
-                  Orders you place and quests you accept are kept together here.
-                </Text>
-              </View>
-            </MotionView>
-
-            {paymentConfig?.databaseReady === false ? (
-              <InlineNotice
-                icon="database"
-                tone="warning"
-                title="Direct Pay on Delivery upgrade pending"
-                copy="The app is connected to CAmpDeliver, but the server database has not been upgraded to the direct Pay on Delivery schema yet. Existing orders remain visible; new delivery actions are paused until the migration is applied."
-              />
-            ) : null}
-
-            <View style={styles.filterRow}>
-              <FilterChip
-                label="Active"
-                count={activeCount}
-                selected={filter === "active"}
-                onPress={() => setFilter("active")}
-              />
-              <FilterChip
-                label="Past"
-                selected={filter === "past"}
-                onPress={() => setFilter("past")}
-              />
-              <FilterChip
-                label="All"
-                selected={filter === "all"}
-                onPress={() => setFilter("all")}
-              />
+      <View style={styles.controls}>
+        {!landscape ? (
+          <View style={styles.hero}>
+            <NightSky />
+            <View style={styles.heroCopy}>
+              <Text accessibilityRole="header" style={styles.heroTitle}>
+                Your orders
+              </Text>
+              <Text
+                style={styles.heroSubtitle}
+                accessibilityLiveRegion="polite"
+              >
+                {orders
+                  ? `${activeOrders.length} active · ${pastCount} past`
+                  : "Food orders and deliveries"}
+              </Text>
             </View>
-          </>
-        }
-        ListEmptyComponent={
-          isLoading ? (
-            <OrdersSkeleton />
-          ) : isError ? (
-            <EmptyState
-              icon="wifi-off"
-              title="Orders could not be loaded"
-              copy="Check your connection and retry."
-              actionLabel="Retry"
-              onAction={() => void refetch()}
+            <DeliveryArt pose="pickup" width={92} />
+          </View>
+        ) : null}
+        <OrderFilters
+          selected={filter}
+          counts={
+            orders
+              ? {
+                  all: allOrders.length,
+                  active: activeOrders.length,
+                  past: pastCount,
+                }
+              : undefined
+          }
+          onChange={chooseFilter}
+        />
+      </View>
+      <Animated.View
+        testID="orders-filter-results"
+        style={[styles.results, resultMotion]}
+      >
+        <FlatList
+          ref={list}
+          data={visibleOrders}
+          keyExtractor={(item) => item.id}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor={colors.primary}
+              colors={[colors.primary]}
             />
-          ) : paymentConfig?.databaseReady === false ? (
-            <EmptyState
-              icon="database"
-              title="Direct Pay on Delivery upgrade pending"
-              copy="Your connection is working. CAmpDeliver is waiting for the server database migration before new deliveries can run."
-            />
-          ) : filter === "active" ? (
-            <EmptyState
-              icon="check-circle"
-              title="Nothing active right now"
-              copy="Place an order or accept a nearby quest when you are ready."
-              actionLabel="Browse canteens"
-              onAction={() => router.push("/" as never)}
-            />
-          ) : filter === "past" ? (
-            <EmptyState
-              icon="clock"
-              title="No past orders yet"
-              copy="Completed and cancelled deliveries will appear here."
-            />
-          ) : (
-            <EmptyState
-              icon="package"
-              title="No orders yet"
-              copy="Your first order or accepted quest will appear here."
-              actionLabel="Browse canteens"
-              onAction={() => router.push("/" as never)}
-            />
-          )
-        }
-        renderItem={({ item, index }) => (
-          <MotionView delay={Math.min(index * 40, 200)}>
+          }
+          ListHeaderComponent={
+            paymentConfig?.databaseReady === false ? (
+              <View style={styles.noticeWrap}>
+                <InlineNotice
+                  icon="alert-circle"
+                  tone="warning"
+                  title="New delivery actions are paused"
+                  copy="You can still view your existing orders."
+                />
+              </View>
+            ) : isError && orders ? (
+              <View style={styles.noticeWrap}>
+                <InlineNotice
+                  tone="warning"
+                  icon="wifi-off"
+                  title="Order updates are delayed"
+                  copy="You’re seeing the last loaded orders. Pull to refresh when your connection returns."
+                />
+              </View>
+            ) : null
+          }
+          ListEmptyComponent={
+            isPending ? (
+              <OrdersSkeleton />
+            ) : isError && !orders ? (
+              <EmptyState
+                icon="wifi-off"
+                title="Orders could not be loaded"
+                copy="Check your connection and try again."
+                actionLabel="Retry"
+                onAction={() => void refetch()}
+              />
+            ) : filter === "active" ? (
+              <EmptyState
+                icon="check-circle"
+                title="Nothing active right now"
+                copy="New orders and accepted delivery quests appear here."
+                actionLabel="Browse canteens"
+                onAction={() => router.push("/")}
+              />
+            ) : filter === "past" ? (
+              <EmptyState
+                icon="clock"
+                title="No past orders yet"
+                copy="Completed and cancelled deliveries will appear here."
+              />
+            ) : (
+              <EmptyState
+                icon="package"
+                title="No orders yet"
+                copy="Your first order or accepted quest will appear here."
+                actionLabel="Browse canteens"
+                onAction={() => router.push("/")}
+              />
+            )
+          }
+          renderItem={({ item }) => (
             <OrderCard
               order={item}
               isBuyer={item.buyerId === profile?.id}
-              onPress={() => router.push(`/orders/${item.id}/status` as never)}
+              onPress={() =>
+                router.push({
+                  pathname: "/orders/[id]/status",
+                  params: { id: item.id },
+                })
+              }
             />
-          </MotionView>
-        )}
-        contentContainerStyle={styles.listContent}
-        showsVerticalScrollIndicator={false}
-      />
-      <ActiveOrderBar />
+          )}
+          contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
+        />
+      </Animated.View>
     </SafeAreaView>
   );
 }
 
-function FilterChip({
-  label,
-  count,
+function OrderFilters({
+  counts,
   selected,
-  onPress,
+  onChange,
 }: {
-  label: string;
-  count?: number;
-  selected: boolean;
-  onPress: () => void;
+  counts?: Record<Filter, number>;
+  selected: Filter;
+  onChange: (filter: Filter) => void;
 }) {
+  const { styles } = useStyles();
+
+  const reduceMotion = useReducedMotion();
+  const [tabWidth, setTabWidth] = useState(0);
+  const index = filters.findIndex(({ id }) => id === selected);
+  const position = useSharedValue(index);
+
+  useEffect(() => {
+    position.set(
+      reduceMotion
+        ? index
+        : withTiming(index, {
+            duration: 215,
+            easing: Easing.out(Easing.cubic),
+            reduceMotion: ReduceMotion.System,
+          }),
+    );
+    return () => cancelAnimation(position);
+  }, [index, position, reduceMotion]);
+
+  const marker = useAnimatedStyle(() => ({
+    transform: [{ translateX: position.get() * tabWidth }],
+  }));
+
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.filterChip,
-        selected && styles.filterChipSelected,
-        pressed && styles.pressed,
-      ]}
-    >
-      <Text style={[styles.filterText, selected && styles.filterTextSelected]}>
-        {label}
-      </Text>
-      {count !== undefined ? (
-        <View
-          style={[styles.filterCount, selected && styles.filterCountSelected]}
+    <View style={styles.filters}>
+      <Animated.View
+        aria-hidden
+        pointerEvents="none"
+        testID="orders-filter-indicator"
+        style={[styles.filterIndicator, { width: tabWidth }, marker]}
+      />
+      {filters.map(({ id, label }) => (
+        <Pressable
+          key={id}
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          accessibilityState={{ selected: selected === id }}
+          {...(Platform.OS === "web" && { "aria-pressed": selected === id })}
+          onLayout={
+            id === "all"
+              ? ({ nativeEvent }) => setTabWidth(nativeEvent.layout.width)
+              : undefined
+          }
+          onPress={() => onChange(id)}
+          style={({ pressed }) => [styles.filter, pressed && styles.pressed]}
         >
           <Text
             style={[
-              styles.filterCountText,
-              selected && styles.filterCountTextSelected,
+              styles.filterLabel,
+              selected === id && styles.filterLabelSelected,
             ]}
           >
-            {count}
+            {label}
           </Text>
-        </View>
-      ) : null}
-    </Pressable>
+          {counts ? (
+            <Text
+              style={[
+                styles.filterCount,
+                selected === id && styles.filterLabelSelected,
+              ]}
+            >
+              {counts[id]}
+            </Text>
+          ) : null}
+        </Pressable>
+      ))}
+    </View>
   );
 }
 
 function OrdersSkeleton() {
+  const { styles } = useStyles();
+
+  const pulse = useSkeletonPulse();
   return (
-    <View style={styles.skeletonList}>
-      {[0, 1, 2].map((value) => (
-        <View key={value} style={styles.skeletonCard}>
-          <View style={styles.skeletonTop}>
-            <SkeletonBlock height={42} width={42} />
-            <View style={styles.skeletonCopy}>
-              <SkeletonBlock height={15} width="58%" />
-              <SkeletonBlock height={11} width="76%" />
+    <View
+      accessibilityRole="progressbar"
+      accessibilityLabel="Loading orders"
+      accessibilityState={{ busy: true }}
+    >
+      {[0, 1, 2, 3].map((index) => (
+        <View key={index} style={styles.card}>
+          <Animated.View style={[styles.skeletonBody, pulse]}>
+            <View style={styles.cardTop}>
+              <View style={[styles.placeholder, styles.skeletonIcon]} />
+              <View style={styles.skeletonText}>
+                <View style={[styles.placeholder, styles.skeletonName]} />
+                <View style={[styles.placeholder, styles.skeletonMeta]} />
+              </View>
             </View>
-          </View>
-          <SkeletonBlock height={11} width="44%" />
+            <View style={styles.location}>
+              <View style={[styles.placeholder, styles.skeletonPin]} />
+              <View style={[styles.placeholder, styles.skeletonLocation]} />
+            </View>
+            <View style={styles.cardBottom}>
+              <View style={[styles.placeholder, styles.skeletonBadge]} />
+              <View style={[styles.placeholder, styles.skeletonTotal]} />
+            </View>
+          </Animated.View>
         </View>
       ))}
     </View>
@@ -277,310 +387,192 @@ function OrderCard({
   isBuyer: boolean;
   onPress: () => void;
 }) {
-  const isDirectPod = order.paymentModel === "DIRECT_PAY_ON_DELIVERY";
-  const total = isDirectPod
-    ? order.foodPrice + order.deliveryFee
-    : order.foodPrice + order.deliveryFee + order.platformFee;
+  const { styles, colors } = useStyles();
+
+  const direct = order.paymentModel === "DIRECT_PAY_ON_DELIVERY";
+  const total =
+    order.foodPrice + order.deliveryFee + (direct ? 0 : order.platformFee);
+  const inactive = order.status === "CANCELLED" || order.status === "FAILED";
+  const totalLabel =
+    !direct || inactive
+      ? "Order total"
+      : order.status === "DELIVERED"
+        ? "Paid at handover"
+        : "Pay on delivery";
+  const date = new Date(order.createdAt).toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+
   return (
-    <Pressable
+    <MotionPressable
       accessibilityRole="button"
-      accessibilityLabel={`Open order ${shortId(order.id)}`}
+      accessibilityLabel={`Open order ${shortId(order.id)}, ${order.canteenName}, ${statusLabels[order.status] ?? order.status}, ${totalLabel} ${formatCurrency(total)}`}
       onPress={onPress}
-      style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+      style={({ pressed }) => pressed && styles.pressed}
+      contentStyle={styles.card}
     >
       <View style={styles.cardTop}>
-        <View style={styles.orderIcon}>
-          <Feather
-            name={isBuyer ? "shopping-bag" : "navigation"}
-            size={18}
-            color={colors.primary}
-          />
-        </View>
+        <BaoThumbnail pose={orderPose(order.status)} />
         <View style={styles.cardCopy}>
-          <View style={styles.titleRow}>
-            <Text numberOfLines={1} style={styles.cardTitle}>
-              {order.canteenName}
-            </Text>
-            <View style={styles.rolePill}>
-              <Text style={styles.roleText}>
-                {isBuyer ? "Buyer" : "Deliverer"}
-              </Text>
-            </View>
-          </View>
-          <Text numberOfLines={2} style={styles.locationText}>
-            {order.deliveryLocationName}
+          <Text style={styles.cardTitle}>{order.canteenName}</Text>
+          <Text style={styles.cardMeta}>
+            {isBuyer ? "Buyer" : "Deliverer"} · {date} · #{shortId(order.id)}
           </Text>
         </View>
-        <Feather name="chevron-right" size={19} color={colors.faint} />
+        <Feather
+          name="chevron-right"
+          size={18}
+          color={colors.primary}
+          aria-hidden
+        />
       </View>
-
+      {order.deliveryLocationName ? (
+        <View style={styles.location}>
+          <Feather name="map-pin" size={14} color={colors.muted} aria-hidden />
+          <Text style={styles.locationText}>{order.deliveryLocationName}</Text>
+        </View>
+      ) : null}
       <View style={styles.cardBottom}>
-        <StatusBadge status={order.status} />
-        <View style={styles.amountBox}>
-          <Text style={styles.amountLabel}>
-            {isDirectPod ? "Paid at delivery" : "Historical total"}
-          </Text>
+        <View style={styles.statusWrap}>
+          <StatusBadge status={order.status} />
+        </View>
+        <View style={styles.amount}>
+          <Text style={styles.amountLabel}>{totalLabel}</Text>
           <Text style={styles.amountText}>{formatCurrency(total)}</Text>
         </View>
       </View>
-      {isDirectPod ? (
-        <View style={styles.priceBreakdown}>
-          <View style={styles.priceColumn}>
-            <Text style={styles.amountLabel}>Food</Text>
-            <Text style={styles.priceText}>
-              {formatCurrency(order.foodPrice)}
-            </Text>
-          </View>
-          <View style={styles.priceColumn}>
-            <Text style={styles.amountLabel}>Delivery fee</Text>
-            <Text style={styles.priceText}>
-              {formatCurrency(order.deliveryFee)}
-            </Text>
-          </View>
-          <View style={styles.priceColumn}>
-            <Text style={styles.amountLabel}>Total</Text>
-            <Text style={styles.priceText}>{formatCurrency(total)}</Text>
-          </View>
-        </View>
-      ) : null}
-      <View style={styles.metaFooter}>
-        <Text style={styles.orderId}>#{shortId(order.id)}</Text>
-        <Text style={styles.dateText}>
-          {new Date(order.createdAt).toLocaleDateString()}
-        </Text>
-      </View>
-    </Pressable>
+    </MotionPressable>
   );
 }
 
-const styles = StyleSheet.create({
-  amountBox: {
-    alignItems: "flex-end",
-  },
-  amountLabel: {
-    color: colors.faint,
-    fontSize: 9,
-    fontWeight: "800",
-    textTransform: "uppercase",
-  },
-  amountText: {
-    color: colors.text,
-    fontSize: 13,
-    fontWeight: "900",
-    marginTop: 2,
-  },
-  card: {
-    backgroundColor: colors.panel,
-    borderColor: colors.border,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    gap: 12,
-    marginBottom: 12,
-    padding: 14,
-    ...shadow,
-  },
-  cardBottom: {
-    alignItems: "center",
-    borderTopColor: colors.border,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    paddingTop: 11,
-  },
-  cardCopy: {
-    flex: 1,
-  },
-  cardTitle: {
-    color: colors.text,
-    flexShrink: 1,
-    fontSize: 15,
-    fontWeight: "900",
-  },
-  cardTop: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 11,
-  },
-  dateText: {
-    color: colors.faint,
-    fontSize: 10,
-  },
-  filterChip: {
-    alignItems: "center",
-    backgroundColor: colors.panel,
-    borderColor: colors.border,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    flexDirection: "row",
-    gap: 6,
-    paddingHorizontal: 13,
-    paddingVertical: 8,
-  },
-  filterChipSelected: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  filterCount: {
-    alignItems: "center",
-    backgroundColor: colors.panelStrong,
-    borderRadius: radius.pill,
-    minWidth: 20,
-    paddingHorizontal: 5,
-    paddingVertical: 2,
-  },
-  filterCountSelected: {
-    backgroundColor: "rgba(255,255,255,0.18)",
-  },
-  filterCountText: {
-    color: colors.muted,
-    fontSize: 9,
-    fontWeight: "900",
-  },
-  filterCountTextSelected: {
-    color: colors.white,
-  },
-  filterRow: {
-    flexDirection: "row",
-    gap: 8,
-    paddingBottom: 14,
-    paddingTop: 16,
-  },
-  filterText: {
-    color: colors.muted,
-    fontSize: 11,
-    fontWeight: "800",
-  },
-  filterTextSelected: {
-    color: colors.white,
-  },
-  listContent: {
-    paddingBottom: 108,
-    paddingHorizontal: 18,
-    paddingTop: 16,
-  },
-  locationText: {
-    color: colors.muted,
-    fontSize: 11,
-    lineHeight: 16,
-    marginTop: 4,
-  },
-  metaFooter: {
-    alignItems: "center",
-    flexDirection: "row",
-    justifyContent: "space-between",
-  },
-  orderIcon: {
-    alignItems: "center",
-    backgroundColor: colors.primarySoft,
-    borderRadius: radius.md,
-    height: 42,
-    justifyContent: "center",
-    width: 42,
-  },
-  orderId: {
-    color: colors.faint,
-    fontSize: 9,
-    fontWeight: "800",
-  },
-  pressed: {
-    opacity: 0.78,
-    transform: [{ scale: 0.99 }],
-  },
-  priceBreakdown: {
-    backgroundColor: colors.bgElevated,
-    borderRadius: radius.md,
-    flexDirection: "row",
-    gap: 8,
-    justifyContent: "space-between",
-    padding: 10,
-  },
-  priceColumn: {
-    flex: 1,
-  },
-  priceText: {
-    color: colors.text,
-    fontSize: 11,
-    fontWeight: "800",
-    marginTop: 2,
-  },
-  rolePill: {
-    backgroundColor: colors.accentSoft,
-    borderRadius: radius.pill,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-  },
-  roleText: {
-    color: colors.accent,
-    fontSize: 9,
-    fontWeight: "900",
-  },
-  root: {
-    backgroundColor: colors.bg,
-    flex: 1,
-  },
-  skeletonCard: {
-    backgroundColor: colors.panel,
-    borderColor: colors.border,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    gap: 12,
-    padding: 14,
-  },
-  skeletonCopy: {
-    flex: 1,
-    gap: 8,
-  },
-  skeletonList: {
-    gap: 12,
-  },
-  skeletonTop: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 11,
-  },
-  summaryCard: {
-    alignItems: "center",
-    backgroundColor: colors.panel,
-    borderColor: "#BAD9D7",
-    borderRadius: radius.xl,
-    borderWidth: 1,
-    flexDirection: "row",
-    gap: 13,
-    padding: 16,
-    ...shadow,
-  },
-  summaryCopy: {
-    flex: 1,
-  },
-  summaryEyebrow: {
-    color: colors.primary,
-    fontSize: 9,
-    fontWeight: "900",
-    letterSpacing: 0.8,
-  },
-  summaryIcon: {
-    alignItems: "center",
-    backgroundColor: colors.primarySoft,
-    borderRadius: radius.lg,
-    height: 50,
-    justifyContent: "center",
-    width: 50,
-  },
-  summarySubtitle: {
-    color: colors.muted,
-    fontSize: 11,
-    lineHeight: 16,
-    marginTop: 3,
-  },
-  summaryTitle: {
-    color: colors.text,
-    fontSize: 18,
-    fontWeight: "900",
-    marginTop: 2,
-  },
-  titleRow: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 7,
-  },
-});
+const useStyles = createThemedStyles(({ colors }) =>
+  StyleSheet.create({
+    amount: { alignItems: "flex-end", gap: 2, marginLeft: "auto" },
+    amountLabel: { color: colors.muted, fontSize: 11, fontWeight: "600" },
+    amountText: {
+      color: colors.text,
+      fontSize: 16,
+      fontWeight: "900",
+      fontVariant: ["tabular-nums"],
+    },
+    card: {
+      backgroundColor: colors.bg,
+      borderColor: colors.border,
+      borderBottomWidth: 1,
+      gap: 9,
+      marginBottom: 10,
+      paddingVertical: 15,
+    },
+    cardBottom: {
+      alignItems: "center",
+      borderTopColor: colors.border,
+      borderTopWidth: 1,
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 6,
+      justifyContent: "space-between",
+      paddingTop: 8,
+    },
+    cardCopy: { flex: 1, gap: 4, minWidth: 0 },
+    cardMeta: { color: colors.muted, fontSize: 12, lineHeight: 17 },
+    cardTitle: {
+      color: colors.text,
+      fontSize: 17,
+      fontWeight: "800",
+      letterSpacing: -0.25,
+    },
+    cardTop: { alignItems: "center", flexDirection: "row", gap: 10 },
+    controls: {
+      alignSelf: "center",
+      gap: 10,
+      maxWidth: layout.detail,
+      paddingHorizontal: layout.gutter,
+      width: "100%",
+    },
+    filter: {
+      alignContent: "center",
+      alignItems: "center",
+      flex: 1,
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 5,
+      justifyContent: "center",
+      minHeight: 48,
+      minWidth: 0,
+      paddingHorizontal: 3,
+    },
+    filterCount: {
+      color: colors.muted,
+      fontSize: 12,
+      fontVariant: ["tabular-nums"],
+    },
+    filterIndicator: {
+      backgroundColor: colors.accent,
+      bottom: 0,
+      height: 3,
+      left: 0,
+      position: "absolute",
+    },
+    filterLabel: { color: colors.muted, fontSize: 14, fontWeight: "700" },
+    filterLabelSelected: { color: colors.accent, fontWeight: "900" },
+    filters: {
+      borderBottomColor: colors.border,
+      borderBottomWidth: 1,
+      flexDirection: "row",
+      position: "relative",
+    },
+    hero: {
+      alignItems: "center",
+      backgroundColor: colors.night,
+      overflow: "hidden",
+      borderRadius: radius.xl,
+      flexDirection: "row",
+      gap: 10,
+      minHeight: 98,
+      paddingHorizontal: 18,
+      paddingVertical: 10,
+    },
+    heroCopy: { flex: 1, gap: 3, minWidth: 0 },
+    heroSubtitle: { color: colors.onActionMuted, fontSize: 13, lineHeight: 18 },
+    heroTitle: {
+      color: colors.white,
+      fontSize: 23,
+      fontWeight: "900",
+      letterSpacing: -0.6,
+    },
+    listContent: {
+      alignSelf: "center",
+      maxWidth: layout.detail,
+      paddingBottom: 18,
+      paddingHorizontal: layout.gutter,
+      width: "100%",
+    },
+    location: { alignItems: "flex-start", flexDirection: "row", gap: 5 },
+    locationText: {
+      color: colors.muted,
+      flex: 1,
+      fontSize: 13,
+      lineHeight: 18,
+    },
+    noticeWrap: { marginBottom: 10 },
+    placeholder: {
+      backgroundColor: colors.surfaceTint,
+      borderRadius: radius.sm,
+    },
+    pressed: { opacity: 0.78 },
+    results: { flex: 1 },
+    root: { flex: 1 },
+    skeletonBadge: { height: 22, width: "43%" },
+    skeletonBody: { gap: 12 },
+    skeletonIcon: { height: 48, width: 58 },
+    skeletonLocation: { height: 12, width: "42%" },
+    skeletonMeta: { height: 12, width: "76%" },
+    skeletonName: { height: 16, width: "61%" },
+    skeletonPin: { height: 14, width: 14 },
+    skeletonText: { flex: 1, gap: 7 },
+    skeletonTotal: { height: 19, width: "23%" },
+    statusWrap: { flexShrink: 1, maxWidth: "64%" },
+  }),
+);

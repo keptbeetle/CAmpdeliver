@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Alert, Linking } from "react-native";
+import { Linking } from "react-native";
 import * as Location from "expo-location";
 import * as Notifications from "expo-notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -11,6 +11,7 @@ import {
 } from "~/platform/push-registration";
 import { useAuthSession } from "~/providers/AuthSessionProvider";
 import { trpc } from "~/utils/api";
+import { confirmAppAction } from "~/utils/dialog";
 
 export function PermissionOnboardingManager() {
   const queryClient = useQueryClient();
@@ -82,19 +83,17 @@ export function PermissionOnboardingManager() {
         }
         if (missing.length === 0) return;
 
-        Alert.alert(
-          "Enable app permissions",
-          `CAmpDeliver needs ${missing.join(
+        confirmAppAction({
+          title: "Enable app permissions",
+          message: `CAmpDeliver needs ${missing.join(
             " and ",
           )} for live quest alerts, pickup eligibility, and delivery tracking. You can enable them in Android settings.`,
-          [
-            { text: "Not now", style: "cancel" },
-            {
-              text: "Open settings",
-              onPress: () => void Linking.openSettings(),
-            },
-          ],
-        );
+          cancelLabel: "Not now",
+          confirmLabel: "Open settings",
+          onConfirm: () => {
+            if (!cancelled) void Linking.openSettings();
+          },
+        });
       })().catch((error: unknown) => {
         console.warn("Permission onboarding failed:", error);
       });
@@ -168,50 +167,45 @@ export function PermissionOnboardingManager() {
         // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
         if (cancelled) return;
 
-        Alert.alert(
-          "Keep quest alerts working in background",
-          'Android needs Location set to "Allow all the time" so CAmpDeliver can check your canteen proximity only when a new quest is broadcast. It does not continuously poll GPS.',
-          [
-            { text: "Not now", style: "cancel" },
-            {
-              text: "Continue",
-              onPress: () => {
-                void Location.requestBackgroundPermissionsAsync()
-                  .then(async (permission) => {
-                    if (cancelled) return;
-                    if (
-                      permission.status === Location.PermissionStatus.GRANTED
-                    ) {
-                      await setBackgroundCapability(true);
-                      return;
-                    }
+        confirmAppAction({
+          title: "Keep quest alerts working in background",
+          message:
+            'Android needs Location set to "Allow all the time" so CAmpDeliver can check your canteen proximity only when a new quest is broadcast. It does not continuously poll GPS.',
+          cancelLabel: "Not now",
+          confirmLabel: "Continue",
+          onConfirm: () => {
+            if (cancelled) return;
+            void Location.requestBackgroundPermissionsAsync()
+              .then(async (permission) => {
+                if (cancelled) return;
+                if (permission.status === Location.PermissionStatus.GRANTED) {
+                  await setBackgroundCapability(true);
+                  return;
+                }
 
-                    await setBackgroundCapability(false);
-                    // The network mutation above can outlive this component.
-                    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-                    if (cancelled) return;
-                    Alert.alert(
-                      "Background quest alerts are limited",
-                      'Set Location to "Allow all the time" in Android settings for reliable nearby quest alerts while CAmpDeliver is not on screen.',
-                      [
-                        { text: "Not now", style: "cancel" },
-                        {
-                          text: "Open settings",
-                          onPress: () => void Linking.openSettings(),
-                        },
-                      ],
-                    );
-                  })
-                  .catch((error: unknown) =>
-                    console.warn(
-                      "Background location permission request failed:",
-                      error,
-                    ),
-                  );
-              },
-            },
-          ],
-        );
+                await setBackgroundCapability(false);
+                // The network mutation above can outlive this component.
+                // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+                if (cancelled) return;
+                confirmAppAction({
+                  title: "Background quest alerts are limited",
+                  message:
+                    'Set Location to "Allow all the time" in Android settings for reliable nearby quest alerts while CAmpDeliver is not on screen.',
+                  cancelLabel: "Not now",
+                  confirmLabel: "Open settings",
+                  onConfirm: () => {
+                    if (!cancelled) void Linking.openSettings();
+                  },
+                });
+              })
+              .catch((error: unknown) =>
+                console.warn(
+                  "Background location permission request failed:",
+                  error,
+                ),
+              );
+          },
+        });
       })().catch((error: unknown) =>
         console.warn("Background quest permission onboarding failed:", error),
       );

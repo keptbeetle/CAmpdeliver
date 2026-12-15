@@ -28,7 +28,7 @@ export function GlobalTracker() {
   });
   const { data: orders } = useQuery({
     ...trpc.order.myOrders.queryOptions(),
-    enabled: hasSession,
+    enabled: hasSession && Boolean(profile?.id),
   });
   const { data: paymentConfig } = useQuery({
     ...trpc.payment.config.queryOptions(),

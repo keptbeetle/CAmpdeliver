@@ -7,7 +7,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   scheme: "campdeliver",
   version: "0.1.0",
   orientation: "portrait",
-  icon: "./assets/icon-light.png",
+  icon: "./assets/brand/bao-light.png",
   userInterfaceStyle: "light",
   updates: {
     fallbackToCacheTimeout: 0,
@@ -18,23 +18,24 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     bundleIdentifier: "com.campdeliver.app",
     supportsTablet: true,
     icon: {
-      light: "./assets/icon-light.png",
-      dark: "./assets/icon-dark.png",
+      light: "./assets/brand/bao-light.png",
+      dark: "./assets/brand/bao-dark.png",
     },
   },
   web: {
     bundler: "metro",
     output: "single",
-    favicon: "./assets/icon-light.png",
+    favicon: "./assets/brand/bao-light.png",
   },
   android: {
     package: "com.campdeliver.app",
-    versionCode: Number(process.env.CAMPDELIVER_ANDROID_VERSION_CODE ?? 1),
+    versionCode: Number(process.env.CAMPDELIVER_ANDROID_VERSION_CODE ?? 67),
     googleServicesFile: "./google-services.json",
     permissions: ["android.permission.POST_NOTIFICATIONS"],
     adaptiveIcon: {
-      foregroundImage: "./assets/icon-light.png",
-      backgroundColor: "#DDF0EF",
+      foregroundImage: "./assets/brand/bao-adaptive.png",
+      monochromeImage: "./assets/brand/bao-monochrome.png",
+      backgroundColor: "#ECECFF",
     },
     edgeToEdgeEnabled: true,
   },
@@ -70,11 +71,11 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       "expo-splash-screen",
       {
-        backgroundColor: "#F4F8F8",
-        image: "./assets/icon-light.png",
+        backgroundColor: "#ECECFF",
+        image: "./assets/brand/bao.png",
         dark: {
           backgroundColor: "#18181B",
-          image: "./assets/icon-dark.png",
+          image: "./assets/brand/bao.png",
         },
       },
     ],
@@ -90,8 +91,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       "expo-notifications",
       {
-        icon: "./assets/icon-light.png",
-        color: "#2E7B80",
+        icon: "./assets/brand/bao-notification.png",
+        color: "#5042C8",
         defaultChannel: "default",
         enableBackgroundRemoteNotifications: true,
       },

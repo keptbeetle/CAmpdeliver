@@ -1,24 +1,36 @@
 import { Platform, View } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import { QueryClientProvider } from "@tanstack/react-query";
 
-import { colors } from "~/components/app/theme";
+import { AppDialogHost } from "~/components/app/AppDialogHost";
+import { BaoPalette } from "~/components/app/BaoPalette";
+import { layout } from "~/components/app/theme";
+import { fonts } from "~/components/app/Typography";
 import { LoadingState } from "~/components/app/ui";
 import { CartProvider } from "~/components/cart/CartContext";
 import { GlobalTracker } from "~/components/GlobalTracker";
 import { PushNotificationManager } from "~/components/PushNotificationManager";
 import {
+  AppearanceProvider,
+  useAppTheme,
+} from "~/providers/AppearanceProvider";
+import {
   AuthSessionProvider,
   useAuthSession,
 } from "~/providers/AuthSessionProvider";
+import { InboxProvider } from "~/providers/InboxProvider";
 import { queryClient } from "~/utils/api";
 
 import "../styles.css";
 
 function RootNavigator() {
+  const { colors } = useAppTheme();
   const { isLoading, isInitialized, session } = useAuthSession();
+  const reduceMotion = useReducedMotion();
+  const fade = reduceMotion ? "none" : "fade";
   // Preserve a cold-start deep link until the saved identity and its cache are
   // ready. Later account transitions keep AuthScreen mounted for signup/OTP.
   if (!isInitialized)
@@ -28,6 +40,7 @@ function RootNavigator() {
           flex: 1,
           justifyContent: "center",
           backgroundColor: colors.bg,
+          paddingHorizontal: layout.gutter,
         }}
       >
         <LoadingState
@@ -37,21 +50,26 @@ function RootNavigator() {
       </View>
     );
   return (
-    <>
+    <InboxProvider>
       <Stack
         screenOptions={{
           headerShown: false,
           contentStyle: { backgroundColor: colors.bg },
-          animation: Platform.OS === "android" ? "slide_from_right" : "default",
+          animation: reduceMotion
+            ? "none"
+            : Platform.OS === "android"
+              ? "slide_from_right"
+              : "default",
           animationDuration: 220,
           gestureEnabled: true,
         }}
       >
-        <Stack.Screen name="auth" options={{ animation: "fade" }} />
+        <Stack.Screen name="auth" options={{ animation: fade }} />
         <Stack.Protected guard={Boolean(session) && !isLoading}>
-          <Stack.Screen name="(tabs)" options={{ animation: "fade" }} />
+          <Stack.Screen name="(tabs)" options={{ animation: fade }} />
           <Stack.Screen name="canteen/[id]" />
           <Stack.Screen name="checkout" />
+          <Stack.Screen name="notifications" />
           <Stack.Screen name="orders/[id]/status" />
           <Stack.Screen name="order/[id]/tracker" />
           <Stack.Screen name="order/[id]/chat" />
@@ -66,18 +84,30 @@ function RootNavigator() {
           <PushNotificationManager />
         </>
       )}
-    </>
+    </InboxProvider>
   );
 }
 
 export default function RootLayout() {
+  const [fontsReady, fontError] = useFonts(fonts);
+  return (
+    <AppearanceProvider>
+      <AppContent fontsReady={fontsReady || Boolean(fontError)} />
+    </AppearanceProvider>
+  );
+}
+function AppContent({ fontsReady }: { fontsReady: boolean }) {
+  const { colors } = useAppTheme();
+  if (!fontsReady)
+    return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
   return (
     <QueryClientProvider client={queryClient}>
       <AuthSessionProvider>
         <CartProvider>
           <SafeAreaProvider>
+            <BaoPalette />
             <RootNavigator />
-            <StatusBar style="dark" backgroundColor={colors.bg} />
+            <AppDialogHost />
           </SafeAreaProvider>
         </CartProvider>
       </AuthSessionProvider>

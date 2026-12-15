@@ -4,12 +4,18 @@ import * as Notifications from "expo-notifications";
 import { useRouter } from "expo-router";
 import { useMutation } from "@tanstack/react-query";
 
+import { authStorage } from "~/platform/auth-storage";
 import {
   ensureAndroidNotificationChannel,
   getAuthorizedExpoPushToken,
 } from "~/platform/push-registration";
 import { useAuthSession } from "~/providers/AuthSessionProvider";
 import { queryClient, trpc } from "~/utils/api";
+import {
+  deviceAlert,
+  deviceAlertsKey,
+  readDeviceAlerts,
+} from "~/utils/device-alerts";
 
 Notifications.setNotificationHandler({
   // eslint-disable-next-line @typescript-eslint/require-await
@@ -42,8 +48,32 @@ function notificationRoute(response: Notifications.NotificationResponse) {
   return null;
 }
 
-function refreshNotificationData(notification: Notifications.Notification) {
+let saving = Promise.resolve();
+
+function refreshNotificationData(
+  notification: Notifications.Notification,
+  userId: string,
+) {
   const data = notificationData(notification);
+  const event = deviceAlert(data?.type, data?.orderId, notification.date);
+  if (event) {
+    const key = deviceAlertsKey(userId);
+    saving = saving
+      .then(async () => {
+        const saved = readDeviceAlerts(await authStorage.getItem(key));
+        const next = [
+          event,
+          ...saved.filter(([type, id]) => event[0] !== type || event[1] !== id),
+        ].slice(0, 20);
+        await authStorage.setItem(key, JSON.stringify(next));
+        await queryClient.invalidateQueries({
+          queryKey: ["inbox", "device", userId],
+        });
+      })
+      .catch(() =>
+        console.warn("Could not save the notification to the inbox."),
+      );
+  }
   if (data?.type === "NEW_QUEST") {
     void queryClient.invalidateQueries({
       queryKey: trpc.order.availableQuests.queryKey(),
@@ -68,23 +98,25 @@ export function PushNotificationManager() {
     if (isLoading || !session) return;
 
     const navigate = (response: Notifications.NotificationResponse) => {
-      refreshNotificationData(response.notification);
+      refreshNotificationData(response.notification, session.user.id);
       const route = notificationRoute(response);
       if (route) router.push(route as never);
     };
 
     const receivedSubscription = Notifications.addNotificationReceivedListener(
-      refreshNotificationData,
+      (notification) => refreshNotificationData(notification, session.user.id),
     );
     const responseSubscription =
       Notifications.addNotificationResponseReceivedListener(navigate);
+    let active = true;
     void Notifications.getLastNotificationResponseAsync().then((response) => {
-      if (!response) return;
+      if (!active || !response) return;
       navigate(response);
       Notifications.clearLastNotificationResponse();
     });
 
     return () => {
+      active = false;
       receivedSubscription.remove();
       responseSubscription.remove();
     };

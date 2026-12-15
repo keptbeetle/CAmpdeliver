@@ -13,6 +13,9 @@ import {
 import "leaflet/dist/leaflet.css";
 
 import type { DeliveryMapProps, MapCoordinate } from "./types";
+import { palette } from "~/components/app/theme";
+
+import "./DeliveryMap.web.css";
 
 const point = ({ latitude, longitude }: MapCoordinate): LatLngExpression => [
   latitude,
@@ -38,11 +41,12 @@ export function DeliveryMap({
 }: DeliveryMapProps) {
   const center = deliverer ?? canteen;
   return (
-    <View style={{ flex: 1, minHeight: 420 }}>
+    <View style={{ flex: 1, minHeight: 0 }}>
       <MapContainer
+        className="campus-delivery-map"
         center={point(center)}
         zoom={16}
-        style={{ height: "100%", minHeight: 420, width: "100%" }}
+        style={{ height: "100%", width: "100%", zIndex: 0 }}
         scrollWheelZoom
       >
         <TileLayer
@@ -73,7 +77,7 @@ export function DeliveryMap({
           <CircleMarker
             center={point(delivery)}
             radius={9}
-            pathOptions={{ color: "#2E7D5B" }}
+            pathOptions={{ color: palette.primary }}
           >
             <Popup>{delivery.name}</Popup>
           </CircleMarker>
@@ -90,7 +94,11 @@ export function DeliveryMap({
         {route.length > 0 ? (
           <Polyline
             positions={route.map(point)}
-            pathOptions={{ color: "#2E7B80", opacity: 0.85, weight: 5 }}
+            pathOptions={{
+              color: palette.primary,
+              opacity: 0.9,
+              weight: 5,
+            }}
           />
         ) : null}
       </MapContainer>

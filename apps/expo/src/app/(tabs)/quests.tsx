@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { FlatList, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { FlatList, RefreshControl, StyleSheet, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
@@ -7,17 +8,21 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { RouterOutputs } from "~/utils/api";
 import { ActiveOrderBar } from "~/components/app/ActiveOrderBar";
+import { DeliveryArt } from "~/components/app/DeliveryArt";
+import { NightSky } from "~/components/app/NightSky";
 import { ShellHeader } from "~/components/app/ShellHeader";
-import { colors, formatCurrency, radius, shadow } from "~/components/app/theme";
+import { SkeletonBlock, useSkeletonPulse } from "~/components/app/skeleton";
+import { formatCurrency, layout, radius } from "~/components/app/theme";
+import { Text } from "~/components/app/Typography";
 import {
   AppButton,
   EmptyState,
   InlineNotice,
   MotionView,
-  SkeletonBlock,
 } from "~/components/app/ui";
 import { DeliveryAvailabilityCard } from "~/components/DeliveryAvailabilityCard";
 import { locationService } from "~/platform/location";
+import { createThemedStyles } from "~/providers/AppearanceProvider";
 import { trpc } from "~/utils/api";
 import { showAppAlert } from "~/utils/dialog";
 
@@ -29,6 +34,8 @@ type LocationState =
   | { status: "error"; message: string };
 
 export default function QuestsTab() {
+  const { styles, colors } = useStyles();
+
   const router = useRouter();
   const queryClient = useQueryClient();
   const [refreshing, setRefreshing] = useState(false);
@@ -195,17 +202,16 @@ export default function QuestsTab() {
         ListHeaderComponent={
           <>
             <MotionView style={styles.hero}>
-              <View style={styles.heroIcon}>
-                <Feather name="navigation" size={21} color={colors.primary} />
-              </View>
+              <NightSky />
               <View style={styles.heroCopy}>
-                <Text style={styles.heroEyebrow}>DELIVER ON YOUR ROUTE</Text>
-                <Text style={styles.heroTitle}>Nearby quests</Text>
+                <Text accessibilityRole="header" style={styles.heroTitle}>
+                  Nearby quests
+                </Text>
                 <Text style={styles.heroSubtitle}>
-                  Requests appear only when you are inside the canteen's
-                  configured pickup radius.
+                  Earn a delivery fee on your next canteen run.
                 </Text>
               </View>
+              <DeliveryArt pose="ride" width={94} />
             </MotionView>
 
             <DeliveryAvailabilityCard />
@@ -307,8 +313,15 @@ export default function QuestsTab() {
 }
 
 function QuestSkeleton() {
+  const { styles } = useStyles();
+
+  const pulse = useSkeletonPulse();
   return (
-    <View style={styles.skeletonList}>
+    <Animated.View
+      accessibilityLabel="Loading delivery quests"
+      accessibilityRole="progressbar"
+      style={[styles.skeletonList, pulse]}
+    >
       {[0, 1].map((value) => (
         <View key={value} style={styles.skeletonCard}>
           <View style={styles.skeletonTop}>
@@ -321,7 +334,7 @@ function QuestSkeleton() {
           <SkeletonBlock height={44} />
         </View>
       ))}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -336,6 +349,8 @@ function QuestCard({
   disabled: boolean;
   onAccept: () => void;
 }) {
+  const { styles, colors } = useStyles();
+
   return (
     <View style={styles.card}>
       <View style={styles.cardTop}>
@@ -404,201 +419,185 @@ function alertMessage(title: string, message: string) {
   showAppAlert(title, message);
 }
 
-const styles = StyleSheet.create({
-  acceptActions: { gap: 9 },
-  card: {
-    backgroundColor: colors.panel,
-    borderColor: colors.border,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    gap: 13,
-    marginBottom: 12,
-    padding: 15,
-    ...shadow,
-  },
-  cardCopy: {
-    flex: 1,
-  },
-  cardSubtitle: {
-    color: colors.muted,
-    fontSize: 12,
-    lineHeight: 17,
-    marginTop: 4,
-  },
-  cardTitle: {
-    color: colors.text,
-    fontSize: 16,
-    fontWeight: "900",
-  },
-  cardTop: {
-    alignItems: "flex-start",
-    flexDirection: "row",
-    gap: 11,
-  },
-  countPill: {
-    alignItems: "center",
-    backgroundColor: colors.primarySoft,
-    borderColor: "#BAD9D7",
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    height: 36,
-    justifyContent: "center",
-    minWidth: 36,
-  },
-  countText: {
-    color: colors.primaryStrong,
-    fontSize: 12,
-    fontWeight: "900",
-  },
-  earningBox: {
-    alignItems: "flex-end",
-  },
-  earningLabel: {
-    color: colors.faint,
-    fontSize: 9,
-    fontWeight: "800",
-    textTransform: "uppercase",
-  },
-  earningValue: {
-    color: colors.success,
-    fontSize: 15,
-    fontWeight: "900",
-    marginTop: 3,
-  },
-  hero: {
-    alignItems: "center",
-    backgroundColor: colors.panel,
-    borderColor: "#BAD9D7",
-    borderRadius: radius.xl,
-    borderWidth: 1,
-    flexDirection: "row",
-    gap: 13,
-    marginBottom: 14,
-    padding: 16,
-    ...shadow,
-  },
-  heroCopy: {
-    flex: 1,
-  },
-  heroEyebrow: {
-    color: colors.primary,
-    fontSize: 9,
-    fontWeight: "900",
-    letterSpacing: 0.8,
-  },
-  heroIcon: {
-    alignItems: "center",
-    backgroundColor: colors.primarySoft,
-    borderRadius: radius.lg,
-    height: 50,
-    justifyContent: "center",
-    width: 50,
-  },
-  heroSubtitle: {
-    color: colors.muted,
-    fontSize: 12,
-    lineHeight: 17,
-    marginTop: 4,
-  },
-  heroTitle: {
-    color: colors.text,
-    fontSize: 20,
-    fontWeight: "900",
-    marginTop: 2,
-  },
-  landmarkRow: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 4,
-    marginTop: 4,
-  },
-  landmarkText: {
-    color: colors.faint,
-    flexShrink: 1,
-    fontSize: 10,
-  },
-  listContent: {
-    paddingBottom: 108,
-    paddingHorizontal: 18,
-    paddingTop: 16,
-  },
-  questIcon: {
-    alignItems: "center",
-    backgroundColor: colors.primarySoft,
-    borderRadius: radius.md,
-    height: 42,
-    justifyContent: "center",
-    width: 42,
-  },
-  root: {
-    backgroundColor: colors.bg,
-    flex: 1,
-  },
-  sectionEyebrow: {
-    color: colors.primary,
-    fontSize: 9,
-    fontWeight: "900",
-    letterSpacing: 0.8,
-  },
-  sectionHeader: {
-    alignItems: "center",
-    flexDirection: "row",
-    justifyContent: "space-between",
-    paddingBottom: 12,
-    paddingTop: 20,
-  },
-  sectionTitle: {
-    color: colors.text,
-    fontSize: 20,
-    fontWeight: "900",
-    marginTop: 2,
-  },
-  skeletonCard: {
-    backgroundColor: colors.panel,
-    borderColor: colors.border,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    gap: 14,
-    padding: 15,
-  },
-  skeletonCopy: {
-    flex: 1,
-    gap: 8,
-  },
-  skeletonList: {
-    gap: 12,
-    marginTop: 12,
-  },
-  skeletonTop: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 11,
-  },
-  valueCopy: {
-    flex: 1,
-  },
-  valueDivider: {
-    alignSelf: "stretch",
-    backgroundColor: colors.border,
-    width: 1,
-  },
-  valueLabel: {
-    color: colors.faint,
-    fontSize: 9,
-    fontWeight: "800",
-    textTransform: "uppercase",
-  },
-  valueRow: {
-    backgroundColor: colors.bgElevated,
-    borderRadius: radius.md,
-    flexDirection: "row",
-    gap: 13,
-    padding: 11,
-  },
-  valueText: {
-    color: colors.text,
-    fontSize: 11,
-    fontWeight: "800",
-    marginTop: 3,
-  },
-});
+const useStyles = createThemedStyles(({ colors }) =>
+  StyleSheet.create({
+    acceptActions: { gap: 9 },
+    card: {
+      backgroundColor: colors.panel,
+      borderColor: colors.border,
+      borderBottomWidth: 1,
+      gap: 13,
+      marginBottom: 12,
+      paddingVertical: 15,
+    },
+    cardCopy: {
+      flex: 1,
+    },
+    cardSubtitle: {
+      color: colors.muted,
+      fontSize: 12,
+      lineHeight: 17,
+      marginTop: 4,
+    },
+    cardTitle: {
+      color: colors.text,
+      fontSize: 16,
+      fontWeight: "900",
+    },
+    cardTop: {
+      alignItems: "flex-start",
+      flexDirection: "row",
+      gap: 11,
+    },
+    countPill: {
+      alignItems: "center",
+      backgroundColor: colors.primarySoft,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      height: 36,
+      justifyContent: "center",
+      minWidth: 36,
+    },
+    countText: {
+      color: colors.primaryStrong,
+      fontSize: 12,
+      fontWeight: "900",
+    },
+    earningBox: {
+      alignItems: "flex-end",
+    },
+    earningLabel: {
+      color: colors.faint,
+      fontSize: 9,
+      fontWeight: "800",
+      textTransform: "uppercase",
+    },
+    earningValue: {
+      color: colors.success,
+      fontSize: 15,
+      fontWeight: "900",
+      marginTop: 3,
+    },
+    hero: {
+      alignItems: "center",
+      backgroundColor: colors.night,
+      overflow: "hidden",
+      borderRadius: radius.xl,
+      flexDirection: "row",
+      gap: 13,
+      marginBottom: 14,
+      padding: 16,
+      paddingBottom: 16,
+    },
+    heroCopy: {
+      flex: 1,
+    },
+    heroSubtitle: {
+      color: colors.onActionMuted,
+      fontSize: 14,
+      lineHeight: 20,
+      marginTop: 4,
+    },
+    heroTitle: {
+      color: colors.white,
+      fontSize: 25,
+      fontWeight: "900",
+      marginTop: 2,
+    },
+    landmarkRow: {
+      alignItems: "center",
+      flexDirection: "row",
+      gap: 4,
+      marginTop: 4,
+    },
+    landmarkText: {
+      color: colors.faint,
+      flexShrink: 1,
+      fontSize: 10,
+    },
+    listContent: {
+      alignSelf: "center",
+      maxWidth: layout.detail,
+      paddingBottom: 18,
+      paddingHorizontal: layout.gutter,
+      paddingTop: 16,
+      width: "100%",
+    },
+    questIcon: {
+      alignItems: "center",
+      backgroundColor: colors.primarySoft,
+      borderRadius: radius.md,
+      height: 42,
+      justifyContent: "center",
+      width: 42,
+    },
+    root: { flex: 1 },
+    sectionEyebrow: {
+      color: colors.primary,
+      fontSize: 9,
+      fontWeight: "900",
+      letterSpacing: 0.8,
+    },
+    sectionHeader: {
+      alignItems: "center",
+      flexDirection: "row",
+      justifyContent: "space-between",
+      paddingBottom: 12,
+      paddingTop: 20,
+    },
+    sectionTitle: {
+      color: colors.text,
+      fontSize: 20,
+      fontWeight: "900",
+      marginTop: 2,
+    },
+    skeletonCard: {
+      backgroundColor: colors.panel,
+      borderColor: colors.border,
+      borderBottomWidth: 1,
+      gap: 14,
+      paddingVertical: 15,
+    },
+    skeletonCopy: {
+      flex: 1,
+      gap: 8,
+    },
+    skeletonList: {
+      gap: 12,
+      marginTop: 12,
+    },
+    skeletonTop: {
+      alignItems: "center",
+      flexDirection: "row",
+      gap: 11,
+    },
+    valueCopy: {
+      flex: 1,
+    },
+    valueDivider: {
+      alignSelf: "stretch",
+      backgroundColor: colors.border,
+      width: 1,
+    },
+    valueLabel: {
+      color: colors.faint,
+      fontSize: 9,
+      fontWeight: "800",
+      textTransform: "uppercase",
+    },
+    valueRow: {
+      backgroundColor: colors.bgElevated,
+      borderRadius: radius.md,
+      flexDirection: "row",
+      gap: 13,
+      padding: 11,
+    },
+    valueText: {
+      color: colors.text,
+      fontSize: 11,
+      fontWeight: "800",
+      marginTop: 3,
+    },
+  }),
+);

@@ -1,5 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
-import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import Animated from "react-native-reanimated";
 import {
   SafeAreaView,
   useSafeAreaInsets,
@@ -8,22 +16,23 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { MotionValue } from "~/components/app/cart-motion";
+import { MotionPressable } from "~/components/app/MotionPressable";
+import { useSkeletonPulse } from "~/components/app/skeleton";
 import {
-  colors,
+  isShortLandscape,
+  layout,
   radius,
   shadow,
   shortId,
   statusLabels,
 } from "~/components/app/theme";
-import {
-  AppButton,
-  EmptyState,
-  InlineNotice,
-  LoadingState,
-} from "~/components/app/ui";
+import { Text } from "~/components/app/Typography";
+import { AppButton, EmptyState, InlineNotice } from "~/components/app/ui";
 import { DeliveryMap } from "~/components/maps/DeliveryMap";
 import { useOrderRealtime } from "~/hooks/use-order-realtime";
 import { locationService } from "~/platform/location";
+import { createThemedStyles } from "~/providers/AppearanceProvider";
 import { trpc } from "~/utils/api";
 import { showAppAlert } from "~/utils/dialog";
 
@@ -103,13 +112,24 @@ async function fetchMobileRoute(
 }
 
 function usableCoordinate(point: Coordinate | null): point is Coordinate {
-  return Boolean(point && (point.latitude !== 0 || point.longitude !== 0));
+  return Boolean(
+    point &&
+      Number.isFinite(point.latitude) &&
+      Math.abs(point.latitude) <= 90 &&
+      Number.isFinite(point.longitude) &&
+      Math.abs(point.longitude) <= 180 &&
+      (point.latitude !== 0 || point.longitude !== 0),
+  );
 }
 
 export default function OrderTrackerScreen() {
+  const { styles, palette } = useStyles();
+
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const landscape = isShortLandscape(width, height);
   const queryClient = useQueryClient();
   const [hasPermission, setHasPermission] = useState(false);
   const [routeCoordinates, setRouteCoordinates] = useState<Coordinate[]>([]);
@@ -260,22 +280,25 @@ export default function OrderTrackerScreen() {
     }
   };
 
+  const sheetBottom = Math.max(12, insets.bottom + 8);
+  const goBack = () =>
+    router.canGoBack()
+      ? router.back()
+      : router.replace(`/orders/${id}/status` as never);
+
   if (isLoading) {
     return (
-      <SafeAreaView style={styles.root}>
-        <View style={styles.centerState}>
-          <LoadingState
-            title="Opening live map"
-            copy="Loading the latest route and delivery state."
-          />
-        </View>
+      <SafeAreaView style={styles.root} edges={["top"]}>
+        <MapHeader onBack={goBack} />
+        <LiveMapSkeleton bottom={sheetBottom} landscape={landscape} />
       </SafeAreaView>
     );
   }
 
   if (isError || !order || !canteenCoords || !deliveryCoords) {
     return (
-      <SafeAreaView style={styles.root}>
+      <SafeAreaView style={styles.root} edges={["top"]}>
+        <MapHeader onBack={goBack} />
         <View style={styles.centerState}>
           <EmptyState
             icon="map"
@@ -303,15 +326,20 @@ export default function OrderTrackerScreen() {
 
   if (["DELIVERED", "COMPLETED"].includes(order.status)) {
     return (
-      <SafeAreaView style={styles.root}>
+      <SafeAreaView style={styles.root} edges={["top"]}>
+        <MapHeader onBack={goBack} subtitle={order.canteenName} />
         <View style={styles.completedWrap}>
           <View style={styles.completedIcon}>
-            <Feather name="check" size={30} color={colors.success} />
+            <Feather name="check" size={30} color={palette.primary} />
           </View>
-          <Text testID="order-status" style={styles.completedStatus}>
+          <Text testID="order-status" style={styles.rawStatus} aria-hidden>
             {order.status}
           </Text>
-          <Text style={styles.completedTitle}>Delivery completed</Text>
+          <MotionValue
+            value="Delivery completed"
+            style={styles.completedTitle}
+            accessibilityRole="header"
+          />
           <Text style={styles.completedCopy}>
             The handover was verified and live tracking has ended for this
             order.
@@ -328,7 +356,6 @@ export default function OrderTrackerScreen() {
     );
   }
 
-  const sheetBottom = Math.max(12, insets.bottom + 8);
   const showBuyerOtp =
     paymentDatabaseReady &&
     !isDeliverer &&
@@ -337,460 +364,591 @@ export default function OrderTrackerScreen() {
     ["PURCHASED", "ON_THE_WAY", "NEAR_YOU"].includes(order.status);
 
   return (
-    <SafeAreaView style={styles.root} edges={["top"]}>
-      <View style={styles.header}>
-        <Pressable
-          accessibilityLabel="Go back"
-          onPress={() => router.back()}
-          style={({ pressed }) => [
-            styles.iconButton,
-            pressed && styles.pressed,
-          ]}
-        >
-          <Feather name="arrow-left" size={20} color={colors.text} />
-        </Pressable>
-        <View style={styles.headerCopy}>
-          <Text style={styles.headerTitle}>Live tracking</Text>
-          <Text numberOfLines={1} style={styles.headerSubtitle}>
-            {order.canteenName} · #{shortId(order.id)}
-          </Text>
-        </View>
-        {isDeliverer && usableCoordinate(deliveryCoords) ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Open turn by turn navigation"
-            onPress={() => void openNavigation()}
-            style={({ pressed }) => [
-              styles.navigationButton,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Feather name="navigation" size={16} color={colors.primary} />
-          </Pressable>
-        ) : null}
-      </View>
+    <SafeAreaView style={styles.root} edges={["top", "left", "right"]}>
+      <MapHeader
+        onBack={goBack}
+        subtitle={order.canteenName + " · #" + shortId(order.id)}
+        onNavigate={
+          isDeliverer && usableCoordinate(deliveryCoords)
+            ? () => void openNavigation()
+            : undefined
+        }
+      />
 
-      <View style={styles.mapWrap}>
-        <DeliveryMap
-          canteen={{ ...canteenCoords, name: order.canteenName }}
-          otherCanteens={(activeCanteens ?? [])
-            .filter((canteen) => canteen.id !== order.canteenId)
-            .map((canteen) => ({
-              id: canteen.id,
-              name: canteen.name,
-              latitude: canteen.latitude,
-              longitude: canteen.longitude,
-            }))}
-          delivery={{ ...deliveryCoords, name: order.deliveryLocationName }}
-          deliverer={usableCoordinate(startLoc) ? startLoc : null}
-          route={routeCoordinates}
-          showUserLocation={hasPermission && isDeliverer}
-        />
-        {routeLoading ? (
-          <View style={styles.routeLoadingPill}>
-            <Feather name="loader" size={13} color={colors.primary} />
-            <Text style={styles.routeLoadingText}>Updating route…</Text>
-          </View>
-        ) : null}
-      </View>
-
-      <View style={[styles.sheet, { bottom: sheetBottom }]}>
-        <View style={styles.sheetHandle} />
-        <View style={styles.statusRow}>
-          <View style={styles.statusCopyWrap}>
-            <Text style={styles.statusEyebrow}>ORDER STATUS</Text>
-            <Text testID="order-status" style={styles.statusTitle}>
-              {order.status}
-            </Text>
-            <Text style={styles.statusHuman}>
-              {statusLabels[order.status] ?? order.status}
-            </Text>
-          </View>
-          {distance !== null ? (
-            <View style={styles.distancePill}>
-              <Feather name="navigation" size={13} color={colors.primary} />
-              <Text testID="tracking-distance" style={styles.distanceText}>
-                {formatDistance(distance)} away
-              </Text>
-            </View>
-          ) : null}
-        </View>
-
-        {paymentConfig?.databaseReady === false ? (
-          <InlineNotice
-            icon="database"
-            tone="warning"
-            title="Read-only compatibility mode"
-            copy="Live payment and delivery updates are paused until the server database upgrade is complete. Existing route and order details remain available."
+      <View style={[styles.mapWrap, landscape && styles.landscapeLayout]}>
+        <View style={styles.mapWrap}>
+          <DeliveryMap
+            canteen={{ ...canteenCoords, name: order.canteenName }}
+            otherCanteens={(activeCanteens ?? [])
+              .filter(
+                (canteen) =>
+                  canteen.id !== order.canteenId && usableCoordinate(canteen),
+              )
+              .map((canteen) => ({
+                id: canteen.id,
+                name: canteen.name,
+                latitude: canteen.latitude,
+                longitude: canteen.longitude,
+              }))}
+            delivery={{ ...deliveryCoords, name: order.deliveryLocationName }}
+            deliverer={usableCoordinate(startLoc) ? startLoc : null}
+            route={routeCoordinates}
+            showUserLocation={hasPermission && isDeliverer}
           />
-        ) : null}
-
-        <View style={styles.sheetActions}>
-          {isAssigned ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => router.push(`/order/${id}/chat` as never)}
-              style={({ pressed }) => [
-                styles.secondaryAction,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Feather name="message-square" size={15} color={colors.primary} />
-              <Text style={styles.secondaryActionText}>Chat</Text>
-            </Pressable>
-          ) : null}
-          {isDeliverer ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => void openNavigation()}
-              style={({ pressed }) => [
-                styles.secondaryAction,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Feather name="navigation" size={15} color={colors.primary} />
-              <Text style={styles.secondaryActionText}>Open navigation</Text>
-            </Pressable>
+          {routeLoading ? (
+            <View style={styles.routeLoadingPill}>
+              <Feather name="loader" size={13} color={palette.primary} />
+              <Text style={styles.routeLoadingText}>Updating route…</Text>
+            </View>
           ) : null}
         </View>
 
-        {showBuyerOtp ? (
-          <View style={styles.otpPanel}>
-            <View>
-              <Text style={styles.otpEyebrow}>HANDOVER OTP</Text>
-              <Text testID="delivery-otp" style={styles.otpValue}>
-                {order.otp}
+        <ScrollView
+          style={[
+            styles.sheet,
+            landscape
+              ? styles.landscapeSheet
+              : { bottom: sheetBottom, maxHeight: "64%" },
+          ]}
+          contentContainerStyle={styles.sheetContent}
+          keyboardShouldPersistTaps="handled"
+          bounces={false}
+        >
+          <View style={styles.statusRow}>
+            <View
+              style={styles.statusCopyWrap}
+              accessibilityLiveRegion="polite"
+              aria-live="polite"
+            >
+              <Text style={styles.statusEyebrow}>Order status</Text>
+              <Text testID="order-status" style={styles.rawStatus} aria-hidden>
+                {order.status}
+              </Text>
+              <MotionValue
+                value={statusLabels[order.status] ?? order.status}
+                style={styles.statusHuman}
+              />
+            </View>
+            {distance !== null ? (
+              <View style={styles.distancePill}>
+                <Feather name="navigation" size={13} color={palette.primary} />
+                <Text testID="tracking-distance" style={styles.distanceText}>
+                  {formatDistance(distance)} away
+                </Text>
+              </View>
+            ) : null}
+          </View>
+
+          {paymentConfig?.databaseReady === false ? (
+            <InlineNotice
+              icon="database"
+              tone="warning"
+              title="Read-only compatibility mode"
+              copy="Live payment and delivery updates are paused until the server database upgrade is complete. Existing route and order details remain available."
+            />
+          ) : null}
+
+          <View style={styles.sheetActions}>
+            {isAssigned ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Chat"
+                onPress={() => router.push(`/order/${id}/chat` as never)}
+                style={({ pressed }) => [
+                  styles.secondaryAction,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Feather
+                  name="message-square"
+                  size={15}
+                  color={palette.primary}
+                  aria-hidden
+                />
+                <Text style={styles.secondaryActionText}>Chat</Text>
+              </Pressable>
+            ) : null}
+            {isDeliverer ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Open navigation"
+                onPress={() => void openNavigation()}
+                style={({ pressed }) => [
+                  styles.secondaryAction,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Feather
+                  name="navigation"
+                  size={15}
+                  color={palette.primary}
+                  aria-hidden
+                />
+                <Text style={styles.secondaryActionText}>Open navigation</Text>
+              </Pressable>
+            ) : null}
+          </View>
+
+          {showBuyerOtp ? (
+            <View style={styles.otpPanel}>
+              <View>
+                <Text style={styles.otpEyebrow}>HANDOVER OTP</Text>
+                <Text testID="delivery-otp" style={styles.otpValue}>
+                  {order.otp}
+                </Text>
+              </View>
+              <Text style={styles.otpHelp}>
+                Share only when the food reaches you.
               </Text>
             </View>
-            <Text style={styles.otpHelp}>
-              Share only when the food reaches you.
-            </Text>
-          </View>
-        ) : null}
+          ) : null}
 
-        {paymentDatabaseReady && isDeliverer ? (
-          <View style={styles.actionArea}>
-            {["ACCEPTED", "ITEM_AVAILABLE"].includes(order.status) ? (
-              <AppButton
-                label="Open Order Actions"
-                icon="shopping-bag"
-                onPress={() =>
-                  router.push(`/orders/${order.id}/status` as never)
-                }
-              />
-            ) : null}
-            {order.status === "PURCHASED" ? (
-              <AppButton
-                label="Mark On The Way"
-                icon="navigation"
-                loading={updateStatusMutation.isPending}
-                onPress={() => void updateStatus("ON_THE_WAY")}
-              />
-            ) : null}
-            {order.status === "ON_THE_WAY" ? (
-              <AppButton
-                label="Mark Near You"
-                icon="map-pin"
-                loading={updateStatusMutation.isPending}
-                onPress={() => void updateStatus("NEAR_YOU")}
-              />
-            ) : null}
-            {order.status === "NEAR_YOU" ? (
-              <AppButton
-                label="Open Secure Handover"
-                icon="key"
-                onPress={() =>
-                  router.push(`/orders/${order.id}/status` as never)
-                }
-              />
-            ) : null}
-          </View>
-        ) : !isAssigned ? (
-          <View style={styles.waitingPanel}>
-            <Feather name="radio" size={15} color={colors.primary} />
-            <Text style={styles.waitingText}>
-              Waiting for a nearby deliverer to accept this order.
-            </Text>
-          </View>
-        ) : null}
+          {paymentDatabaseReady && isDeliverer ? (
+            <View style={styles.actionArea}>
+              {["ACCEPTED", "ITEM_AVAILABLE"].includes(order.status) ? (
+                <AppButton
+                  label="Open Order Actions"
+                  icon="shopping-bag"
+                  onPress={() =>
+                    router.push(`/orders/${order.id}/status` as never)
+                  }
+                />
+              ) : null}
+              {order.status === "PURCHASED" ? (
+                <AppButton
+                  label="Mark On The Way"
+                  icon="navigation"
+                  loading={updateStatusMutation.isPending}
+                  onPress={() => void updateStatus("ON_THE_WAY")}
+                />
+              ) : null}
+              {order.status === "ON_THE_WAY" ? (
+                <AppButton
+                  label="Mark Near You"
+                  icon="map-pin"
+                  loading={updateStatusMutation.isPending}
+                  onPress={() => void updateStatus("NEAR_YOU")}
+                />
+              ) : null}
+              {order.status === "NEAR_YOU" ? (
+                <AppButton
+                  label="Open Secure Handover"
+                  icon="key"
+                  onPress={() =>
+                    router.push(`/orders/${order.id}/status` as never)
+                  }
+                />
+              ) : null}
+            </View>
+          ) : !isAssigned ? (
+            <View style={styles.waitingPanel}>
+              <Feather name="radio" size={15} color={palette.primary} />
+              <Text style={styles.waitingText}>
+                Waiting for a nearby deliverer to accept this order.
+              </Text>
+            </View>
+          ) : null}
+        </ScrollView>
       </View>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  actionArea: {
-    marginTop: 10,
-  },
-  centerState: {
-    flex: 1,
-    justifyContent: "center",
-    padding: 22,
-  },
-  completedCopy: {
-    color: colors.muted,
-    fontSize: 13,
-    lineHeight: 20,
-    marginBottom: 20,
-    marginTop: 6,
-    maxWidth: 320,
-    textAlign: "center",
-  },
-  completedIcon: {
-    alignItems: "center",
-    backgroundColor: colors.successSoft,
-    borderColor: "#B7DEC8",
-    borderRadius: 28,
-    borderWidth: 1,
-    height: 70,
-    justifyContent: "center",
-    width: 70,
-  },
-  completedStatus: {
-    color: colors.success,
-    fontSize: 9,
-    fontWeight: "900",
-    letterSpacing: 0.8,
-    marginTop: 14,
-  },
-  completedTitle: {
-    color: colors.text,
-    fontSize: 24,
-    fontWeight: "900",
-    marginTop: 4,
-  },
-  completedWrap: {
-    alignItems: "center",
-    flex: 1,
-    justifyContent: "center",
-    padding: 26,
-  },
-  distancePill: {
-    alignItems: "center",
-    backgroundColor: colors.primarySoft,
-    borderColor: "#BAD9D7",
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    flexDirection: "row",
-    gap: 5,
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-  },
-  distanceText: {
-    color: colors.primaryStrong,
-    fontSize: 10,
-    fontWeight: "900",
-  },
-  header: {
-    alignItems: "center",
-    backgroundColor: colors.bg,
-    borderBottomColor: colors.border,
-    borderBottomWidth: 1,
-    flexDirection: "row",
-    gap: 12,
-    minHeight: 64,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-  },
-  headerCopy: {
-    flex: 1,
-  },
-  headerSubtitle: {
-    color: colors.muted,
-    fontSize: 11,
-    marginTop: 2,
-  },
-  headerTitle: {
-    color: colors.text,
-    fontSize: 18,
-    fontWeight: "900",
-  },
-  iconButton: {
-    alignItems: "center",
-    backgroundColor: colors.panel,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    height: 42,
-    justifyContent: "center",
-    width: 42,
-  },
-  mapWrap: {
-    flex: 1,
-    position: "relative",
-  },
-  navigationButton: {
-    alignItems: "center",
-    backgroundColor: colors.primarySoft,
-    borderColor: "#BAD9D7",
-    borderRadius: radius.md,
-    borderWidth: 1,
-    height: 42,
-    justifyContent: "center",
-    width: 42,
-  },
-  otpEyebrow: {
-    color: colors.primary,
-    fontSize: 8,
-    fontWeight: "900",
-    letterSpacing: 0.8,
-  },
-  otpHelp: {
-    color: colors.muted,
-    flex: 1,
-    fontSize: 10,
-    lineHeight: 15,
-    textAlign: "right",
-  },
-  otpInput: {
-    backgroundColor: colors.bgElevated,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    color: colors.text,
-    flex: 1,
-    fontSize: 20,
-    fontWeight: "900",
-    letterSpacing: 6,
-    minHeight: 50,
-    paddingHorizontal: 12,
-    textAlign: "center",
-  },
-  otpPanel: {
-    alignItems: "center",
-    backgroundColor: colors.primarySoft,
-    borderColor: "#BAD9D7",
-    borderRadius: radius.md,
-    borderWidth: 1,
-    flexDirection: "row",
-    gap: 12,
-    marginTop: 10,
-    padding: 11,
-  },
-  otpValue: {
-    color: colors.text,
-    fontSize: 24,
-    fontWeight: "900",
-    letterSpacing: 5,
-    marginLeft: 5,
-    marginTop: 2,
-  },
-  pressed: {
-    opacity: 0.78,
-    transform: [{ scale: 0.98 }],
-  },
-  root: {
-    backgroundColor: colors.bg,
-    flex: 1,
-  },
-  routeLoadingPill: {
-    alignItems: "center",
-    backgroundColor: "rgba(255,255,255,0.94)",
-    borderColor: colors.border,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    flexDirection: "row",
-    gap: 6,
-    left: 14,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    position: "absolute",
-    top: 14,
-    ...shadow,
-  },
-  routeLoadingText: {
-    color: colors.primaryStrong,
-    fontSize: 10,
-    fontWeight: "800",
-  },
-  secondaryAction: {
-    alignItems: "center",
-    backgroundColor: colors.bgElevated,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    flex: 1,
-    flexDirection: "row",
-    gap: 7,
-    justifyContent: "center",
-    minHeight: 40,
-    paddingHorizontal: 10,
-  },
-  secondaryActionText: {
-    color: colors.primaryStrong,
-    fontSize: 11,
-    fontWeight: "900",
-  },
-  sheet: {
-    backgroundColor: "rgba(255,255,255,0.97)",
-    borderColor: colors.border,
-    borderRadius: radius.xl,
-    borderWidth: 1,
-    left: 14,
-    padding: 14,
-    position: "absolute",
-    right: 14,
-    ...shadow,
-  },
-  sheetActions: {
-    flexDirection: "row",
-    gap: 8,
-    marginTop: 10,
-  },
-  sheetHandle: {
-    alignSelf: "center",
-    backgroundColor: colors.borderStrong,
-    borderRadius: radius.pill,
-    height: 4,
-    marginBottom: 10,
-    width: 36,
-  },
-  statusCopyWrap: {
-    flex: 1,
-  },
-  statusEyebrow: {
-    color: colors.faint,
-    fontSize: 8,
-    fontWeight: "900",
-    letterSpacing: 0.8,
-  },
-  statusHuman: {
-    color: colors.muted,
-    fontSize: 10,
-    marginTop: 2,
-  },
-  statusRow: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 10,
-  },
-  statusTitle: {
-    color: colors.text,
-    fontSize: 13,
-    fontWeight: "900",
-    marginTop: 2,
-  },
-  verifyButtonWrap: {
-    minWidth: 104,
-  },
-  verifyRow: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 9,
-  },
-  waitingPanel: {
-    alignItems: "center",
-    backgroundColor: colors.primarySoft,
-    borderRadius: radius.md,
-    flexDirection: "row",
-    gap: 8,
-    marginTop: 10,
-    padding: 10,
-  },
-  waitingText: {
-    color: colors.primaryStrong,
-    flex: 1,
-    fontSize: 10,
-    lineHeight: 15,
-  },
-});
+function MapHeader({
+  subtitle,
+  onBack,
+  onNavigate,
+}: {
+  subtitle?: string;
+  onBack: () => void;
+  onNavigate?: () => void;
+}) {
+  const { styles, palette } = useStyles();
+
+  return (
+    <View style={styles.header}>
+      <MotionPressable
+        accessibilityRole="button"
+        accessibilityLabel="Go back"
+        onPress={onBack}
+        style={({ pressed }) => pressed && styles.pressed}
+        contentStyle={styles.iconButton}
+      >
+        <Feather name="arrow-left" size={21} color={palette.ink} aria-hidden />
+      </MotionPressable>
+      <View style={styles.headerCopy}>
+        <Text accessibilityRole="header" style={styles.headerTitle}>
+          Live tracking
+        </Text>
+        {subtitle ? (
+          <Text style={styles.headerSubtitle} numberOfLines={2}>
+            {subtitle}
+          </Text>
+        ) : null}
+      </View>
+      {onNavigate ? (
+        <MotionPressable
+          accessibilityRole="button"
+          accessibilityLabel="Open turn by turn navigation"
+          onPress={onNavigate}
+          style={({ pressed }) => pressed && styles.pressed}
+          contentStyle={[styles.iconButton, styles.navigationButton]}
+        >
+          <Feather
+            name="navigation"
+            size={19}
+            color={palette.primary}
+            aria-hidden
+          />
+        </MotionPressable>
+      ) : null}
+    </View>
+  );
+}
+
+function LiveMapSkeleton({
+  bottom,
+  landscape,
+}: {
+  bottom: number;
+  landscape: boolean;
+}) {
+  const { styles } = useStyles();
+
+  const pulse = useSkeletonPulse();
+
+  return (
+    <View
+      accessibilityRole="progressbar"
+      accessibilityLabel="Loading live map"
+      accessibilityState={{ busy: true }}
+      style={[styles.mapWrap, landscape && styles.landscapeLayout]}
+    >
+      <Animated.View style={[styles.mapPlaceholder, pulse]}>
+        <View style={[styles.mapPlaceholderLine, styles.mapPlaceholderUpper]} />
+        <View style={[styles.mapPlaceholderLine, styles.mapPlaceholderLower]} />
+        <View style={styles.mapPlaceholderPin} />
+      </Animated.View>
+      <View
+        style={[
+          styles.sheet,
+          styles.sheetContent,
+          landscape ? styles.landscapeSheet : { bottom },
+        ]}
+      >
+        <Animated.View style={[styles.mapSkeletonCopy, pulse]}>
+          <View style={[styles.mapSkeletonBlock, styles.mapSkeletonStatus]} />
+          <View style={[styles.mapSkeletonBlock, styles.mapSkeletonButton]} />
+        </Animated.View>
+      </View>
+    </View>
+  );
+}
+
+const useStyles = createThemedStyles(({ palette }) =>
+  StyleSheet.create({
+    mapPlaceholder: {
+      backgroundColor: palette.hero,
+      flex: 1,
+      overflow: "hidden",
+    },
+    mapPlaceholderLine: {
+      backgroundColor: palette.surface,
+      borderRadius: radius.md,
+      height: 18,
+      position: "absolute",
+      width: "120%",
+    },
+    mapPlaceholderUpper: {
+      left: "-10%",
+      top: "26%",
+      transform: [{ rotate: "-19deg" }],
+    },
+    mapPlaceholderLower: {
+      left: "-10%",
+      top: "54%",
+      transform: [{ rotate: "15deg" }],
+    },
+    mapPlaceholderPin: {
+      backgroundColor: palette.heroAccent,
+      borderRadius: radius.md,
+      height: 32,
+      left: "52%",
+      position: "absolute",
+      top: "33%",
+      width: 32,
+    },
+    mapSkeletonCopy: { gap: 12 },
+    mapSkeletonBlock: {
+      backgroundColor: palette.selected,
+      borderRadius: radius.sm,
+    },
+    mapSkeletonStatus: { height: 22, width: "50%" },
+    mapSkeletonButton: { height: 45, width: "100%" },
+    actionArea: {
+      marginTop: 10,
+    },
+    centerState: {
+      flex: 1,
+      justifyContent: "center",
+      padding: 22,
+    },
+    completedCopy: {
+      color: palette.muted,
+      fontSize: 13,
+      lineHeight: 20,
+      marginBottom: 20,
+      marginTop: 6,
+      maxWidth: 320,
+      textAlign: "center",
+    },
+    completedIcon: {
+      alignItems: "center",
+      backgroundColor: palette.selected,
+      borderColor: palette.line,
+      borderRadius: radius.circle,
+      borderWidth: 1,
+      height: 70,
+      justifyContent: "center",
+      width: 70,
+    },
+    rawStatus: { display: "none" },
+    completedTitle: {
+      color: palette.ink,
+      fontSize: 24,
+      fontWeight: "900",
+      marginTop: 4,
+    },
+    completedWrap: {
+      alignItems: "center",
+      flex: 1,
+      justifyContent: "center",
+      padding: 26,
+    },
+    distancePill: {
+      alignItems: "center",
+      backgroundColor: palette.soft,
+      borderColor: palette.line,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      flexDirection: "row",
+      gap: 5,
+      paddingHorizontal: 9,
+      paddingVertical: 6,
+    },
+    distanceText: {
+      color: palette.primary,
+      fontSize: 10,
+      fontWeight: "900",
+    },
+    header: {
+      alignItems: "center",
+      backgroundColor: palette.background,
+      borderBottomColor: palette.line,
+      borderBottomWidth: 1,
+      flexDirection: "row",
+      gap: 12,
+      minHeight: 64,
+      paddingHorizontal: 18,
+      paddingVertical: 10,
+    },
+    headerCopy: {
+      flex: 1,
+    },
+    headerSubtitle: {
+      color: palette.muted,
+      fontSize: 11,
+      marginTop: 2,
+    },
+    headerTitle: {
+      color: palette.ink,
+      fontSize: 18,
+      fontWeight: "900",
+    },
+    iconButton: {
+      alignItems: "center",
+      backgroundColor: palette.surface,
+      borderColor: palette.line,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      height: 48,
+      justifyContent: "center",
+      width: 48,
+    },
+    mapWrap: {
+      flex: 1,
+      minWidth: 0,
+      minHeight: 0,
+      position: "relative",
+    },
+    landscapeLayout: { flexDirection: "row" },
+    landscapeSheet: {
+      alignSelf: "stretch",
+      flexGrow: 0,
+      flexShrink: 0,
+      left: 0,
+      marginHorizontal: 10,
+      marginVertical: 10,
+      maxWidth: 350,
+      position: "relative",
+      right: 0,
+      width: "40%",
+    },
+    navigationButton: { backgroundColor: palette.soft },
+    otpEyebrow: {
+      color: palette.primary,
+      fontSize: 8,
+      fontWeight: "900",
+      letterSpacing: 0.8,
+    },
+    otpHelp: {
+      color: palette.muted,
+      flex: 1,
+      fontSize: 10,
+      lineHeight: 15,
+      textAlign: "right",
+    },
+    otpInput: {
+      backgroundColor: palette.background,
+      borderColor: palette.line,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      color: palette.ink,
+      flex: 1,
+      fontSize: 20,
+      fontWeight: "900",
+      letterSpacing: 6,
+      minHeight: 50,
+      paddingHorizontal: 12,
+      textAlign: "center",
+    },
+    otpPanel: {
+      alignItems: "center",
+      backgroundColor: palette.soft,
+      borderColor: palette.line,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      flexDirection: "row",
+      gap: 12,
+      marginTop: 10,
+      padding: 11,
+    },
+    otpValue: {
+      color: palette.ink,
+      fontSize: 24,
+      fontWeight: "900",
+      letterSpacing: 5,
+      marginLeft: 5,
+      marginTop: 2,
+    },
+    pressed: {
+      opacity: 0.78,
+    },
+    root: {
+      backgroundColor: palette.background,
+      flex: 1,
+    },
+    routeLoadingPill: {
+      alignItems: "center",
+      backgroundColor: palette.surface,
+      borderColor: palette.line,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      flexDirection: "row",
+      gap: 6,
+      paddingHorizontal: 10,
+      paddingVertical: 7,
+      position: "absolute",
+      right: 14,
+      top: 14,
+      ...shadow,
+    },
+    routeLoadingText: {
+      color: palette.primary,
+      fontSize: 10,
+      fontWeight: "800",
+    },
+    secondaryAction: {
+      alignItems: "center",
+      backgroundColor: palette.background,
+      borderColor: palette.line,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      flex: 1,
+      flexDirection: "row",
+      gap: 7,
+      justifyContent: "center",
+      minHeight: 48,
+      paddingHorizontal: 10,
+    },
+    secondaryActionText: {
+      color: palette.primary,
+      fontSize: 11,
+      fontWeight: "900",
+    },
+    sheet: {
+      alignSelf: "center",
+      marginHorizontal: "auto",
+      maxWidth: layout.detail,
+      backgroundColor: palette.surface,
+      borderColor: palette.line,
+      borderRadius: radius.xl,
+      borderWidth: 1,
+      left: 14,
+      position: "absolute",
+      right: 14,
+      zIndex: 2,
+      ...shadow,
+    },
+    sheetContent: { padding: 14 },
+    sheetActions: {
+      flexDirection: "row",
+      gap: 8,
+      marginTop: 10,
+    },
+    statusCopyWrap: {
+      flex: 1,
+      minWidth: 0,
+    },
+    statusEyebrow: {
+      color: palette.muted,
+      fontSize: 8,
+      fontWeight: "900",
+      letterSpacing: 0.8,
+    },
+    statusHuman: {
+      color: palette.ink,
+      fontSize: 18,
+      fontWeight: "900",
+      marginTop: 2,
+    },
+    statusRow: {
+      alignItems: "center",
+      flexDirection: "row",
+      gap: 10,
+    },
+    verifyButtonWrap: {
+      minWidth: 104,
+    },
+    verifyRow: {
+      alignItems: "center",
+      flexDirection: "row",
+      gap: 9,
+    },
+    waitingPanel: {
+      alignItems: "center",
+      backgroundColor: palette.soft,
+      borderRadius: radius.md,
+      flexDirection: "row",
+      gap: 8,
+      marginTop: 10,
+      padding: 10,
+    },
+    waitingText: {
+      color: palette.primary,
+      flex: 1,
+      fontSize: 10,
+      lineHeight: 15,
+    },
+  }),
+);

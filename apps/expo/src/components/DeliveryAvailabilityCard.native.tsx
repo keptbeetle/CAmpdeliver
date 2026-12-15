@@ -1,13 +1,11 @@
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Linking,
   Platform,
   Pressable,
   StyleSheet,
   Switch,
-  Text,
   View,
 } from "react-native";
 import * as Location from "expo-location";
@@ -21,11 +19,16 @@ import {
   setQuestLocationConsent,
   syncQuestPresence,
 } from "~/background/quest-presence-task";
-import { colors, radius } from "~/components/app/theme";
+import { radius } from "~/components/app/theme";
+import { Text } from "~/components/app/Typography";
 import { AppButton, InlineNotice, SectionCard } from "~/components/app/ui";
+import { createThemedStyles } from "~/providers/AppearanceProvider";
 import { trpc } from "~/utils/api";
+import { confirmAppAction, showAppAlert } from "~/utils/dialog";
 
 export function DeliveryAvailabilityCard() {
+  const { styles, colors } = useStyles();
+
   const queryClient = useQueryClient();
   const { data: profile } = useQuery(trpc.auth.getMyProfile.queryOptions());
   const { data: canteens, isLoading: canteensLoading } = useQuery(
@@ -89,7 +92,7 @@ export function DeliveryAvailabilityCard() {
         queryKey: trpc.auth.getMyProfile.queryKey(),
       });
     } catch (error) {
-      Alert.alert(
+      showAppAlert(
         "Availability not updated",
         error instanceof Error ? error.message : "Please try again.",
       );
@@ -104,7 +107,7 @@ export function DeliveryAvailabilityCard() {
         : selectedCanteenIds;
 
     if (enabled && canteenIds.length === 0) {
-      Alert.alert(
+      showAppAlert(
         "No active canteens",
         "Availability can be enabled when at least one canteen is active.",
       );
@@ -123,7 +126,7 @@ export function DeliveryAvailabilityCard() {
       if (
         notificationPermission.status !== Notifications.PermissionStatus.GRANTED
       ) {
-        Alert.alert(
+        showAppAlert(
           "Notifications are required",
           "Enable notifications in system settings before marking yourself available for delivery quests.",
         );
@@ -137,7 +140,7 @@ export function DeliveryAvailabilityCard() {
           ? currentLocationPermission
           : await Location.requestForegroundPermissionsAsync();
       if (locationPermission.status !== Location.PermissionStatus.GRANTED) {
-        Alert.alert(
+        showAppAlert(
           "Location is required",
           "Allow location while using CAmpDeliver so the server can verify that you are actually inside a selected canteen's pickup radius.",
         );
@@ -151,17 +154,14 @@ export function DeliveryAvailabilityCard() {
           ? currentBackgroundPermission
           : await Location.requestBackgroundPermissionsAsync();
       if (backgroundPermission.status !== Location.PermissionStatus.GRANTED) {
-        Alert.alert(
-          "Background location is required for quest alerts",
-          'Set Location to "Allow all the time" for nearby quest alerts. On Android, enabling alerts keeps location active while you are available and shows an ongoing notification. Turn Quest alerts off to stop.',
-          [
-            { text: "Not now", style: "cancel" },
-            {
-              text: "Open settings",
-              onPress: () => void Linking.openSettings(),
-            },
-          ],
-        );
+        confirmAppAction({
+          title: "Background location is required for quest alerts",
+          message:
+            'Set Location to "Allow all the time" for nearby quest alerts. On Android, enabling alerts keeps location active while you are available and shows an ongoing notification. Turn Quest alerts off to stop.',
+          cancelLabel: "Not now",
+          confirmLabel: "Open settings",
+          onConfirm: () => void Linking.openSettings(),
+        });
         return;
       }
 
@@ -169,7 +169,7 @@ export function DeliveryAvailabilityCard() {
         await ensureQuestNotificationTaskRegistered();
       } catch (error) {
         console.warn("Background quest task registration failed:", error);
-        Alert.alert(
+        showAppAlert(
           "Background alerts could not be enabled",
           "CAmpDeliver could not finish Android background notification setup. Please try again.",
         );
@@ -187,7 +187,7 @@ export function DeliveryAvailabilityCard() {
     try {
       await setDeliveryAvailability(enabled);
     } catch (error) {
-      Alert.alert(
+      showAppAlert(
         "Quest alerts could not be configured",
         error instanceof Error ? error.message : "Please try again.",
       );
@@ -324,105 +324,107 @@ export function DeliveryAvailabilityCard() {
   );
 }
 
-const styles = StyleSheet.create({
-  canteenChip: {
-    alignItems: "center",
-    backgroundColor: colors.bgElevated,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    flexDirection: "row",
-    gap: 7,
-    paddingHorizontal: 11,
-    paddingVertical: 9,
-  },
-  canteenChipSelected: {
-    backgroundColor: colors.primarySoft,
-    borderColor: "#B7D7D5",
-  },
-  canteenName: {
-    color: colors.muted,
-    fontSize: 12,
-    fontWeight: "700",
-    maxWidth: 150,
-  },
-  canteenNameSelected: {
-    color: colors.primaryStrong,
-  },
-  canteens: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  card: {
-    gap: 15,
-    marginBottom: 16,
-  },
-  copy: {
-    color: colors.muted,
-    fontSize: 12,
-    lineHeight: 17,
-  },
-  heading: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 10,
-  },
-  headingCopy: {
-    flex: 1,
-    gap: 2,
-  },
-  icon: {
-    alignItems: "center",
-    backgroundColor: colors.primarySoft,
-    borderRadius: radius.md,
-    height: 40,
-    justifyContent: "center",
-    width: 40,
-  },
-  pressed: {
-    opacity: 0.74,
-    transform: [{ scale: 0.99 }],
-  },
-  row: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 12,
-  },
-  rowCopy: {
-    flex: 1,
-    gap: 3,
-  },
-  rowDescription: {
-    color: colors.muted,
-    fontSize: 11,
-    lineHeight: 16,
-  },
-  rowTitle: {
-    color: colors.text,
-    fontSize: 13,
-    fontWeight: "800",
-  },
-  selectionCount: {
-    color: colors.primary,
-    fontSize: 11,
-    fontWeight: "800",
-  },
-  selectionHeader: {
-    alignItems: "center",
-    flexDirection: "row",
-    justifyContent: "space-between",
-  },
-  selectionLabel: {
-    color: colors.muted,
-    fontSize: 11,
-    fontWeight: "800",
-    letterSpacing: 0.5,
-    textTransform: "uppercase",
-  },
-  title: {
-    color: colors.text,
-    fontSize: 15,
-    fontWeight: "900",
-  },
-});
+const useStyles = createThemedStyles(({ colors }) =>
+  StyleSheet.create({
+    canteenChip: {
+      alignItems: "center",
+      backgroundColor: colors.bgElevated,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      flexDirection: "row",
+      gap: 7,
+      paddingHorizontal: 11,
+      paddingVertical: 9,
+    },
+    canteenChipSelected: {
+      backgroundColor: colors.primarySoft,
+      borderColor: colors.border,
+    },
+    canteenName: {
+      color: colors.muted,
+      fontSize: 12,
+      fontWeight: "700",
+      maxWidth: 150,
+    },
+    canteenNameSelected: {
+      color: colors.primaryStrong,
+    },
+    canteens: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+    },
+    card: {
+      gap: 15,
+      marginBottom: 16,
+    },
+    copy: {
+      color: colors.muted,
+      fontSize: 12,
+      lineHeight: 17,
+    },
+    heading: {
+      alignItems: "center",
+      flexDirection: "row",
+      gap: 10,
+    },
+    headingCopy: {
+      flex: 1,
+      gap: 2,
+    },
+    icon: {
+      alignItems: "center",
+      backgroundColor: colors.primarySoft,
+      borderRadius: radius.md,
+      height: 40,
+      justifyContent: "center",
+      width: 40,
+    },
+    pressed: {
+      opacity: 0.74,
+      transform: [{ scale: 0.99 }],
+    },
+    row: {
+      alignItems: "center",
+      flexDirection: "row",
+      gap: 12,
+    },
+    rowCopy: {
+      flex: 1,
+      gap: 3,
+    },
+    rowDescription: {
+      color: colors.muted,
+      fontSize: 11,
+      lineHeight: 16,
+    },
+    rowTitle: {
+      color: colors.text,
+      fontSize: 13,
+      fontWeight: "800",
+    },
+    selectionCount: {
+      color: colors.primary,
+      fontSize: 11,
+      fontWeight: "800",
+    },
+    selectionHeader: {
+      alignItems: "center",
+      flexDirection: "row",
+      justifyContent: "space-between",
+    },
+    selectionLabel: {
+      color: colors.muted,
+      fontSize: 11,
+      fontWeight: "800",
+      letterSpacing: 0.5,
+      textTransform: "uppercase",
+    },
+    title: {
+      color: colors.text,
+      fontSize: 15,
+      fontWeight: "900",
+    },
+  }),
+);
