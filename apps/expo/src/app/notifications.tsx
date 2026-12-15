@@ -19,6 +19,7 @@ import { Text } from "~/components/app/Typography";
 import { EmptyState, InlineNotice, MotionView } from "~/components/app/ui";
 import { createThemedStyles } from "~/providers/AppearanceProvider";
 import { useInbox } from "~/providers/InboxProvider";
+import { inboxRoute } from "~/utils/notification-route";
 
 function timeLabel(at: number, asOf: number) {
   const minutes = Math.floor((asOf - at) / 60000);
@@ -35,7 +36,7 @@ export default function NotificationsScreen() {
   const { styles, colors } = useStyles();
 
   const router = useRouter();
-  const { asOf, items, unread, loading, markRead, refresh, failed } =
+  const { asOf, items, unread, loading, markRead, refresh, failed, admin } =
     useInbox();
   const [onlyUnread, setOnlyUnread] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -49,19 +50,7 @@ export default function NotificationsScreen() {
   }
   function open(item: InboxItem) {
     markRead([item]);
-    if (item.kind === "quest") router.push("/quests");
-    else if (item.kind === "admin") router.push("/admin/payments");
-    else if (item.kind === "earnings") router.push("/earnings");
-    else if (item.kind === "chat")
-      router.push({
-        pathname: "/order/[id]/chat",
-        params: { id: item.orderId },
-      });
-    else
-      router.push({
-        pathname: "/orders/[id]/status",
-        params: { id: item.orderId },
-      });
+    router.push(inboxRoute(item, admin) as never);
   }
   const visible = onlyUnread ? items.filter((item) => item.unread) : items;
   return (
@@ -223,10 +212,14 @@ export default function NotificationsScreen() {
             )
           }
           renderItem={({ item, index }) => {
-            const detail =
-              item.kind === "quest"
-                ? item.detail
-                : item.detail + " · #" + shortId(item.orderId);
+            const detail = [
+              "quest",
+              "canteen",
+              "support",
+              "adminSupport",
+            ].includes(item.kind)
+              ? item.detail
+              : item.detail + " · #" + shortId(item.orderId);
             const time = timeLabel(item.at, asOf);
             return (
               <MotionView delay={Math.min(index, 4) * 30}>
@@ -242,13 +235,17 @@ export default function NotificationsScreen() {
                     ) : (
                       <Feather
                         name={
-                          item.kind === "chat"
+                          ["chat", "support", "adminSupport"].includes(
+                            item.kind,
+                          )
                             ? "message-circle"
-                            : item.kind === "quest"
-                              ? "navigation"
-                              : item.kind === "issue"
-                                ? "alert-circle"
-                                : "credit-card"
+                            : item.kind === "canteen"
+                              ? "shopping-bag"
+                              : item.kind === "quest"
+                                ? "navigation"
+                                : item.kind === "issue"
+                                  ? "alert-circle"
+                                  : "credit-card"
                         }
                         color={colors.primary}
                         size={22}
@@ -303,7 +300,7 @@ const useStyles = createThemedStyles(({ colors }) =>
     },
     headerButton: {
       backgroundColor: colors.bgElevated,
-      borderRadius: radius.square,
+      borderRadius: radius.lg,
       alignItems: "center",
       justifyContent: "center",
       height: 48,
@@ -327,9 +324,7 @@ const useStyles = createThemedStyles(({ colors }) =>
       alignItems: "center",
       gap: 8,
       flexWrap: "wrap",
-      paddingTop: 6,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.border,
+      paddingVertical: 6,
     },
     filter: {
       paddingHorizontal: 12,
@@ -337,11 +332,10 @@ const useStyles = createThemedStyles(({ colors }) =>
       minWidth: 48,
       alignItems: "center",
       justifyContent: "center",
-      borderBottomWidth: 3,
-      borderBottomColor: "transparent",
+      borderRadius: radius.circle,
     },
     selected: {
-      borderBottomColor: colors.primary,
+      backgroundColor: colors.primarySoft,
     },
     filterText: { fontWeight: "700", fontSize: 13, color: colors.text },
     selectedText: { color: colors.primary },
@@ -360,19 +354,23 @@ const useStyles = createThemedStyles(({ colors }) =>
       alignItems: "center",
       gap: 12,
       paddingVertical: 16,
-      paddingHorizontal: 8,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.border,
+      paddingHorizontal: 12,
+      marginTop: 10,
+      borderRadius: radius.lg,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.bgElevated,
     },
     fresh: {
       backgroundColor: colors.panel,
+      borderColor: colors.surfaceTint,
     },
     art: {
       alignItems: "center",
       justifyContent: "center",
       width: 54,
       height: 54,
-      borderRadius: radius.square,
+      borderRadius: radius.lg,
       backgroundColor: colors.primarySoft,
     },
     copy: { flex: 1, minWidth: 0, gap: 4 },

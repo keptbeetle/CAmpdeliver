@@ -1,25 +1,21 @@
 import { useState } from "react";
 import {
-  FlatList,
   KeyboardAvoidingView,
   Linking,
   Platform,
-  Pressable,
   StyleSheet,
   View,
 } from "react-native";
-import {
-  SafeAreaView,
-  useSafeAreaInsets,
-} from "react-native-safe-area-context";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { MessageThread } from "~/components/app/MessageThread";
 import { MotionPressable } from "~/components/app/MotionPressable";
 import { Skeleton, SkeletonBlock } from "~/components/app/skeleton";
-import { layout, radius, shadow, shortId } from "~/components/app/theme";
-import { Text, TextInput } from "~/components/app/Typography";
+import { layout, radius, shortId } from "~/components/app/theme";
+import { Text } from "~/components/app/Typography";
 import { EmptyState, InlineNotice } from "~/components/app/ui";
 import { useOrderRealtime } from "~/hooks/use-order-realtime";
 import { createThemedStyles } from "~/providers/AppearanceProvider";
@@ -35,15 +31,12 @@ const ACTIVE_CHAT_STATUSES = [
 ];
 
 export default function OrderChatScreen() {
-  const { styles, colors } = useStyles();
+  const { styles } = useStyles();
 
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
-  const [message, setMessage] = useState("");
   const [callLoading, setCallLoading] = useState(false);
-  const [sendError, setSendError] = useState<string | null>(null);
 
   const profileQuery = useQuery(trpc.auth.getMyProfile.queryOptions());
   const profile = profileQuery.data;
@@ -117,23 +110,6 @@ export default function OrderChatScreen() {
       );
     } finally {
       setCallLoading(false);
-    }
-  };
-
-  const handleSend = async () => {
-    const trimmed = message.trim();
-    if (!trimmed || !chatActive || sendMessageMutation.isPending) return;
-    setSendError(null);
-    try {
-      await sendMessageMutation.mutateAsync({ orderId: id, message: trimmed });
-      setMessage("");
-      await queryClient.invalidateQueries({
-        queryKey: trpc.chat.getMessages.queryKey({ orderId: id }),
-      });
-    } catch (error) {
-      setSendError(
-        error instanceof Error ? error.message : "Message was not sent.",
-      );
     }
   };
 
@@ -230,145 +206,35 @@ export default function OrderChatScreen() {
           </View>
         ) : null}
 
-        <FlatList
-          data={messages ?? []}
-          keyExtractor={(item) => item.id}
-          inverted
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={styles.messageList}
-          showsVerticalScrollIndicator={false}
-          ListEmptyComponent={
-            messagesError ? (
-              <View style={styles.emptyMessageWrap}>
-                <EmptyState
-                  icon="wifi-off"
-                  title="Messages could not be loaded"
-                  copy="Check your connection and retry."
-                  actionLabel="Retry"
-                  onAction={() => void refetchMessages()}
-                />
-              </View>
-            ) : (
-              <View style={styles.emptyMessageWrap}>
-                <EmptyState
-                  icon="message-circle"
-                  title={
-                    chatActive
-                      ? `Message the ${counterpartLabel.toLowerCase()}`
-                      : "No messages"
-                  }
-                  copy={
-                    chatActive
-                      ? "Use chat for pickup details, meeting points, or delivery coordination."
-                      : "There are no messages stored for this order."
-                  }
-                />
-              </View>
-            )
-          }
-          renderItem={({ item }) => {
-            const isMe = item.senderId === profile.id;
-            return (
-              <View
-                style={[
-                  styles.messageRow,
-                  isMe ? styles.messageRowMine : styles.messageRowOther,
-                ]}
-              >
-                <View
-                  style={[
-                    styles.messageBubble,
-                    isMe ? styles.messageMine : styles.messageOther,
-                  ]}
-                >
-                  {!isMe ? (
-                    <Text style={styles.senderName}>
-                      {item.sender.name || counterpartLabel}
-                    </Text>
-                  ) : null}
-                  <Text
-                    style={[styles.messageText, isMe && styles.messageTextMine]}
-                  >
-                    {item.message}
-                  </Text>
-                  <Text
-                    style={[styles.messageTime, isMe && styles.messageTimeMine]}
-                  >
-                    {new Date(item.createdAt).toLocaleTimeString([], {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
-                  </Text>
-                </View>
-              </View>
-            );
+        <MessageThread
+          key={id}
+          thread={"order:" + id}
+          userId={profile.id}
+          rows={messages ?? []}
+          active={chatActive}
+          peer={counterpartLabel}
+          error={messagesError}
+          refresh={() => void refetchMessages()}
+          send={async (row) => {
+            const input = { orderId: id, message: row.message };
+            try {
+              return await sendMessageMutation.mutateAsync({
+                ...input,
+                clientMessageId: row.id,
+              });
+            } catch (error) {
+              // Older servers reject unknown fields before inserting anything.
+              // Never resend automatically on a timeout or ambiguous failure.
+              if (
+                error instanceof Error &&
+                /unrecognized_key/i.test(error.message) &&
+                error.message.includes("clientMessageId")
+              )
+                return sendMessageMutation.mutateAsync(input);
+              throw error;
+            }
           }}
         />
-
-        <View
-          style={[
-            styles.composerWrap,
-            { paddingBottom: Math.max(10, insets.bottom + 6) },
-          ]}
-        >
-          {sendError ? (
-            <View style={styles.sendErrorWrap}>
-              <InlineNotice
-                tone="warning"
-                icon="alert-circle"
-                title="Message not sent"
-                copy={sendError}
-              />
-            </View>
-          ) : null}
-          <View style={styles.composer}>
-            <TextInput
-              accessibilityLabel="Order chat message"
-              editable={chatActive && !sendMessageMutation.isPending}
-              style={styles.input}
-              placeholder={
-                chatActive ? "Type a message..." : "Chat unavailable"
-              }
-              placeholderTextColor={colors.faint}
-              selectionColor={colors.primary}
-              value={message}
-              onChangeText={setMessage}
-              onSubmitEditing={() => void handleSend()}
-              returnKeyType="send"
-              multiline
-            />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Send message"
-              disabled={
-                !chatActive || sendMessageMutation.isPending || !message.trim()
-              }
-              onPress={() => void handleSend()}
-              style={({ pressed }) => [
-                styles.sendButton,
-                (!chatActive || !message.trim()) && styles.sendButtonDisabled,
-                pressed && chatActive && message.trim() && styles.pressed,
-              ]}
-            >
-              <Feather
-                name="send"
-                size={16}
-                color={
-                  chatActive && message.trim() ? colors.white : colors.muted
-                }
-              />
-              <Text
-                style={[
-                  styles.sendButtonText,
-                  (!chatActive || !message.trim()) &&
-                    styles.sendButtonTextDisabled,
-                ]}
-              >
-                Send
-              </Text>
-            </Pressable>
-          </View>
-        </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -449,15 +315,9 @@ const useStyles = createThemedStyles(({ colors }) =>
       justifyContent: "center",
       padding: 22,
     },
-    composer: {
-      alignItems: "flex-end",
-      alignSelf: "center",
-      flexDirection: "row",
-      gap: 9,
-      maxWidth: layout.detail,
-      width: "100%",
-    },
     composerPlaceholder: {
+      borderTopLeftRadius: radius.xl,
+      borderTopRightRadius: radius.xl,
       alignItems: "center",
       backgroundColor: colors.panel,
       borderTopColor: colors.border,
@@ -466,17 +326,9 @@ const useStyles = createThemedStyles(({ colors }) =>
       gap: 9,
       padding: 14,
     },
-    composerWrap: {
-      backgroundColor: colors.panel,
-      borderTopColor: colors.border,
-      borderTopWidth: 1,
-      paddingHorizontal: 14,
-      paddingTop: 10,
-    },
     disabled: {
       opacity: 0.45,
     },
-    emptyMessageWrap: {},
     header: {
       alignItems: "center",
       backgroundColor: colors.bg,
@@ -511,37 +363,8 @@ const useStyles = createThemedStyles(({ colors }) =>
       justifyContent: "center",
       width: 48,
     },
-    input: {
-      backgroundColor: colors.bgElevated,
-      borderColor: colors.borderStrong,
-      borderRadius: radius.lg,
-      borderWidth: 1,
-      color: colors.text,
-      flex: 1,
-      fontSize: 14,
-      maxHeight: 112,
-      minHeight: 48,
-      paddingHorizontal: 14,
-      paddingVertical: 11,
-      textAlignVertical: "center",
-    },
     keyboardRoot: {
       flex: 1,
-    },
-    messageBubble: {
-      borderRadius: radius.lg,
-      maxWidth: "82%",
-      minWidth: 92,
-      paddingHorizontal: 13,
-      paddingVertical: 10,
-    },
-    messageList: {
-      alignSelf: "center",
-      flexGrow: 1,
-      maxWidth: layout.detail,
-      paddingHorizontal: 14,
-      paddingVertical: 16,
-      width: "100%",
     },
     messageLoading: {
       alignSelf: "center",
@@ -552,44 +375,6 @@ const useStyles = createThemedStyles(({ colors }) =>
     },
     messagePlaceholders: { gap: 12, padding: 14 },
     minePlaceholder: { alignItems: "flex-end" },
-    messageMine: {
-      backgroundColor: colors.action,
-      borderBottomRightRadius: 2,
-    },
-    messageOther: {
-      backgroundColor: colors.panel,
-      borderBottomLeftRadius: 2,
-      borderColor: colors.border,
-      borderWidth: 1,
-      ...shadow,
-    },
-    messageRow: {
-      marginBottom: 10,
-      width: "100%",
-    },
-    messageRowMine: {
-      alignItems: "flex-end",
-    },
-    messageRowOther: {
-      alignItems: "flex-start",
-    },
-    messageText: {
-      color: colors.text,
-      fontSize: 14,
-      lineHeight: 20,
-    },
-    messageTextMine: {
-      color: colors.white,
-    },
-    messageTime: {
-      color: colors.faint,
-      fontSize: 11,
-      marginTop: 5,
-      textAlign: "right",
-    },
-    messageTimeMine: {
-      color: colors.onActionMuted,
-    },
     noticeWrap: {
       alignSelf: "center",
       maxWidth: layout.detail,
@@ -604,38 +389,6 @@ const useStyles = createThemedStyles(({ colors }) =>
     root: {
       backgroundColor: colors.bg,
       flex: 1,
-    },
-    sendButton: {
-      alignItems: "center",
-      backgroundColor: colors.action,
-      borderRadius: radius.lg,
-      flexDirection: "row",
-      gap: 6,
-      height: 48,
-      justifyContent: "center",
-      minWidth: 78,
-      paddingHorizontal: 14,
-    },
-    sendButtonText: {
-      color: colors.white,
-      fontSize: 13,
-      fontWeight: "900",
-    },
-    sendButtonDisabled: {
-      backgroundColor: colors.panelStrong,
-    },
-    sendButtonTextDisabled: { color: colors.muted },
-    sendErrorWrap: {
-      alignSelf: "center",
-      marginBottom: 8,
-      maxWidth: layout.detail,
-      width: "100%",
-    },
-    senderName: {
-      color: colors.primary,
-      fontSize: 11,
-      fontWeight: "900",
-      marginBottom: 4,
     },
   }),
 );

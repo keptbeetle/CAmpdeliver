@@ -12,6 +12,7 @@ import { Redirect, Tabs } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 
+import { radius } from "~/components/app/theme";
 import { LoadingState } from "~/components/app/ui";
 import { DeliveryPresenceManager } from "~/components/DeliveryPresenceManager";
 import { PermissionOnboardingManager } from "~/components/PermissionOnboardingManager";
@@ -57,8 +58,8 @@ export default function TabsLayout() {
         screenOptions={{
           headerShown: false,
           sceneStyle: { backgroundColor: colors.bg },
-          tabBarActiveTintColor: colors.white,
-          tabBarInactiveTintColor: colors.highlight,
+          tabBarActiveTintColor: colors.primary,
+          tabBarInactiveTintColor: colors.muted,
           tabBarHideOnKeyboard: true,
           tabBarLabelStyle: styles.label,
           tabBarIconStyle: styles.icon,
@@ -113,7 +114,7 @@ function TabIcon({
   color: string;
   focused: boolean;
 }) {
-  const { styles } = useStyles();
+  const { styles, colors } = useStyles();
 
   const reduced = useReducedMotion();
   const selection = useSharedValue(focused ? 1 : 0);
@@ -139,7 +140,7 @@ function TabIcon({
     <View style={styles.icon} aria-hidden>
       <Animated.View style={[styles.iconSelected, indicator]} />
       <Animated.View style={lift}>
-        <Feather name={name} size={20} color={color} />
+        <Feather name={name} size={20} color={focused ? colors.night : color} />
       </Animated.View>
     </View>
   );
@@ -155,9 +156,9 @@ const useStyles = createThemedStyles(({ colors }) =>
     },
     iconSelected: {
       position: "absolute",
-      top: -5,
-      width: 32,
-      height: 3,
+      borderRadius: radius.circle,
+      width: 52,
+      height: 30,
       backgroundColor: colors.highlight,
     },
 
@@ -175,8 +176,10 @@ const useStyles = createThemedStyles(({ colors }) =>
       padding: 22,
     },
     tabBar: {
-      backgroundColor: colors.night,
-      borderTopColor: colors.night,
+      backgroundColor: colors.panel,
+      borderTopLeftRadius: radius.xl,
+      borderTopRightRadius: radius.xl,
+      borderTopColor: colors.border,
       borderTopWidth: 1,
       elevation: 6,
       paddingTop: 6,

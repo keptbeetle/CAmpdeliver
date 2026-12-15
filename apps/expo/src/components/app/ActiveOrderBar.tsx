@@ -105,7 +105,7 @@ export function ActiveOrderBar() {
             ) : null}
             <View style={styles.copy}>
               <Text numberOfLines={1} style={styles.eyebrow}>
-                ORDER #{shortId(activeOrder.id)}
+                {width >= 360 ? "ORDER " : ""}#{shortId(activeOrder.id)}
               </Text>
               <Text numberOfLines={1} style={styles.title}>
                 {statusLabels[activeOrder.status] ?? activeOrder.status}
@@ -115,7 +115,7 @@ export function ActiveOrderBar() {
               </Text>
             </View>
             <View style={styles.trackAction}>
-              <Text style={styles.trackText}>Track</Text>
+              {width >= 360 && <Text style={styles.trackText}>Track</Text>}
               <Feather
                 name="chevron-right"
                 size={15}
@@ -144,10 +144,11 @@ export function ActiveOrderBar() {
 const useStyles = createThemedStyles(({ colors }) =>
   StyleSheet.create({
     card: {
+      borderRadius: radius.lg,
       alignItems: "center",
       backgroundColor: colors.panel,
-      borderTopWidth: 1,
-      borderTopColor: colors.surfaceTint,
+      borderWidth: 1,
+      borderColor: colors.border,
       flexDirection: "row",
       gap: 4,
       paddingLeft: 12,
@@ -175,6 +176,7 @@ const useStyles = createThemedStyles(({ colors }) =>
     },
     open: { flex: 1, paddingHorizontal: 5 },
     progressFill: {
+      borderRadius: radius.circle,
       transformOrigin: "left center",
       backgroundColor: colors.primary,
       height: "100%",
@@ -217,6 +219,8 @@ const useStyles = createThemedStyles(({ colors }) =>
       fontWeight: "900",
     },
     wrap: {
+      paddingHorizontal: 10,
+      paddingVertical: 6,
       alignSelf: "center",
       width: "100%",
       maxWidth: layout.detail,

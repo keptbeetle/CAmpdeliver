@@ -70,7 +70,10 @@ export const supportRouter = {
         and(
           isNull(messages.readAt),
           or(
-            and(eq(messages.studentId, ctx.user.id), eq(messages.kind, "reply")),
+            and(
+              eq(messages.studentId, ctx.user.id),
+              eq(messages.kind, "reply"),
+            ),
             admin
               ? and(
                   ne(messages.studentId, ctx.user.id),

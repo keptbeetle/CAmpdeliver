@@ -62,6 +62,12 @@ function useInboxData() {
     ...trpc.auth.getMyProfile.queryOptions(),
     enabled,
   });
+  const support = useQuery({
+    ...trpc.support.unread.queryOptions(),
+    enabled: enabled && Boolean(profile),
+    retry: false,
+    refetchInterval: polling ? 30000 : false,
+  });
   const device = useQuery({
     queryKey: ["inbox", "device", userId],
     enabled: enabled && Platform.OS !== "web",
@@ -102,6 +108,7 @@ function useInboxData() {
   const asOf = Math.max(
     orders.dataUpdatedAt,
     device.dataUpdatedAt,
+    support.dataUpdatedAt,
     receipts.dataUpdatedAt,
   );
   if (enabled && device.data) {
@@ -115,6 +122,22 @@ function useInboxData() {
         asOf,
       ),
     );
+  }
+  for (const entry of support.data ?? []) {
+    const reply = entry.kind === "reply";
+    activity.push({
+      id: "support." + entry.id,
+      orderId: entry.studentId,
+      at: new Date(entry.createdAt).getTime(),
+      kind: reply ? "support" : "adminSupport",
+      status: "",
+      title: reply
+        ? "Admin replied"
+        : entry.kind === "report"
+          ? "New problem report"
+          : "New support message",
+      detail: reply ? "Read your reply" : "Open the support conversation",
+    });
   }
   const items = recentInbox(activity, receipts.data ?? [], asOf);
   const loading = orders.isPending || receipts.isPending;
@@ -142,9 +165,15 @@ function useInboxData() {
     const viewed = items.filter(
       (item) =>
         item.unread &&
-        ((item.kind === "chat" &&
-          path === "/order/" + item.orderId + "/chat") ||
-          ((item.kind === "order" || item.kind === "issue") &&
+        ((item.kind === "quest" && path === "/quests") ||
+          (item.kind === "canteen" && path === "/") ||
+          (item.kind === "admin" && path === "/admin/payments") ||
+          (item.kind === "earnings" && path === "/earnings") ||
+          (item.kind === "chat" &&
+            path === "/order/" + item.orderId + "/chat") ||
+          ((item.kind === "order" ||
+            item.kind === "issue" ||
+            item.kind === "payment") &&
             path === "/orders/" + item.orderId + "/status")),
     );
     if (viewed.length) markRead(viewed);
@@ -152,12 +181,14 @@ function useInboxData() {
   async function refresh() {
     await Promise.all([
       orders.refetch(),
+      support.refetch(),
       ...chats.map((chat) => chat.refetch()),
       ...(Platform.OS === "web" ? [] : [device.refetch()]),
       ...(receipts.isError ? [receipts.refetch()] : []),
     ]);
   }
   return {
+    admin: profile?.role === "ADMIN",
     asOf,
     items,
     unread,

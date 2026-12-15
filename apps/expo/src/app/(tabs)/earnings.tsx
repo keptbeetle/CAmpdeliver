@@ -6,6 +6,7 @@ import {
 import { Feather } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 
+import { BaoLauncher } from "~/components/app/BaoLauncher";
 import { MotionValue } from "~/components/app/cart-motion";
 import { DeliveryArt } from "~/components/app/DeliveryArt";
 import { ShellHeader } from "~/components/app/ShellHeader";
@@ -186,6 +187,7 @@ export default function EarningsTab() {
           </>
         )}
       </ScrollView>
+      <BaoLauncher />
     </SafeAreaView>
   );
 }
@@ -291,7 +293,7 @@ const useStyles = createThemedStyles(({ colors }) =>
       marginTop: 4,
     },
     heroCard: {
-      backgroundColor: colors.night,
+      backgroundColor: colors.action,
       borderRadius: radius.xl,
       padding: 22,
       paddingBottom: 22,
@@ -313,7 +315,8 @@ const useStyles = createThemedStyles(({ colors }) =>
     metricCard: {
       backgroundColor: colors.panel,
       borderColor: colors.border,
-      borderBottomWidth: 1,
+      borderWidth: 1,
+      borderRadius: radius.lg,
       flexBasis: "47%",
       flexGrow: 1,
       minHeight: 108,
@@ -346,7 +349,12 @@ const useStyles = createThemedStyles(({ colors }) =>
       fontSize: 13,
       fontWeight: "900",
     },
-    orderCard: { backgroundColor: colors.panel, gap: 14 },
+    orderCard: {
+      backgroundColor: colors.panel,
+      borderRadius: radius.lg,
+      padding: 14,
+      gap: 14,
+    },
     orderHeader: {
       alignItems: "center",
       flexDirection: "row",

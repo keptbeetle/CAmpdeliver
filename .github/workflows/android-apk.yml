@@ -15,6 +15,8 @@ on:
   pull_request:
     paths:
       - "apps/expo/**"
+      - "apps/nextjs/**"
+      - "packages/db/**"
       - "packages/api/**"
       - "packages/validators/**"
       - "pnpm-lock.yaml"
@@ -24,6 +26,8 @@ on:
     branches: ["main"]
     paths:
       - "apps/expo/**"
+      - "apps/nextjs/**"
+      - "packages/db/**"
       - "packages/api/**"
       - "packages/validators/**"
       - "pnpm-lock.yaml"
@@ -63,8 +67,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Local Android builds reached v66 before workflow run 65.
-          echo "CAMPDELIVER_ANDROID_VERSION_CODE=$((GITHUB_RUN_NUMBER + 2))" >> "$GITHUB_ENV"
+          # Run 66 corresponds to the local Bao v70 phone build.
+          echo "CAMPDELIVER_ANDROID_VERSION_CODE=$((GITHUB_RUN_NUMBER + 4))" >> "$GITHUB_ENV"
           actual_sha="$(git rev-parse HEAD)"
           if [[ "$actual_sha" != "$TARGET_SHA" ]]; then
             echo "Checked out $actual_sha instead of requested commit $TARGET_SHA" >&2
@@ -99,6 +103,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EXPO_PUBLIC_PRODUCTION_API_URL: https://c-ampdeliver-nextjs.vercel.app
         run: node apps/expo/scripts/resolve-backend-url.mjs --github-output
+
+      - name: Check Bao support on the selected backend
+        env:
+          EXPO_PUBLIC_API_URL: ${{ steps.backend.outputs.api_url }}
+        run: node apps/expo/scripts/verify-support-backend.mjs
 
       - name: Prepare build environment
         env:
@@ -146,10 +155,16 @@ jobs:
           EXPO_PUBLIC_API_URL: ${{ steps.backend.outputs.api_url }}
         run: ./gradlew --no-daemon -PreactNativeArchitectures="$BUILD_ARCHITECTURES" assembleRelease
 
-      - name: Verify bundled preview environment
+      - name: Verify Bao and backend inside the release APK
         env:
           EXPO_PUBLIC_API_URL: ${{ steps.backend.outputs.api_url }}
-        run: pnpm -F @acme/expo verify:android-bundle-env
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="apps/expo/android/app/build/outputs/apk/release/app-release.apk"
+          unzip -p "$apk" assets/index.android.bundle > "$RUNNER_TEMP/index.android.bundle"
+          unzip -p "$apk" assets/app.config > "$RUNNER_TEMP/app.config"
+          node apps/expo/scripts/verify-android-bundle-env.mjs "$RUNNER_TEMP/index.android.bundle" "$RUNNER_TEMP/app.config"
 
       - name: Prepare clearly labeled APK
         id: apk
@@ -202,6 +217,8 @@ jobs:
 
           {
             echo "### CAmpDeliver Android preview"
+            echo
+            echo "Backend: ${{ steps.backend.outputs.api_url }} (${{ steps.backend.outputs.backend_source }})"
             echo
             echo "**$target_note**"
             echo

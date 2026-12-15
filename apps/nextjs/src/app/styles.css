@@ -7,6 +7,43 @@
 @custom-variant dark (&:where(.dark, .dark *));
 @custom-variant light (&:where(.light, .light *));
 @custom-variant auto (&:where(.auto, .auto *));
+@custom-variant campus-admin (&:where(body:has(.campus-admin), body:has(.campus-admin) *));
+
+:root:has(.campus-admin) {
+  color-scheme: light;
+  --background: #f6f9f5;
+  --foreground: #172e22;
+  --card: #fff;
+  --card-foreground: #172e22;
+  --popover: #fff;
+  --popover-foreground: #172e22;
+  --primary: #19603c;
+  --primary-foreground: #fff;
+  --secondary: #e9f3ea;
+  --secondary-foreground: #172e22;
+  --muted: #e9f3ea;
+  --muted-foreground: #496154;
+  --accent: #dff0e1;
+  --accent-foreground: #124a30;
+  --destructive: #a72d39;
+  --destructive-foreground: #fff;
+  --border: #dce6dc;
+  --input: #829688;
+  --ring: #19603c;
+}
+
+@keyframes campus-skeleton {
+  50% {
+    opacity: 0.48;
+  }
+}
+
+@utility campus-placeholder {
+  background-color: var(--accent);
+  @media (prefers-reduced-motion: no-preference) {
+    animation: campus-skeleton 2.3s ease-in-out infinite;
+  }
+}
 
 @utility container {
   margin-inline: auto;

@@ -2,10 +2,10 @@
   width: 48px;
   height: 48px;
   line-height: 48px;
-  color: #5042c8;
+  color: #2459b6;
 }
 
 .campus-delivery-map .leaflet-control-zoom a:focus-visible {
-  outline: 2px solid #5042c8;
+  outline: 2px solid #2459b6;
   outline-offset: -2px;
 }

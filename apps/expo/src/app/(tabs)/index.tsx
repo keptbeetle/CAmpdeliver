@@ -23,12 +23,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FoodCategory } from "~/components/app/food-categories";
 import type { RouterOutputs } from "~/utils/api";
 import { ActiveOrderBar } from "~/components/app/ActiveOrderBar";
+import { BaoLauncher } from "~/components/app/BaoLauncher";
+import { CampusSky } from "~/components/app/CampusSky";
 import {
   foodCategories,
   foodCategoryKeys,
 } from "~/components/app/food-categories";
 import { MotionPressable } from "~/components/app/MotionPressable";
-import { NightSky } from "~/components/app/NightSky";
 import { ShellHeader } from "~/components/app/ShellHeader";
 import { Skeleton } from "~/components/app/skeleton";
 import {
@@ -199,218 +200,226 @@ export default function HomeTab() {
     <SafeAreaView style={styles.root} edges={["top"]}>
       <ShellHeader storefront>{inlineSearch ? searchField : null}</ShellHeader>
       {!inlineSearch ? searchField : null}
-      <FlatList
-        ref={list}
-        key={columns}
-        data={results}
-        numColumns={columns}
-        keyboardShouldPersistTaps="handled"
-        keyExtractor={({ canteen }) => canteen.id}
-        columnWrapperStyle={columns > 1 ? styles.gridRow : undefined}
-        contentContainerStyle={styles.listContent}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => void onRefresh()}
-            tintColor={palette.primary}
-            colors={[palette.primary]}
-          />
-        }
-        ListHeaderComponent={
-          <View>
-            {!query ? (
-              <View
-                style={[
-                  styles.hero,
-                  wide && styles.heroWide,
-                  landscape && styles.heroShort,
-                ]}
-              >
-                <NightSky poster wide={wide} />
-                <Animated.View
-                  entering={intro}
+      <View style={{ flex: 1 }}>
+        <FlatList
+          ref={list}
+          key={columns}
+          data={results}
+          numColumns={columns}
+          keyboardShouldPersistTaps="handled"
+          keyExtractor={({ canteen }) => canteen.id}
+          columnWrapperStyle={columns > 1 ? styles.gridRow : undefined}
+          contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => void onRefresh()}
+              tintColor={palette.primary}
+              colors={[palette.primary]}
+            />
+          }
+          ListHeaderComponent={
+            <View>
+              {!query ? (
+                <View
                   style={[
-                    styles.heroCopy,
-                    wide && styles.heroCopyWide,
-                    landscape && styles.heroCopyShort,
+                    styles.hero,
+                    wide && styles.heroWide,
+                    landscape && styles.heroShort,
                   ]}
                 >
-                  <Text
-                    accessibilityRole="header"
+                  <CampusSky poster wide={wide} />
+                  <Animated.View
+                    entering={intro}
                     style={[
-                      styles.heroTitle,
-                      wide && !landscape && styles.heroTitleWide,
+                      styles.heroCopy,
+                      wide && styles.heroCopyWide,
+                      landscape && styles.heroCopyShort,
                     ]}
                   >
-                    {compact ? "Good" : "Good food."}
-                    {"\n"}
-                    <Text style={styles.heroAccent}>
-                      {compact ? "to go." : "Right here."}
+                    <Text
+                      accessibilityRole="header"
+                      style={[
+                        styles.heroTitle,
+                        wide && !landscape && styles.heroTitleWide,
+                      ]}
+                    >
+                      {compact ? "Good" : "Good food."}
+                      {"\n"}
+                      <Text style={styles.heroAccent}>
+                        {compact ? "to go." : "Right here."}
+                      </Text>
                     </Text>
-                  </Text>
-                  <Text
-                    style={[
-                      styles.heroDescription,
-                      wide && !landscape && styles.heroDescriptionWide,
-                    ]}
-                  >
-                    Campus favourites, delivered by students.
-                  </Text>
-                  <MotionPressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Explore menus"
-                    onPress={() =>
-                      list.current?.scrollToOffset({
-                        offset: browseOffset.current,
-                        animated: !reduceMotion,
-                      })
-                    }
-                    style={({ pressed }) => [
-                      styles.heroButtonWrap,
-                      pressed && styles.pressed,
-                    ]}
-                    contentStyle={[styles.heroButton, styles.explore]}
-                  >
-                    <Text style={[styles.heroButtonText, styles.exploreLabel]}>
-                      Explore menus
+                    <Text
+                      style={[
+                        styles.heroDescription,
+                        wide && !landscape && styles.heroDescriptionWide,
+                      ]}
+                    >
+                      Campus favourites, delivered by students.
                     </Text>
-                    <Feather
-                      name="arrow-right"
-                      size={16}
-                      color={palette.midnight}
-                      aria-hidden
-                    />
-                  </MotionPressable>
-                </Animated.View>
-                <Animated.View
-                  entering={slide}
-                  style={[styles.heroMedia, wide && styles.heroMediaWide]}
-                  aria-hidden
-                  pointerEvents="none"
-                >
-                  <View style={[styles.plate, wide && styles.plateWide]}>
-                    <Image
-                      source={heroPhoto}
-                      accessible={false}
-                      style={fillPhoto}
-                      resizeMode="contain"
-                    />
-                  </View>
-                  {wide ? (
-                    <Image
-                      source={drinksPhoto}
-                      accessible={false}
-                      resizeMode="contain"
-                      style={styles.icedCoffee}
-                    />
-                  ) : null}
-                </Animated.View>
-              </View>
-            ) : null}
-
-            <View
-              onLayout={({ nativeEvent }) => {
-                browseOffset.current = nativeEvent.layout.y;
-              }}
-              style={styles.discovery}
-            >
-              <Text accessibilityRole="header" style={styles.discoveryTitle}>
-                What are you craving?
-              </Text>
-              <View style={styles.categories}>
-                {foodCategoryKeys.map((key) => (
-                  <CategoryTile
-                    key={key}
-                    category={key}
-                    selected={category === key}
-                    wide={wide}
-                    onPress={() => setCategory(key)}
-                  />
-                ))}
-              </View>
-            </View>
-
-            <View style={styles.sectionHeader}>
-              <Text accessibilityRole="header" style={styles.sectionTitle}>
-                Campus canteens
-              </Text>
-              {!isLoading && !isError ? (
-                <Text
-                  accessibilityLiveRegion="polite"
-                  style={styles.sectionCount}
-                >
-                  {results.length}{" "}
-                  {filtered
-                    ? results.length === 1
-                      ? "match"
-                      : "matches"
-                    : "on campus"}
-                </Text>
+                    <MotionPressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Explore menus"
+                      onPress={() =>
+                        list.current?.scrollToOffset({
+                          offset: browseOffset.current,
+                          animated: !reduceMotion,
+                        })
+                      }
+                      style={({ pressed }) => [
+                        styles.heroButtonWrap,
+                        pressed && styles.pressed,
+                      ]}
+                      contentStyle={[styles.heroButton, styles.explore]}
+                    >
+                      <Text
+                        style={[styles.heroButtonText, styles.exploreLabel]}
+                      >
+                        Explore menus
+                      </Text>
+                      <Feather
+                        name="arrow-right"
+                        size={16}
+                        color={palette.midnight}
+                        aria-hidden
+                      />
+                    </MotionPressable>
+                  </Animated.View>
+                  <Animated.View
+                    entering={slide}
+                    style={[styles.heroMedia, wide && styles.heroMediaWide]}
+                    aria-hidden
+                    pointerEvents="none"
+                  >
+                    <View style={[styles.plate, wide && styles.plateWide]}>
+                      <Image
+                        source={heroPhoto}
+                        accessible={false}
+                        style={fillPhoto}
+                        resizeMode="contain"
+                      />
+                    </View>
+                    {wide ? (
+                      <Image
+                        source={drinksPhoto}
+                        accessible={false}
+                        resizeMode="contain"
+                        style={styles.icedCoffee}
+                      />
+                    ) : null}
+                  </Animated.View>
+                </View>
               ) : null}
-            </View>
-          </View>
-        }
-        ListEmptyComponent={
-          isLoading ? (
-            <Skeleton label="Loading canteens">
-              <View style={styles.gridRow}>
-                {Array.from({ length: columns }, (_, index) => (
-                  <View key={index} style={[styles.card, styles.skeletonCard]}>
-                    <View style={[styles.canteenIcon, styles.skeleton]} />
-                    <View style={[styles.skeleton, styles.skeletonTitle]} />
-                    <View style={[styles.skeleton, styles.skeletonCopy]} />
-                  </View>
-                ))}
+
+              <View
+                onLayout={({ nativeEvent }) => {
+                  browseOffset.current = nativeEvent.layout.y;
+                }}
+                style={styles.discovery}
+              >
+                <Text accessibilityRole="header" style={styles.discoveryTitle}>
+                  What are you craving?
+                </Text>
+                <View style={styles.categories}>
+                  {foodCategoryKeys.map((key) => (
+                    <CategoryTile
+                      key={key}
+                      category={key}
+                      selected={category === key}
+                      wide={wide}
+                      onPress={() => setCategory(key)}
+                    />
+                  ))}
+                </View>
               </View>
-            </Skeleton>
-          ) : isError && !data ? (
-            <BrowseFeedback
-              icon="wifi-off"
-              title="Canteens could not be loaded"
-              copy="Check your connection and try again."
-              action="Retry"
-              onAction={() => void refetch()}
-            />
-          ) : !data?.length ? (
-            <BrowseFeedback
-              icon="coffee"
-              title="No canteens are taking orders"
-              copy="Check back later for campus menus."
-              action="Refresh"
-              onAction={() => void refetch()}
-            />
-          ) : filtered ? (
-            <BrowseFeedback
-              icon="search"
-              title="No matches found"
-              copy="Try a different dish, canteen name, or category."
-              action="Clear filters"
-              onAction={resetFilters}
-            />
-          ) : null
-        }
-        renderItem={({ item }) => (
-          <Animated.View
-            entering={intro}
-            style={columns > 1 ? { width: cellWidth } : undefined}
-          >
-            <CanteenCard
-              result={item}
-              onPress={() =>
-                router.push({
-                  pathname: "/canteen/[id]",
-                  params: {
-                    id: item.canteen.id,
-                    dish: item.menuQuery,
-                    category,
-                  },
-                })
-              }
-            />
-          </Animated.View>
-        )}
-      />
+
+              <View style={styles.sectionHeader}>
+                <Text accessibilityRole="header" style={styles.sectionTitle}>
+                  Campus canteens
+                </Text>
+                {!isLoading && !isError ? (
+                  <Text
+                    accessibilityLiveRegion="polite"
+                    style={styles.sectionCount}
+                  >
+                    {results.length}{" "}
+                    {filtered
+                      ? results.length === 1
+                        ? "match"
+                        : "matches"
+                      : "on campus"}
+                  </Text>
+                ) : null}
+              </View>
+            </View>
+          }
+          ListEmptyComponent={
+            isLoading ? (
+              <Skeleton label="Loading canteens">
+                <View style={styles.gridRow}>
+                  {Array.from({ length: columns }, (_, index) => (
+                    <View
+                      key={index}
+                      style={[styles.card, styles.skeletonCard]}
+                    >
+                      <View style={[styles.canteenIcon, styles.skeleton]} />
+                      <View style={[styles.skeleton, styles.skeletonTitle]} />
+                      <View style={[styles.skeleton, styles.skeletonCopy]} />
+                    </View>
+                  ))}
+                </View>
+              </Skeleton>
+            ) : isError && !data ? (
+              <BrowseFeedback
+                icon="wifi-off"
+                title="Canteens could not be loaded"
+                copy="Check your connection and try again."
+                action="Retry"
+                onAction={() => void refetch()}
+              />
+            ) : !data?.length ? (
+              <BrowseFeedback
+                icon="coffee"
+                title="No canteens are taking orders"
+                copy="Check back later for campus menus."
+                action="Refresh"
+                onAction={() => void refetch()}
+              />
+            ) : filtered ? (
+              <BrowseFeedback
+                icon="search"
+                title="No matches found"
+                copy="Try a different dish, canteen name, or category."
+                action="Clear filters"
+                onAction={resetFilters}
+              />
+            ) : null
+          }
+          renderItem={({ item }) => (
+            <Animated.View
+              entering={intro}
+              style={columns > 1 ? { width: cellWidth } : undefined}
+            >
+              <CanteenCard
+                result={item}
+                onPress={() =>
+                  router.push({
+                    pathname: "/canteen/[id]",
+                    params: {
+                      id: item.canteen.id,
+                      dish: item.menuQuery,
+                      category,
+                    },
+                  })
+                }
+              />
+            </Animated.View>
+          )}
+        />
+        <BaoLauncher welcome hidden={searchFocused} />
+      </View>
       <ActiveOrderBar />
     </SafeAreaView>
   );
@@ -597,11 +606,11 @@ const useStyles = createThemedStyles(({ palette }) =>
       width: 48,
       height: 48,
       backgroundColor: palette.soft,
-      borderRadius: radius.square,
+      borderRadius: radius.lg,
     },
     card: {
       backgroundColor: palette.surface,
-      borderRadius: 20,
+      borderRadius: radius.xl,
       borderWidth: 1,
       borderColor: palette.line,
       flex: 1,
@@ -626,7 +635,7 @@ const useStyles = createThemedStyles(({ palette }) =>
     },
     cardPreview: { color: palette.muted, fontSize: 13, lineHeight: 19 },
     cardPrice: {
-      color: palette.violet,
+      color: palette.primary,
       fontSize: 13,
       fontWeight: "800",
       marginLeft: "auto",
@@ -653,7 +662,7 @@ const useStyles = createThemedStyles(({ palette }) =>
       width: 62,
       alignItems: "center",
       justifyContent: "center",
-      borderRadius: radius.square,
+      borderRadius: radius.circle,
     },
     categoryImage: { width: "88%", height: "88%" },
     categoryArtWide: { height: 72, width: 72 },
@@ -667,7 +676,7 @@ const useStyles = createThemedStyles(({ palette }) =>
     categoryNameSelected: { color: palette.primary, fontWeight: "800" },
     categorySelected: {
       ...StyleSheet.absoluteFillObject,
-      borderRadius: radius.square,
+      borderRadius: radius.circle,
       borderWidth: 2,
       borderColor: palette.primary,
     },
@@ -713,13 +722,20 @@ const useStyles = createThemedStyles(({ palette }) =>
     },
     gridRow: { gap: gridGap },
     hero: {
-      backgroundColor: palette.indigo,
+      backgroundColor: palette.hero,
+      borderRadius: radius.xl,
+      borderWidth: 1,
+      borderColor: palette.line,
       flexDirection: "row",
-      marginHorizontal: -layout.gutter,
+      marginHorizontal: -5,
       overflow: "hidden",
     },
-    heroAccent: { color: palette.highlight, fontWeight: "800" },
-    explore: { backgroundColor: palette.highlight, gap: 10 },
+    heroAccent: { color: palette.primary, fontWeight: "800" },
+    explore: {
+      backgroundColor: palette.highlight,
+      borderRadius: radius.circle,
+      gap: 8,
+    },
     exploreLabel: { color: palette.midnight },
     heroButton: {
       alignItems: "center",
@@ -750,8 +766,8 @@ const useStyles = createThemedStyles(({ palette }) =>
     },
     heroCopyWide: { gap: 12, paddingLeft: 36, paddingVertical: 24 },
     heroDescription: {
-      paddingRight: 12,
-      color: palette.onActionMuted,
+      paddingRight: 10,
+      color: palette.muted,
       fontSize: 13,
       lineHeight: 18,
       maxWidth: 350,
@@ -766,12 +782,13 @@ const useStyles = createThemedStyles(({ palette }) =>
     heroMediaWide: { flex: 5, marginRight: 20 },
     plate: {
       position: "absolute",
-      width: "113%",
+      width: "104%",
       height: "100%",
-      left: "0%",
+      left: "-1%",
+      top: "5%",
       transform: [{ rotate: "-14deg" }],
     },
-    plateWide: { height: "109%", width: "75%", left: "4%" },
+    plateWide: { top: "0%", height: "100%", width: "75%", left: "4%" },
     icedCoffee: {
       position: "absolute",
       height: "73%",
@@ -781,7 +798,7 @@ const useStyles = createThemedStyles(({ palette }) =>
       transform: [{ rotate: "11deg" }],
     },
     heroTitle: {
-      color: palette.onAction,
+      color: palette.ink,
       fontSize: 31,
       fontWeight: "900",
       letterSpacing: -1.2,
@@ -794,7 +811,7 @@ const useStyles = createThemedStyles(({ palette }) =>
     listContent: {
       alignSelf: "center",
       maxWidth: layout.storefront,
-      paddingBottom: 16,
+      paddingBottom: 90,
       paddingHorizontal: layout.gutter,
       width: "100%",
     },
@@ -805,7 +822,7 @@ const useStyles = createThemedStyles(({ palette }) =>
       minWidth: 0,
       alignItems: "center",
       backgroundColor: palette.ground,
-      borderRadius: radius.md,
+      borderRadius: radius.circle,
       borderColor: palette.line,
       borderWidth: 1,
       flexDirection: "row",
@@ -819,7 +836,7 @@ const useStyles = createThemedStyles(({ palette }) =>
       height: 50,
       alignItems: "center",
       justifyContent: "center",
-      borderRadius: radius.square,
+      borderRadius: radius.circle,
       backgroundColor: palette.surface,
       borderWidth: 1,
       borderColor: palette.line,

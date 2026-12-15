@@ -27,6 +27,7 @@ const deliver = createQuestAlertDelivery({
           orderId: alert.orderId,
           canteenId: alert.canteenId,
           type: "NEW_QUEST",
+          recipientId: userId,
           url: "/quests",
         },
         sound: "default",

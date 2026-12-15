@@ -23,13 +23,14 @@ import { Feather } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { RouterOutputs } from "~/utils/api";
+import { BaoLauncher } from "~/components/app/BaoLauncher";
+import { CampusSky } from "~/components/app/CampusSky";
 import {
   BaoThumbnail,
   DeliveryArt,
   orderPose,
 } from "~/components/app/DeliveryArt";
 import { MotionPressable } from "~/components/app/MotionPressable";
-import { NightSky } from "~/components/app/NightSky";
 import { ShellHeader } from "~/components/app/ShellHeader";
 import { useSkeletonPulse } from "~/components/app/skeleton";
 import {
@@ -140,7 +141,7 @@ export default function OrdersTab() {
       <View style={styles.controls}>
         {!landscape ? (
           <View style={styles.hero}>
-            <NightSky />
+            <CampusSky />
             <View style={styles.heroCopy}>
               <Text accessibilityRole="header" style={styles.heroTitle}>
                 Your orders
@@ -259,6 +260,7 @@ export default function OrdersTab() {
           showsVerticalScrollIndicator={false}
         />
       </Animated.View>
+      <BaoLauncher />
     </SafeAreaView>
   );
 }
@@ -458,9 +460,11 @@ const useStyles = createThemedStyles(({ colors }) =>
       fontVariant: ["tabular-nums"],
     },
     card: {
-      backgroundColor: colors.bg,
+      backgroundColor: colors.panel,
       borderColor: colors.border,
-      borderBottomWidth: 1,
+      borderRadius: radius.xl,
+      borderWidth: 1,
+      paddingHorizontal: 14,
       gap: 9,
       marginBottom: 10,
       paddingVertical: 15,
@@ -509,23 +513,26 @@ const useStyles = createThemedStyles(({ colors }) =>
       fontVariant: ["tabular-nums"],
     },
     filterIndicator: {
-      backgroundColor: colors.accent,
-      bottom: 0,
-      height: 3,
+      backgroundColor: colors.panel,
+      borderRadius: radius.circle,
+      top: 3,
+      bottom: 3,
+      borderWidth: 1,
+      borderColor: colors.border,
       left: 0,
       position: "absolute",
     },
     filterLabel: { color: colors.muted, fontSize: 14, fontWeight: "700" },
     filterLabelSelected: { color: colors.accent, fontWeight: "900" },
     filters: {
-      borderBottomColor: colors.border,
-      borderBottomWidth: 1,
+      backgroundColor: colors.primarySoft,
+      borderRadius: radius.circle,
       flexDirection: "row",
       position: "relative",
     },
     hero: {
       alignItems: "center",
-      backgroundColor: colors.night,
+      backgroundColor: colors.primarySoft,
       overflow: "hidden",
       borderRadius: radius.xl,
       flexDirection: "row",
@@ -535,17 +542,18 @@ const useStyles = createThemedStyles(({ colors }) =>
       paddingVertical: 10,
     },
     heroCopy: { flex: 1, gap: 3, minWidth: 0 },
-    heroSubtitle: { color: colors.onActionMuted, fontSize: 13, lineHeight: 18 },
+    heroSubtitle: { color: colors.muted, fontSize: 13, lineHeight: 18 },
     heroTitle: {
-      color: colors.white,
+      color: colors.text,
       fontSize: 23,
       fontWeight: "900",
       letterSpacing: -0.6,
     },
     listContent: {
+      paddingTop: 10,
       alignSelf: "center",
       maxWidth: layout.detail,
-      paddingBottom: 18,
+      paddingBottom: 90,
       paddingHorizontal: layout.gutter,
       width: "100%",
     },

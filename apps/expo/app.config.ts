@@ -29,13 +29,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   android: {
     package: "com.campdeliver.app",
-    versionCode: Number(process.env.CAMPDELIVER_ANDROID_VERSION_CODE ?? 67),
+    versionCode: Number(process.env.CAMPDELIVER_ANDROID_VERSION_CODE ?? 70),
     googleServicesFile: "./google-services.json",
     permissions: ["android.permission.POST_NOTIFICATIONS"],
     adaptiveIcon: {
       foregroundImage: "./assets/brand/bao-adaptive.png",
       monochromeImage: "./assets/brand/bao-monochrome.png",
-      backgroundColor: "#ECECFF",
+      backgroundColor: "#EDF7FF",
     },
     edgeToEdgeEnabled: true,
   },
@@ -71,10 +71,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       "expo-splash-screen",
       {
-        backgroundColor: "#ECECFF",
+        backgroundColor: "#EDF7FF",
         image: "./assets/brand/bao.png",
         dark: {
-          backgroundColor: "#18181B",
+          backgroundColor: "#091A30",
           image: "./assets/brand/bao.png",
         },
       },
@@ -83,7 +83,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       "expo-location",
       {
         locationWhenInUsePermission:
-          "Allow CAmpDeliver to use your location for nearby quests, pickup eligibility, and live delivery tracking.",
+          "CampDeliver uses your location to check campus delivery coverage, confirm your drop-off, find nearby quests and track deliveries.",
         isAndroidBackgroundLocationEnabled: true,
         isAndroidForegroundServiceEnabled: true,
       },
@@ -92,7 +92,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       "expo-notifications",
       {
         icon: "./assets/brand/bao-notification.png",
-        color: "#5042C8",
+        color: "#2459B6",
         defaultChannel: "default",
         enableBackgroundRemoteNotifications: true,
       },

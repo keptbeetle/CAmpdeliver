@@ -70,6 +70,9 @@ function RootNavigator() {
           <Stack.Screen name="canteen/[id]" />
           <Stack.Screen name="checkout" />
           <Stack.Screen name="notifications" />
+          <Stack.Screen name="help" />
+          <Stack.Screen name="support" />
+          <Stack.Screen name="admin/support" />
           <Stack.Screen name="orders/[id]/status" />
           <Stack.Screen name="order/[id]/tracker" />
           <Stack.Screen name="order/[id]/chat" />

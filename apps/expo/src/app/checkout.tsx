@@ -18,6 +18,8 @@ import { useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { distanceMetres } from "@acme/api/delivery-eligibility";
+
 import {
   cartControlWidth,
   CartStepper,
@@ -31,6 +33,7 @@ import { useCart } from "~/components/cart/CartContext";
 import { locationService } from "~/platform/location";
 import { createThemedStyles } from "~/providers/AppearanceProvider";
 import { trpc } from "~/utils/api";
+import { checkCampusLocation } from "~/utils/campus-location";
 import { showAppAlert } from "~/utils/dialog";
 
 type CheckoutStage = "idle" | "locating" | "broadcasting";
@@ -104,35 +107,38 @@ export default function CheckoutScreen() {
 
     setStage("locating");
     try {
-      const permissionGranted =
-        await locationService.requestForegroundPermission();
-      if (!permissionGranted) {
+      // Signup is optional. Always check the actual drop-off before ordering.
+      const location = await checkCampusLocation(locationService);
+      if (location.status !== "inside") {
+        const messages = {
+          denied:
+            "Allow location access in settings to confirm your campus drop-off.",
+          unavailable:
+            "Turn on location services and try again in an open area.",
+          uncertain:
+            "We couldn’t confirm your drop-off. Enable precise location and try again.",
+          outside:
+            "We deliver only on the IIITDMJ campus. Try again when you’re back.",
+        };
         showAppAlert(
-          "Location is required",
-          "CAmpDeliver needs your current location to lock the delivery point for this order.",
+          location.status === "outside"
+            ? "You’re outside the delivery area"
+            : "Check your location",
+          messages[location.status] + " Your items are still in the cart.",
         );
         return;
       }
-
-      const current = await locationService.getCurrentPosition({
-        highAccuracy: true,
-      });
-      const deliveryLatitude = current.latitude;
-      const deliveryLongitude = current.longitude;
+      const { latitude: deliveryLatitude, longitude: deliveryLongitude } =
+        location.point;
 
       let nearest: NearestLandmark | null = null;
       for (const landmark of landmarks ?? []) {
-        const toRad = (value: number) => (value * Math.PI) / 180;
-        const radius = 6371e3;
-        const deltaLatitude = toRad(landmark.latitude - deliveryLatitude);
-        const deltaLongitude = toRad(landmark.longitude - deliveryLongitude);
-        const a =
-          Math.sin(deltaLatitude / 2) ** 2 +
-          Math.cos(toRad(deliveryLatitude)) *
-            Math.cos(toRad(landmark.latitude)) *
-            Math.sin(deltaLongitude / 2) ** 2;
-        const distance =
-          radius * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        const distance = distanceMetres(
+          deliveryLatitude,
+          deliveryLongitude,
+          landmark.latitude,
+          landmark.longitude,
+        );
 
         if (!nearest || distance < nearest.distance) {
           nearest = {
@@ -330,8 +336,8 @@ export default function CheckoutScreen() {
                           Auto GPS Location
                         </Text>
                         <Text style={styles.noticeText}>
-                          We’ll use your current location as the drop-off point
-                          when you place your order.
+                          We’ll check that your current drop-off is within the
+                          IIITDMJ delivery area when you place your order.
                         </Text>
                       </View>
                     </View>
@@ -626,7 +632,7 @@ const useStyles = createThemedStyles(({ palette }) =>
   StyleSheet.create({
     backButton: {
       backgroundColor: palette.soft,
-      borderRadius: radius.square,
+      borderRadius: radius.lg,
       alignItems: "center",
       height: 48,
       justifyContent: "center",
@@ -686,6 +692,7 @@ const useStyles = createThemedStyles(({ palette }) =>
       paddingHorizontal: 16,
     },
     emptyCart: {
+      borderRadius: radius.xl,
       alignItems: "center",
       backgroundColor: palette.surface,
       borderColor: palette.line,
@@ -852,6 +859,7 @@ const useStyles = createThemedStyles(({ palette }) =>
     },
     placeCopy: { flex: 1, gap: 3, minWidth: 0 },
     placePlaceholder: {
+      borderRadius: radius.lg,
       backgroundColor: palette.soft,
       borderColor: palette.line,
       borderWidth: 1,
@@ -866,10 +874,13 @@ const useStyles = createThemedStyles(({ palette }) =>
     pressed: { opacity: 0.8 },
     root: { backgroundColor: palette.background, flex: 1 },
     section: {
-      borderTopColor: palette.line,
-      borderTopWidth: 1,
+      backgroundColor: palette.surface,
+      borderColor: palette.line,
+      borderWidth: 1,
+      borderRadius: radius.xl,
       gap: 12,
-      paddingVertical: 16,
+      marginTop: 12,
+      padding: 14,
     },
     sectionHeading: { alignItems: "center", flexDirection: "row", gap: 9 },
     sectionIcon: {

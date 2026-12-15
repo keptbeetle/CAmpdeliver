@@ -37,6 +37,7 @@ export function PermissionOnboardingManager() {
     let cancelled = false;
     const timer = setTimeout(() => {
       void (async () => {
+        // Location is optional at signup. Only ask again during a location-dependent action.
         await ensureAndroidNotificationChannel();
         const notificationState = await Notifications.getPermissionsAsync();
         const notificationPermission =
@@ -60,34 +61,13 @@ export function PermissionOnboardingManager() {
               error,
             );
           }
+          return;
         }
-
-        const locationState = await Location.getForegroundPermissionsAsync();
-        const locationPermission =
-          locationState.status === Location.PermissionStatus.GRANTED
-            ? locationState
-            : await Location.requestForegroundPermissionsAsync();
-        // Cleanup can run while the Android permission sheet is awaiting input.
-        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-        if (cancelled) return;
-
-        const missing: string[] = [];
-        if (
-          notificationPermission.status !==
-          Notifications.PermissionStatus.GRANTED
-        ) {
-          missing.push("notifications");
-        }
-        if (locationPermission.status !== Location.PermissionStatus.GRANTED) {
-          missing.push("location");
-        }
-        if (missing.length === 0) return;
 
         confirmAppAction({
-          title: "Enable app permissions",
-          message: `CAmpDeliver needs ${missing.join(
-            " and ",
-          )} for live quest alerts, pickup eligibility, and delivery tracking. You can enable them in Android settings.`,
+          title: "Enable notifications",
+          message:
+            "Turn on notifications in Android settings for order updates and nearby quest alerts.",
           cancelLabel: "Not now",
           confirmLabel: "Open settings",
           onConfirm: () => {

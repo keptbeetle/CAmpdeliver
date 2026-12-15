@@ -3,6 +3,7 @@ import type { InboxItem } from "./inbox";
 // Order status pushes are already represented by myOrders. Only retain
 // additional events, with no notification text, URLs or payment details.
 const extraAlerts = {
+  CANTEEN_AVAILABLE: ["canteen", "A canteen is now available"],
   NEW_QUEST: ["quest", "Nearby quest alert"],
   ADMIN_PAYMENT_REVIEW: ["admin", "Payment verification needed"],
   ADMIN_SETTLEMENT_REVIEW: ["admin", "Settlement review requested"],
@@ -64,6 +65,18 @@ export function mergeDeviceAlerts(
   const questTimes = { ...nearby };
   for (const [type, orderId, at] of stored) {
     const [kind, title] = extraAlerts[type];
+    if (kind === "canteen") {
+      result.push({
+        kind,
+        title,
+        orderId,
+        id: "canteen." + orderId + "." + at,
+        at,
+        detail: "Browse campus menus",
+        status: "",
+      });
+      continue;
+    }
     if (kind === "quest") {
       if (at > now - 7200000) questTimes[orderId] = at;
       continue;

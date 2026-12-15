@@ -2,16 +2,26 @@
 
 import { useEffect } from "react";
 import L from "leaflet";
-import { MapContainer, TileLayer, Marker, useMapEvents, Circle } from "react-leaflet";
+import {
+  Circle,
+  MapContainer,
+  Marker,
+  TileLayer,
+  useMapEvents,
+} from "react-leaflet";
+
 import "leaflet/dist/leaflet.css";
 
 // Fix Leaflet marker icon issue with Next.js/Webpack
 // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access
 delete (L.Icon.Default.prototype as any)._getIconUrl;
 L.Icon.Default.mergeOptions({
-  iconRetinaUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png",
-  iconUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png",
-  shadowUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png",
+  iconRetinaUrl:
+    "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png",
+  iconUrl:
+    "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png",
+  shadowUrl:
+    "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png",
 });
 
 interface LandmarkMapProps {
@@ -34,13 +44,21 @@ function LocationMarker({
   });
 
   useEffect(() => {
-    map.flyTo([latitude, longitude], map.getZoom());
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      map.setView([latitude, longitude], map.getZoom(), { animate: false });
+    } else {
+      map.flyTo([latitude, longitude], map.getZoom());
+    }
   }, [latitude, longitude, map]);
 
   return (
     <>
       <Marker position={[latitude, longitude]} />
-      <Circle center={[latitude, longitude]} radius={radius} pathOptions={{ color: '#3b82f6', fillColor: '#3b82f6', fillOpacity: 0.2 }} />
+      <Circle
+        center={[latitude, longitude]}
+        radius={radius}
+        pathOptions={{ color: "#19603c", fillOpacity: 0.2 }}
+      />
     </>
   );
 }
@@ -52,7 +70,7 @@ export default function LandmarkMap({
   onLocationChange,
 }: LandmarkMapProps) {
   return (
-    <div className="h-full w-full overflow-hidden rounded-xl border border-white/10 relative z-0">
+    <div className="border-border relative z-0 h-full w-full overflow-hidden rounded-xl border">
       <MapContainer
         center={[latitude, longitude]}
         zoom={16}
@@ -61,7 +79,7 @@ export default function LandmarkMap({
       >
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-          url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+          url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
         />
         <LocationMarker
           latitude={latitude}

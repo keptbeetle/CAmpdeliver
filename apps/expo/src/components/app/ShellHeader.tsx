@@ -310,6 +310,12 @@ export function ShellHeader({
               <Text style={styles.groupLabel}>Quick navigation</Text>
               <View style={styles.linkGroup}>
                 <DrawerLink
+                  icon="message-circle"
+                  label="Ask Bao"
+                  helper="Find food, get help or contact an admin"
+                  onPress={() => closeAndGo("/help")}
+                />
+                <DrawerLink
                   icon="package"
                   label="Orders"
                   helper="Current and completed deliveries"
@@ -332,6 +338,12 @@ export function ShellHeader({
               {isAdmin ? (
                 <View style={styles.adminGroup}>
                   <Text style={styles.groupLabel}>Administration</Text>
+                  <DrawerLink
+                    icon="inbox"
+                    label="Student support"
+                    helper="Read reports and reply to students"
+                    onPress={() => closeAndGo("/admin/support")}
+                  />
                   <DrawerLink
                     icon="credit-card"
                     label="Order operations"
@@ -498,6 +510,8 @@ const useStyles = createThemedStyles(({ colors }) =>
       opacity: 0.55,
     },
     drawer: {
+      borderTopLeftRadius: radius.xl,
+      borderBottomLeftRadius: radius.xl,
       backgroundColor: colors.bgElevated,
       borderLeftColor: colors.border,
       borderLeftWidth: 1,
@@ -586,7 +600,7 @@ const useStyles = createThemedStyles(({ colors }) =>
     },
     iconButton: {
       backgroundColor: colors.bgElevated,
-      borderRadius: radius.square,
+      borderRadius: radius.lg,
       alignItems: "center",
       height: 48,
       justifyContent: "center",

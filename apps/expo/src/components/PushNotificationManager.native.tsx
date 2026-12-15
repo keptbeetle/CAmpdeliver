@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
 import { AppState } from "react-native";
 import * as Notifications from "expo-notifications";
-import { useRouter } from "expo-router";
-import { useMutation } from "@tanstack/react-query";
+import { useNavigationContainerRef, usePathname, useRouter } from "expo-router";
+import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { authStorage } from "~/platform/auth-storage";
 import {
@@ -16,6 +16,7 @@ import {
   deviceAlertsKey,
   readDeviceAlerts,
 } from "~/utils/device-alerts";
+import { notificationRoute, validId } from "~/utils/notification-route";
 
 Notifications.setNotificationHandler({
   // eslint-disable-next-line @typescript-eslint/require-await
@@ -28,26 +29,16 @@ Notifications.setNotificationHandler({
   }),
 });
 
-interface NotificationData {
-  orderId?: string;
-  type?: string;
-  url?: string;
-}
-
 function notificationData(
   notification: Notifications.Notification,
-): NotificationData | undefined {
-  return notification.request.content.data as NotificationData | undefined;
+): Record<string, unknown> {
+  const payload: unknown = notification.request.content.data;
+  return payload && typeof payload === "object"
+    ? (payload as Record<string, unknown>)
+    : {};
 }
 
-function notificationRoute(response: Notifications.NotificationResponse) {
-  const data = notificationData(response.notification);
-
-  if (data?.url?.startsWith("/")) return data.url;
-  if (data?.orderId) return `/orders/${data.orderId}/status`;
-  return null;
-}
-
+let lastHandled = "";
 let saving = Promise.resolve();
 
 function refreshNotificationData(
@@ -55,7 +46,20 @@ function refreshNotificationData(
   userId: string,
 ) {
   const data = notificationData(notification);
-  const event = deviceAlert(data?.type, data?.orderId, notification.date);
+  if (data.recipientId && data.recipientId !== userId) return;
+  const home = notificationRoute(data, false) === "/";
+  const event = deviceAlert(
+    home && data.type !== "CANTEEN_UNAVAILABLE"
+      ? "CANTEEN_AVAILABLE"
+      : data.type,
+    home ? data.canteenId : data.orderId,
+    notification.date,
+  );
+  if (home)
+    void queryClient.invalidateQueries({ queryKey: trpc.canteen.pathKey() });
+  if (data.type === "SUPPORT_REPLY" || data.type === "ADMIN_SUPPORT") {
+    void queryClient.invalidateQueries({ queryKey: trpc.support.pathKey() });
+  }
   if (event) {
     const key = deviceAlertsKey(userId);
     saving = saving
@@ -74,12 +78,15 @@ function refreshNotificationData(
         console.warn("Could not save the notification to the inbox."),
       );
   }
-  if (data?.type === "NEW_QUEST") {
+  if (notificationRoute(data, false) === "/quests") {
     void queryClient.invalidateQueries({
       queryKey: trpc.order.availableQuests.queryKey(),
     });
   }
-  if (data?.orderId) {
+  if (validId(data.orderId)) {
+    void queryClient.invalidateQueries({
+      queryKey: trpc.chat.getMessages.queryKey({ orderId: data.orderId }),
+    });
     void queryClient.invalidateQueries({
       queryKey: trpc.order.myOrders.queryKey(),
     });
@@ -92,15 +99,41 @@ export function PushNotificationManager() {
   const { mutateAsync: updatePushToken } = useMutation(
     trpc.auth.updatePushToken.mutationOptions(),
   );
+  const path = usePathname();
+  const navigation = useNavigationContainerRef();
+  const profile = useQuery({
+    ...trpc.auth.getMyProfile.queryOptions(),
+    enabled: Boolean(session) && !isLoading,
+  });
   const latestToken = useRef<string | null>(null);
 
   useEffect(() => {
     if (isLoading || !session) return;
 
+    let active = true;
     const navigate = (response: Notifications.NotificationResponse) => {
-      refreshNotificationData(response.notification, session.user.id);
-      const route = notificationRoute(response);
-      if (route) router.push(route as never);
+      // Expo retains the last tap while the protected stack / login restores.
+      if (
+        !active ||
+        !navigation.isReady() ||
+        path === "/auth" ||
+        profile.isPending
+      )
+        return;
+      const notification = response.notification;
+      const key = [
+        notification.request.identifier,
+        notification.date,
+        response.actionIdentifier,
+      ].join(":");
+      if (lastHandled === key) return;
+      lastHandled = key;
+      Notifications.clearLastNotificationResponse();
+      const data = notificationData(notification);
+      if (data.recipientId && data.recipientId !== session.user.id) return;
+      refreshNotificationData(notification, session.user.id);
+      const route = notificationRoute(data, profile.data?.role === "ADMIN");
+      if (path !== route) router.navigate(route as never);
     };
 
     const receivedSubscription = Notifications.addNotificationReceivedListener(
@@ -108,19 +141,31 @@ export function PushNotificationManager() {
     );
     const responseSubscription =
       Notifications.addNotificationResponseReceivedListener(navigate);
-    let active = true;
-    void Notifications.getLastNotificationResponseAsync().then((response) => {
-      if (!active || !response) return;
-      navigate(response);
-      Notifications.clearLastNotificationResponse();
-    });
+    const checkTap = () => {
+      void Notifications.getLastNotificationResponseAsync()
+        .then((response) => {
+          if (response) navigate(response);
+        })
+        .catch(() => console.warn("Could not read the last notification tap."));
+    };
+    const unsubscribe = navigation.addListener("ready", checkTap);
+    if (navigation.isReady()) checkTap();
 
     return () => {
       active = false;
+      unsubscribe();
       receivedSubscription.remove();
       responseSubscription.remove();
     };
-  }, [isLoading, router, session]);
+  }, [
+    isLoading,
+    router,
+    session,
+    navigation,
+    path,
+    profile.data?.role,
+    profile.isPending,
+  ]);
 
   useEffect(() => {
     if (isLoading || !session) {

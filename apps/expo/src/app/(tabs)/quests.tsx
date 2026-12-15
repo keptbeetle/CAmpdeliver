@@ -8,8 +8,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { RouterOutputs } from "~/utils/api";
 import { ActiveOrderBar } from "~/components/app/ActiveOrderBar";
+import { BaoLauncher } from "~/components/app/BaoLauncher";
+import { CampusSky } from "~/components/app/CampusSky";
 import { DeliveryArt } from "~/components/app/DeliveryArt";
-import { NightSky } from "~/components/app/NightSky";
 import { ShellHeader } from "~/components/app/ShellHeader";
 import { SkeletonBlock, useSkeletonPulse } from "~/components/app/skeleton";
 import { formatCurrency, layout, radius } from "~/components/app/theme";
@@ -188,125 +189,130 @@ export default function QuestsTab() {
   return (
     <SafeAreaView style={styles.root} edges={["top"]}>
       <ShellHeader title="Quests" subtitle="Delivery requests near you" />
-      <FlatList
-        data={quests ?? []}
-        keyExtractor={(item) => item.id}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={colors.primary}
-            colors={[colors.primary]}
-          />
-        }
-        ListHeaderComponent={
-          <>
-            <MotionView style={styles.hero}>
-              <NightSky />
-              <View style={styles.heroCopy}>
-                <Text accessibilityRole="header" style={styles.heroTitle}>
-                  Nearby quests
-                </Text>
-                <Text style={styles.heroSubtitle}>
-                  Earn a delivery fee on your next canteen run.
-                </Text>
-              </View>
-              <DeliveryArt pose="ride" width={94} />
-            </MotionView>
-
-            <DeliveryAvailabilityCard />
-
-            {paymentConfig.data?.databaseReady === false ? (
-              <InlineNotice
-                icon="database"
-                tone="warning"
-                title="Payment upgrade pending"
-                copy="You are connected to CAmpDeliver, but quest acceptance is paused until the server database migration is applied."
-              />
-            ) : null}
-
-            {locationState.status === "loading" ? (
-              <InlineNotice
-                icon="crosshair"
-                title="Checking your pickup area"
-                copy="Reading your current location to find nearby canteen quests."
-              />
-            ) : locationState.status === "ready" ? (
-              <InlineNotice
-                tone="success"
-                icon="map-pin"
-                title="Location ready"
-                copy="Quest availability refreshes automatically while this screen is open."
-              />
-            ) : null}
-
-            {locationState.status === "ready" ? (
-              <View style={styles.sectionHeader}>
-                <View>
-                  <Text style={styles.sectionEyebrow}>AVAILABLE NOW</Text>
-                  <Text style={styles.sectionTitle}>Pickup requests</Text>
+      <View style={{ flex: 1 }}>
+        <FlatList
+          data={quests ?? []}
+          keyExtractor={(item) => item.id}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor={colors.primary}
+              colors={[colors.primary]}
+            />
+          }
+          ListHeaderComponent={
+            <>
+              <MotionView style={styles.hero}>
+                <CampusSky />
+                <View style={styles.heroCopy}>
+                  <Text accessibilityRole="header" style={styles.heroTitle}>
+                    Nearby quests
+                  </Text>
+                  <Text style={styles.heroSubtitle}>
+                    Earn a delivery fee on your next canteen run.
+                  </Text>
                 </View>
-                {!isLoading && !isError ? (
-                  <View style={styles.countPill}>
-                    <Text style={styles.countText}>{quests?.length ?? 0}</Text>
+                <DeliveryArt pose="ride" width={94} />
+              </MotionView>
+
+              <DeliveryAvailabilityCard />
+
+              {paymentConfig.data?.databaseReady === false ? (
+                <InlineNotice
+                  icon="database"
+                  tone="warning"
+                  title="Payment upgrade pending"
+                  copy="You are connected to CAmpDeliver, but quest acceptance is paused until the server database migration is applied."
+                />
+              ) : null}
+
+              {locationState.status === "loading" ? (
+                <InlineNotice
+                  icon="crosshair"
+                  title="Checking your pickup area"
+                  copy="Reading your current location to find nearby canteen quests."
+                />
+              ) : locationState.status === "ready" ? (
+                <InlineNotice
+                  tone="success"
+                  icon="map-pin"
+                  title="Location ready"
+                  copy="Quest availability refreshes automatically while this screen is open."
+                />
+              ) : null}
+
+              {locationState.status === "ready" ? (
+                <View style={styles.sectionHeader}>
+                  <View>
+                    <Text style={styles.sectionEyebrow}>AVAILABLE NOW</Text>
+                    <Text style={styles.sectionTitle}>Pickup requests</Text>
                   </View>
-                ) : null}
-              </View>
-            ) : null}
-          </>
-        }
-        ListEmptyComponent={
-          paymentConfig.isLoading ? (
-            <QuestSkeleton />
-          ) : paymentConfig.data?.databaseReady === false ? (
-            <EmptyState
-              icon="database"
-              title="Quest delivery is temporarily paused"
-              copy="The app and backend are online. This build is waiting for the direct Pay on Delivery database migration before students can accept new quests."
-            />
-          ) : locationState.status === "loading" ? (
-            <QuestSkeleton />
-          ) : locationState.status === "error" ? (
-            <EmptyState
-              icon="map-pin"
-              title="Location is unavailable"
-              copy={locationState.message}
-              actionLabel="Try location again"
-              onAction={() => void loadLocation()}
-            />
-          ) : isLoading ? (
-            <QuestSkeleton />
-          ) : isError ? (
-            <EmptyState
-              icon="wifi-off"
-              title="Quests could not be refreshed"
-              copy="Check your connection and retry. Existing accepted orders remain in My Orders."
-              actionLabel="Retry"
-              onAction={() => void refetch()}
-            />
-          ) : (
-            <EmptyState
-              icon="navigation"
-              title="No active quests nearby"
-              copy="New orders will appear here when they are broadcast inside the canteen pickup radius."
-            />
-          )
-        }
-        renderItem={({ item, index }) => (
-          <MotionView delay={Math.min(index * 45, 200)}>
-            <QuestCard
-              quest={item}
-              accepting={acceptingOrderId === item.id}
-              disabled={Boolean(
-                acceptingOrderId && acceptingOrderId !== item.id,
-              )}
-              onAccept={() => void acceptQuest(item)}
-            />
-          </MotionView>
-        )}
-        contentContainerStyle={styles.listContent}
-        showsVerticalScrollIndicator={false}
-      />
+                  {!isLoading && !isError ? (
+                    <View style={styles.countPill}>
+                      <Text style={styles.countText}>
+                        {quests?.length ?? 0}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+              ) : null}
+            </>
+          }
+          ListEmptyComponent={
+            paymentConfig.isLoading ? (
+              <QuestSkeleton />
+            ) : paymentConfig.data?.databaseReady === false ? (
+              <EmptyState
+                icon="database"
+                title="Quest delivery is temporarily paused"
+                copy="The app and backend are online. This build is waiting for the direct Pay on Delivery database migration before students can accept new quests."
+              />
+            ) : locationState.status === "loading" ? (
+              <QuestSkeleton />
+            ) : locationState.status === "error" ? (
+              <EmptyState
+                icon="map-pin"
+                title="Location is unavailable"
+                copy={locationState.message}
+                actionLabel="Try location again"
+                onAction={() => void loadLocation()}
+              />
+            ) : isLoading ? (
+              <QuestSkeleton />
+            ) : isError ? (
+              <EmptyState
+                icon="wifi-off"
+                title="Quests could not be refreshed"
+                copy="Check your connection and retry. Existing accepted orders remain in My Orders."
+                actionLabel="Retry"
+                onAction={() => void refetch()}
+              />
+            ) : (
+              <EmptyState
+                icon="navigation"
+                title="No active quests nearby"
+                copy="New orders will appear here when they are broadcast inside the canteen pickup radius."
+              />
+            )
+          }
+          renderItem={({ item, index }) => (
+            <MotionView delay={Math.min(index * 45, 200)}>
+              <QuestCard
+                quest={item}
+                accepting={acceptingOrderId === item.id}
+                disabled={Boolean(
+                  acceptingOrderId && acceptingOrderId !== item.id,
+                )}
+                onAccept={() => void acceptQuest(item)}
+              />
+            </MotionView>
+          )}
+          contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
+        />
+        <BaoLauncher />
+      </View>
       <ActiveOrderBar />
     </SafeAreaView>
   );
@@ -425,7 +431,9 @@ const useStyles = createThemedStyles(({ colors }) =>
     card: {
       backgroundColor: colors.panel,
       borderColor: colors.border,
-      borderBottomWidth: 1,
+      borderWidth: 1,
+      borderRadius: radius.xl,
+      paddingHorizontal: 14,
       gap: 13,
       marginBottom: 12,
       paddingVertical: 15,
@@ -481,7 +489,7 @@ const useStyles = createThemedStyles(({ colors }) =>
     },
     hero: {
       alignItems: "center",
-      backgroundColor: colors.night,
+      backgroundColor: colors.primarySoft,
       overflow: "hidden",
       borderRadius: radius.xl,
       flexDirection: "row",
@@ -494,13 +502,13 @@ const useStyles = createThemedStyles(({ colors }) =>
       flex: 1,
     },
     heroSubtitle: {
-      color: colors.onActionMuted,
+      color: colors.muted,
       fontSize: 14,
       lineHeight: 20,
       marginTop: 4,
     },
     heroTitle: {
-      color: colors.white,
+      color: colors.text,
       fontSize: 25,
       fontWeight: "900",
       marginTop: 2,
@@ -519,7 +527,7 @@ const useStyles = createThemedStyles(({ colors }) =>
     listContent: {
       alignSelf: "center",
       maxWidth: layout.detail,
-      paddingBottom: 18,
+      paddingBottom: 90,
       paddingHorizontal: layout.gutter,
       paddingTop: 16,
       width: "100%",
@@ -555,7 +563,9 @@ const useStyles = createThemedStyles(({ colors }) =>
     skeletonCard: {
       backgroundColor: colors.panel,
       borderColor: colors.border,
-      borderBottomWidth: 1,
+      borderWidth: 1,
+      borderRadius: radius.xl,
+      paddingHorizontal: 14,
       gap: 14,
       paddingVertical: 15,
     },

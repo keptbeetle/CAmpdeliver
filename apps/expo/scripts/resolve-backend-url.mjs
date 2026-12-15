@@ -3,7 +3,7 @@ import { pathToFileURL } from "node:url";
 
 const DEFAULT_PRODUCTION_API_URL = "https://c-ampdeliver-nextjs.vercel.app";
 const DEFAULT_HISTORY_LIMIT = 30;
-const DEFAULT_WAIT_MS = process.env.CI ? 180_000 : 0;
+const DEFAULT_WAIT_MS = process.env.CI ? 360_000 : 0;
 const POLL_INTERVAL_MS = 5_000;
 const BACKEND_PROBE_TIMEOUT_MS = 8_000;
 const BACKEND_PROBE_ATTEMPTS = 2;

@@ -5,7 +5,6 @@ import {
   Image,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   useWindowDimensions,
@@ -17,7 +16,9 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
+import { CampusSignup } from "~/components/app/CampusSignup";
 import { BaoThumbnail } from "~/components/app/DeliveryArt";
+import { MotionPressable } from "~/components/app/MotionPressable";
 import { fillPhoto, layout, radius, shadow } from "~/components/app/theme";
 import { Text, TextInput } from "~/components/app/Typography";
 import { AppButton, InlineNotice, LoadingState } from "~/components/app/ui";
@@ -65,8 +66,9 @@ export default function AuthScreen() {
   const [name, setName] = useState("");
   const [hostelName, setHostelName] = useState("");
   const [isSignUp, setIsSignUp] = useState(false);
+  const backToSignIn = useCallback(() => setIsSignUp(false), []);
   const [otpCode, setOtpCode] = useState("");
-  const [step, setStep] = useState<1 | 2>(1);
+  const [step, setStep] = useState<0 | 1 | 2>(0);
   const [timer, setTimer] = useState(0);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
@@ -106,7 +108,7 @@ export default function AuthScreen() {
       }
       if (profileState.data && !profileState.data.hasProfile) {
         setIsSignUp(true);
-        setStep(1);
+        setStep(0);
         void supabase.auth.signOut({ scope: "local" });
       }
     }, [
@@ -156,7 +158,7 @@ export default function AuthScreen() {
 
   const setError = (message: string) => {
     setAuthError(message);
-    triggerShake();
+    if (!reduceMotion) triggerShake();
   };
 
   const handleSignIn = async () => {
@@ -338,6 +340,10 @@ export default function AuthScreen() {
         />
       </View>
     );
+  }
+
+  if (isSignUp && step === 0) {
+    return <CampusSignup onContinue={() => setStep(1)} onBack={backToSignIn} />;
   }
 
   return (
@@ -556,10 +562,11 @@ export default function AuthScreen() {
                           ? `New code in ${formatTimer(timer)}`
                           : "You can request another code."}
                       </Text>
-                      <Pressable
+                      <MotionPressable
+                        accessibilityRole="button"
                         disabled={timer > 0 || authLoading}
                         onPress={() => void handleSendOtp()}
-                        style={styles.resendButton}
+                        contentStyle={styles.resendButton}
                       >
                         <Text
                           style={[
@@ -569,7 +576,7 @@ export default function AuthScreen() {
                         >
                           Resend
                         </Text>
-                      </Pressable>
+                      </MotionPressable>
                     </View>
                     {authError ? (
                       <InlineNotice
@@ -604,15 +611,14 @@ export default function AuthScreen() {
                       ? "Already have an account?"
                       : "New to CAmpDeliver?"}
                   </Text>
-                  <Pressable
+                  <MotionPressable
                     accessibilityRole="button"
-                    style={({ pressed }) => [
-                      styles.switchButton,
-                      pressed && styles.pressed,
-                    ]}
+                    disabled={authLoading}
+                    contentStyle={styles.switchButton}
+                    style={({ pressed }) => [pressed && styles.pressed]}
                     onPress={() => {
                       setIsSignUp((value) => !value);
-                      setStep(1);
+                      setStep(0);
                       setOtpCode("");
                       setAuthError(null);
                     }}
@@ -620,7 +626,7 @@ export default function AuthScreen() {
                     <Text style={styles.switchAction}>
                       {isSignUp ? "Sign In" : "Create Account"}
                     </Text>
-                  </Pressable>
+                  </MotionPressable>
                 </View>
               </Animated.View>
 
@@ -708,7 +714,7 @@ function Field({
           style={styles.input}
         />
         {secureTextEntry ? (
-          <Pressable
+          <MotionPressable
             accessibilityRole="button"
             accessibilityLabel={visible ? "Conceal entry" : "Reveal entry"}
             onPress={() => setVisible((current) => !current)}
@@ -719,7 +725,7 @@ function Field({
               size={17}
               color={colors.muted}
             />
-          </Pressable>
+          </MotionPressable>
         ) : null}
       </View>
     </View>
@@ -848,7 +854,11 @@ const useStyles = createThemedStyles(({ colors, palette }) =>
       paddingHorizontal: 14,
       textAlign: "center",
     },
-    resendButton: { padding: 6 },
+    resendButton: {
+      paddingHorizontal: 6,
+      minHeight: 48,
+      justifyContent: "center",
+    },
     resendRow: {
       alignItems: "center",
       flexDirection: "row",

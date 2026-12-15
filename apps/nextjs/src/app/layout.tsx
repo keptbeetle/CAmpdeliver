@@ -77,7 +77,7 @@ export default async function RootLayout(props: { children: React.ReactNode }) {
     >
       <body
         className={cn(
-          "min-h-screen font-sans antialiased selection:bg-blue-600 selection:text-white",
+          "campus-admin:bg-background campus-admin:text-foreground campus-admin:selection:bg-primary min-h-screen font-sans antialiased selection:bg-blue-600 selection:text-white",
           hasAppProfile
             ? "bg-zinc-950 text-white"
             : "bg-[#f4f9ff] text-slate-900",
@@ -90,7 +90,7 @@ export default async function RootLayout(props: { children: React.ReactNode }) {
             <CartProvider>
               <div
                 className={cn(
-                  "relative mx-auto flex min-h-screen w-full flex-col",
+                  "campus-admin:bg-background campus-admin:shadow-none relative mx-auto flex min-h-screen w-full flex-col",
                   hasAppProfile
                     ? "max-w-6xl bg-zinc-950 shadow-2xl"
                     : "max-w-none bg-[#f4f9ff]",

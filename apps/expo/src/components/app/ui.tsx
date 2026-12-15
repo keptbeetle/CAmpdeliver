@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
 import type { StyleProp, ViewStyle } from "react-native";
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 import Animated, { FadeInDown, ReduceMotion } from "react-native-reanimated";
 import { Feather } from "@expo/vector-icons";
 
 import { Text } from "~/components/app/Typography";
 import { createThemedStyles } from "~/providers/AppearanceProvider";
+import { DeliveryArt } from "./DeliveryArt";
+import { MotionPressable } from "./MotionPressable";
 import { Skeleton, SkeletonBlock } from "./skeleton";
 import { radius, statusLabels, statusTone } from "./theme";
 
@@ -40,17 +42,17 @@ export function LoadingState({
   const { styles } = useStyles();
 
   return (
-    <View style={[styles.stateCard, styles.loadingCard]}>
+    <MotionView style={[styles.stateCard, styles.loadingCard]}>
+      <DeliveryArt pose="search" width={96} />
       <Skeleton label={title}>
         <View style={styles.loadingShape}>
-          <SkeletonBlock height={38} width={38} />
           <SkeletonBlock height={12} width="65%" />
           <SkeletonBlock height={10} width="42%" />
         </View>
       </Skeleton>
       <Text style={styles.stateTitle}>{title}</Text>
       {copy ? <Text style={styles.stateCopy}>{copy}</Text> : null}
-    </View>
+    </MotionView>
   );
 }
 
@@ -205,18 +207,19 @@ export function AppButton({
         : colors.primaryStrong;
 
   return (
-    <Pressable
+    <MotionPressable
       accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ busy: loading, disabled: inactive }}
       testID={testID}
       disabled={inactive}
       onPress={onPress}
       style={({ pressed }) => [
-        styles.button,
-        toneStyle,
-        compact && styles.buttonCompact,
-        inactive && styles.buttonDisabled,
+        compact && styles.compactWrap,
+        !loading && disabled && styles.buttonDisabled,
         pressed && !inactive && styles.buttonPressed,
       ]}
+      contentStyle={[styles.button, toneStyle, compact && styles.buttonCompact]}
     >
       {loading ? (
         <ActivityIndicator color={iconColor} size="small" />
@@ -226,7 +229,7 @@ export function AppButton({
       <Text style={[styles.buttonText, textStyle, { color: iconColor }]}>
         {label}
       </Text>
-    </Pressable>
+    </MotionPressable>
   );
 }
 
@@ -234,15 +237,15 @@ const useStyles = createThemedStyles(({ colors }) =>
   StyleSheet.create({
     button: {
       alignItems: "center",
-      borderRadius: radius.md,
+      borderRadius: radius.circle,
       flexDirection: "row",
       gap: 8,
       justifyContent: "center",
       minHeight: 50,
       paddingHorizontal: 18,
     },
+    compactWrap: { alignSelf: "center" },
     buttonCompact: {
-      alignSelf: "center",
       minHeight: 48,
       paddingHorizontal: 15,
     },
@@ -273,6 +276,8 @@ const useStyles = createThemedStyles(({ colors }) =>
       borderWidth: 1,
     },
     buttonText: {
+      flexShrink: 1,
+      textAlign: "center",
       fontSize: 14,
       fontWeight: "800",
     },
@@ -288,8 +293,9 @@ const useStyles = createThemedStyles(({ colors }) =>
       borderWidth: 1,
     },
     notice: {
+      borderRadius: radius.md,
       alignItems: "flex-start",
-      borderLeftWidth: 3,
+      borderWidth: 1,
       flexDirection: "row",
       gap: 10,
       padding: 13,
@@ -329,9 +335,10 @@ const useStyles = createThemedStyles(({ colors }) =>
       borderColor: "#F0C28F",
     },
     sectionCard: {
+      borderRadius: radius.xl,
       backgroundColor: colors.panel,
       borderColor: colors.border,
-      borderTopWidth: 1,
+      borderWidth: 1,
       padding: 16,
     },
     loadingCard: {
@@ -345,6 +352,7 @@ const useStyles = createThemedStyles(({ colors }) =>
       width: 176,
     },
     stateCard: {
+      borderRadius: radius.xl,
       alignItems: "center",
       backgroundColor: colors.panel,
       borderColor: colors.border,
@@ -378,7 +386,8 @@ const useStyles = createThemedStyles(({ colors }) =>
       textAlign: "center",
     },
     statusBadge: {
-      borderLeftWidth: 3,
+      borderRadius: radius.circle,
+      borderWidth: 1,
       paddingHorizontal: 9,
       paddingVertical: 5,
     },

@@ -286,6 +286,8 @@ const useStyles = createThemedStyles(({ colors, palette }) =>
       gap: 6,
     },
     header: {
+      borderBottomLeftRadius: radius.xl,
+      borderBottomRightRadius: radius.xl,
       alignItems: "center",
       backgroundColor: palette.hero,
       borderBottomColor: colors.border,

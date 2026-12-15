@@ -6,7 +6,18 @@ type Message = RouterOutputs["chat"]["getMessages"][number];
 export interface InboxItem {
   id: string;
   at: number;
-  kind: "order" | "chat" | "quest" | "issue" | "payment" | "admin" | "earnings";
+  kind:
+    | "canteen"
+    | "support"
+    | "adminSupport"
+    | "tracker"
+    | "order"
+    | "chat"
+    | "quest"
+    | "issue"
+    | "payment"
+    | "admin"
+    | "earnings";
   title: string;
   detail: string;
   orderId: string;

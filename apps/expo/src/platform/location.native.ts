@@ -7,6 +7,7 @@ export const locationService: LocationService = {
     const existing = await Location.getForegroundPermissionsAsync();
     if (existing.status === Location.PermissionStatus.GRANTED) return true;
 
+    if (!existing.canAskAgain) return false;
     const requested = await Location.requestForegroundPermissionsAsync();
     return requested.status === Location.PermissionStatus.GRANTED;
   },
@@ -19,10 +20,18 @@ export const locationService: LocationService = {
     const accuracy = highAccuracy
       ? Location.Accuracy.High
       : Location.Accuracy.Balanced;
-    const recent = await Location.getLastKnownPositionAsync({
-      maxAge: 10_000,
-      requiredAccuracy: highAccuracy ? 50 : 100,
-    });
+    if (
+      options?.requireFreshFix &&
+      !(await Location.hasServicesEnabledAsync())
+    ) {
+      throw new Error("Location services are turned off.");
+    }
+    const recent = options?.requireFreshFix
+      ? null
+      : await Location.getLastKnownPositionAsync({
+          maxAge: 10_000,
+          requiredAccuracy: highAccuracy ? 50 : 100,
+        });
     if (recent) {
       return {
         latitude: recent.coords.latitude,
@@ -33,16 +42,33 @@ export const locationService: LocationService = {
     return new Promise((resolve, reject) => {
       let settled = false;
       let subscription: Location.LocationSubscription | null = null;
+      const signal = options?.signal;
       const timeout = setTimeout(() => {
-        if (settled) return;
-        settled = true;
-        subscription?.remove();
-        reject(
+        fail(
           new Error(
             "Current location timed out. Move to an open area and try again.",
           ),
         );
       }, 10_000);
+      function finish() {
+        settled = true;
+        clearTimeout(timeout);
+        signal?.removeEventListener("abort", cancel);
+        subscription?.remove();
+      }
+      function fail(error: Error) {
+        if (settled) return;
+        finish();
+        reject(error);
+      }
+      function cancel() {
+        fail(new Error("Location check cancelled."));
+      }
+      if (signal?.aborted) {
+        cancel();
+        return;
+      }
+      signal?.addEventListener("abort", cancel);
 
       void Location.watchPositionAsync(
         {
@@ -52,12 +78,13 @@ export const locationService: LocationService = {
         },
         (location) => {
           if (settled) return;
-          settled = true;
-          clearTimeout(timeout);
-          subscription?.remove();
+          finish();
           resolve({
             latitude: location.coords.latitude,
             longitude: location.coords.longitude,
+            ...(options?.requireFreshFix && {
+              accuracy: location.coords.accuracy,
+            }),
           });
         },
       )
@@ -66,10 +93,7 @@ export const locationService: LocationService = {
           if (settled) subscription.remove();
         })
         .catch((error: unknown) => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timeout);
-          reject(
+          fail(
             error instanceof Error
               ? error
               : new Error("Unable to read location."),

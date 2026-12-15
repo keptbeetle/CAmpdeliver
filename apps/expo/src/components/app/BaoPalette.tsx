@@ -2,8 +2,8 @@ import { Platform } from "react-native";
 
 // Tint the entire animated group so independent props follow the same palette.
 export const baoTint = Platform.select({
-  web: { filter: "url(#bao-indigo)" },
-  android: { filter: "hue-rotate(86deg)" },
+  web: { filter: "url(#bao-cobalt)" },
+  android: { filter: "hue-rotate(57deg)" },
   default: {},
 });
 
@@ -17,9 +17,9 @@ export function BaoPalette() {
       style={{ position: "absolute" }}
     >
       <defs>
-        <filter id="bao-indigo" colorInterpolationFilters="sRGB">
+        <filter id="bao-cobalt" colorInterpolationFilters="sRGB">
           {/* Keep the gold props, blush and cream bun. Only the original
-              green ink, highlights and scenery get the indigo treatment. */}
+              green ink, highlights and scenery get the cobalt treatment. */}
           <feColorMatrix
             in="SourceGraphic"
             result="greens"
@@ -31,14 +31,14 @@ export function BaoPalette() {
           />
           <feColorMatrix
             in="SourceGraphic"
-            result="indigo"
+            result="cobalt"
             values="
-            .51 .49 0 0 0
-            .68 .32 0 0 0
-            -.71 .71 1 0 0
+            .84 .16 0 0 0
+            .31 .69 0 0 0
+            -.63 .63 1 0 0
             0 0 0 1 0"
           />
-          <feComposite in="indigo" in2="greens" operator="in" result="tint" />
+          <feComposite in="cobalt" in2="greens" operator="in" result="tint" />
           <feComposite
             in="SourceGraphic"
             in2="greens"
