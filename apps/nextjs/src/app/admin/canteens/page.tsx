@@ -7,6 +7,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { Button } from "@acme/ui/button";
 
+import type { Diet } from "~/app/_components/canteen/Diet";
+import { FoodLabel, FoodSelect } from "~/app/_components/canteen/Diet";
 import { useTRPC } from "~/trpc/react";
 import { AdminLoading, AdminMapLoading } from "../_components/AdminLoading";
 
@@ -78,24 +80,37 @@ export default function AdminCanteensPage() {
     }),
   );
 
+  function refreshMenu() {
+    return Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: trpc.menu.listByCanteen.queryKey(),
+      }),
+      queryClient.invalidateQueries({
+        queryKey: trpc.canteen.listActiveWithMenu.queryKey(),
+      }),
+    ]);
+  }
   const createMenu = useMutation(
-    trpc.menu.create.mutationOptions({
-      onSuccess: () =>
-        queryClient.invalidateQueries({
-          queryKey: trpc.menu.listByCanteen.queryKey(),
-        }),
-    }),
+    trpc.menu.create.mutationOptions({ onSuccess: refreshMenu }),
   );
-
   const updateMenu = useMutation(
-    trpc.menu.update.mutationOptions({
-      onSuccess: () =>
-        queryClient.invalidateQueries({
-          queryKey: trpc.menu.listByCanteen.queryKey(),
-        }),
-    }),
+    trpc.menu.update.mutationOptions({ onSuccess: refreshMenu }),
   );
-
+  const [newDiet, setNewDiet] = useState<Diet | null>(null);
+  function resetMenu() {
+    setNewMenuName("");
+    setNewMenuPrice("");
+    setNewDiet(null);
+    createMenu.reset();
+    updateMenu.reset();
+  }
+  const price = Math.round(Number(newMenuPrice) * 100);
+  const canAdd =
+    !!newMenuName.trim() &&
+    !!newDiet &&
+    Number.isSafeInteger(price) &&
+    price > 0 &&
+    !createMenu.isPending;
   if (isProfileLoading || (profile?.role === "ADMIN" && isListLoading)) {
     return <AdminLoading label="Loading canteens" />;
   }
@@ -111,15 +126,17 @@ export default function AdminCanteensPage() {
   };
 
   const handleAddMenu = () => {
-    if (!selectedCanteenId || !newMenuName || !newMenuPrice) return;
-    createMenu.mutate({
-      canteenId: selectedCanteenId,
-      name: newMenuName,
-      price: Math.round(parseFloat(newMenuPrice) * 100), // convert to paise
-      isAvailable: true,
-    });
-    setNewMenuName("");
-    setNewMenuPrice("");
+    if (!selectedCanteenId || !canAdd) return;
+    createMenu.mutate(
+      {
+        canteenId: selectedCanteenId,
+        name: newMenuName.trim(),
+        price,
+        diet: newDiet,
+        isAvailable: true,
+      },
+      { onSuccess: resetMenu },
+    );
   };
 
   return (
@@ -144,6 +161,7 @@ export default function AdminCanteensPage() {
 
           <Button
             onClick={() => {
+              resetMenu();
               setSelectedCanteenId(null);
               setFormData({
                 name: "",
@@ -166,6 +184,7 @@ export default function AdminCanteensPage() {
                 aria-pressed={selectedCanteenId === c.id}
                 className={`w-full cursor-pointer rounded-xl border p-3 text-left motion-safe:transition-colors ${selectedCanteenId === c.id ? "border-primary bg-accent" : "border-border hover:bg-muted"}`}
                 onClick={() => {
+                  if (c.id !== selectedCanteenId) resetMenu();
                   setSelectedCanteenId(c.id);
                   setFormData({
                     name: c.name,
@@ -306,10 +325,11 @@ export default function AdminCanteensPage() {
             <div className="border-border bg-card rounded-2xl border p-4 sm:p-5">
               <h2 className="mb-4 text-lg font-semibold">Menu Items</h2>
 
-              <div className="mb-4 flex gap-2">
+              <div className="mb-4 flex flex-wrap gap-2">
                 <input
                   type="text"
                   placeholder="Item Name"
+                  disabled={createMenu.isPending}
                   value={newMenuName}
                   onChange={(e) => setNewMenuName(e.target.value)}
                   className="border-input bg-background text-foreground focus-visible:outline-ring min-w-0 flex-1 rounded-md border p-2 focus-visible:outline-2"
@@ -317,11 +337,19 @@ export default function AdminCanteensPage() {
                 <input
                   type="number"
                   placeholder="Price (₹)"
+                  disabled={createMenu.isPending}
                   value={newMenuPrice}
                   onChange={(e) => setNewMenuPrice(e.target.value)}
                   className="border-input bg-background text-foreground focus-visible:outline-ring w-24 rounded-md border p-2 focus-visible:outline-2"
                 />
+                <FoodSelect
+                  label="New dish type"
+                  value={newDiet}
+                  onChange={setNewDiet}
+                  disabled={createMenu.isPending}
+                />
                 <Button
+                  disabled={!canAdd}
                   onClick={handleAddMenu}
                   className="bg-primary hover:bg-primary/90"
                 >
@@ -330,21 +358,36 @@ export default function AdminCanteensPage() {
               </div>
 
               <div className="space-y-2">
+                {(createMenu.isError || updateMenu.isError) && (
+                  <p role="alert">
+                    Couldn’t save this dish. Check its details and try again.
+                  </p>
+                )}
                 {menuItems?.map((item) => (
                   <div
                     key={item.id}
-                    className="border-border bg-card flex items-center justify-between rounded-lg border p-3"
+                    className="border-border bg-card flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3"
                   >
                     <div>
                       <div className="font-semibold">{item.name}</div>
+                      <FoodLabel diet={item.diet} />
                       <div className="text-muted-foreground text-sm">
                         ₹{(item.price / 100).toFixed(2)}
                       </div>
                     </div>
-                    <div className="flex items-center gap-4">
+                    <div className="flex flex-wrap items-center gap-4">
+                      <FoodSelect
+                        label={"Dish type for " + item.name}
+                        value={item.diet}
+                        disabled={updateMenu.isPending}
+                        onChange={(diet) =>
+                          updateMenu.mutate({ id: item.id, diet })
+                        }
+                      />
                       <label className="flex items-center gap-2 text-sm">
                         <input
                           type="checkbox"
+                          disabled={updateMenu.isPending}
                           checked={item.isAvailable}
                           onChange={(e) =>
                             updateMenu.mutate({

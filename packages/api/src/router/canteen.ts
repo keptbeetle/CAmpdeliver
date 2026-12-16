@@ -5,6 +5,7 @@ import { z } from "zod/v4";
 import { and, eq, isNotNull, sql } from "@acme/db";
 import { canteens, profiles } from "@acme/db/schema";
 
+import { feedMenu } from "../services/menu-diet";
 import { sendExpoPushNotifications } from "../services/push-notification";
 import { adminProcedure, protectedProcedure, publicProcedure } from "../trpc";
 
@@ -15,17 +16,20 @@ export const canteenRouter = {
       orderBy: (canteens, { desc }) => [desc(canteens.createdAt)],
     });
   }),
-  listActiveWithMenu: protectedProcedure.query(({ ctx }) => {
-    return ctx.db.query.canteens.findMany({
+  listActiveWithMenu: protectedProcedure.query(async ({ ctx }) => {
+    const rows = await ctx.db.query.canteens.findMany({
       where: eq(canteens.isActive, true),
       with: {
         menuItems: {
-          where: (menuItems, { eq }) => eq(menuItems.isAvailable, true),
           orderBy: (menuItems, { asc }) => [asc(menuItems.name)],
         },
       },
       orderBy: (canteens, { asc }) => [asc(canteens.name)],
     });
+    return rows.map(({ menuItems, ...canteen }) => ({
+      ...canteen,
+      ...feedMenu(menuItems),
+    }));
   }),
   listAll: adminProcedure.query(({ ctx }) => {
     return ctx.db.query.canteens.findMany({

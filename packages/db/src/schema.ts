@@ -193,6 +193,7 @@ export const menuItems = pgTable(
       .notNull(),
     name: text("name").notNull(),
     price: integer("price").notNull(),
+    diet: text("diet").$type<"veg" | "nonVeg">(),
     isAvailable: boolean("is_available").default(true).notNull(),
     createdAt: timestamp("created_at", { withTimezone: false })
       .defaultNow()
@@ -203,6 +204,7 @@ export const menuItems = pgTable(
       .$onUpdate(() => new Date()),
   },
   (table) => [
+    check("menu_items_diet_check", sql`${table.diet} in ('veg', 'nonVeg')`),
     check("menu_items_price_nonnegative", sql`${table.price} >= 0`),
     index("idx_menu_items_canteen_available").on(
       table.canteenId,
@@ -769,7 +771,9 @@ export const supportMessages = pgTable(
     senderId: uuid("sender_id")
       .notNull()
       .references(() => profiles.id, { onDelete: "cascade" }),
-    kind: text("kind").$type<"message" | "report" | "reply">().notNull(),
+    kind: text("kind")
+      .$type<"message" | "report" | "feedback" | "reply">()
+      .notNull(),
     message: text("message").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
@@ -793,7 +797,7 @@ export const supportMessages = pgTable(
     ),
     check(
       "support_messages_kind_check",
-      sql`${t.kind} in ('message','report','reply')`,
+      sql`${t.kind} in ('message','report','feedback','reply')`,
     ),
     check(
       "support_messages_message_check",

@@ -156,7 +156,7 @@ export const supportRouter = {
             admin
               ? and(
                   ne(messages.studentId, ctx.user.id),
-                  inArray(messages.kind, ["message", "report"]),
+                  inArray(messages.kind, ["message", "report", "feedback"]),
                 )
               : undefined,
           ),
@@ -179,7 +179,7 @@ export const supportRouter = {
             inArray(messages.id, input.ids),
             isNull(messages.readAt),
             input.studentId
-              ? inArray(messages.kind, ["message", "report"])
+              ? inArray(messages.kind, ["message", "report", "feedback"])
               : eq(messages.kind, "reply"),
           ),
         );
@@ -191,11 +191,17 @@ export const supportRouter = {
         id: z.string().uuid(),
         message: z.string().trim().min(1).max(1000),
         report: z.boolean().optional(),
+        feedback: z.boolean().optional(),
         orderId: z.string().uuid().optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
       const studentId = owner(ctx.profile, input.studentId);
+      if (input.feedback && (input.report || input.orderId || input.studentId))
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Feedback must be sent separately from reports and replies.",
+        });
       if (input.orderId && (!input.report || input.studentId))
         throw new TRPCError({
           code: "BAD_REQUEST",
@@ -205,7 +211,9 @@ export const supportRouter = {
         ? "reply"
         : input.report
           ? "report"
-          : "message";
+          : input.feedback
+            ? "feedback"
+            : "message";
       const result = await ctx.db.transaction(async (tx) => {
         await tx.execute(
           sql`select pg_advisory_xact_lock(hashtextextended(${studentId}, 2))`,
@@ -289,7 +297,9 @@ export const supportRouter = {
                           ? "Admin replied"
                           : kind === "report"
                             ? "New problem report"
-                            : "New support message",
+                            : kind === "feedback"
+                              ? "New app feedback"
+                              : "New support message",
                       body: "Open CampDeliver to read the conversation.",
                       data: {
                         type:
