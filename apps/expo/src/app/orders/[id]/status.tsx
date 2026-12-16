@@ -7,7 +7,6 @@ import {
 } from "react-native";
 import Animated, {
   cancelAnimation,
-  Easing,
   ReduceMotion,
   useAnimatedStyle,
   useReducedMotion,
@@ -26,6 +25,7 @@ import type { RouterOutputs } from "~/utils/api";
 import { FirstGuide } from "~/components/app/BaoGuide";
 import { MotionValue } from "~/components/app/cart-motion";
 import { OrderScene, useSceneWidth } from "~/components/app/DeliveryArt";
+import { badgeReveal, easeMove } from "~/components/app/motion";
 import { MotionPressable } from "~/components/app/MotionPressable";
 import { useSkeletonPulse } from "~/components/app/skeleton";
 import {
@@ -870,6 +870,7 @@ function TrackingCard({
   const { colors, palette, styles } = useStyles();
 
   const current = getMilestone(order.status);
+  const reduced = useReducedMotion();
   const completed =
     order.status === "DELIVERED" || order.status === "COMPLETED";
   const needsAttention =
@@ -899,8 +900,13 @@ function TrackingCard({
     <View style={styles.statusCard}>
       <View style={styles.statusIntro}>
         <View style={styles.statusTop}>
-          <View
-            style={[styles.statusBadge, { backgroundColor: statusSurface }]}
+          <Animated.View
+            key={order.status}
+            style={[
+              styles.statusBadge,
+              { backgroundColor: statusSurface },
+              !reduced && badgeReveal,
+            ]}
           >
             <Feather
               name={statusIcon}
@@ -911,7 +917,7 @@ function TrackingCard({
             <Text style={[styles.statusLabel, { color: statusColor }]}>
               {statusLabels[order.status] ?? order.status}
             </Text>
-          </View>
+          </Animated.View>
           {showMilestones ? (
             <Text style={styles.progressCaption}>
               Step {current + 1} of {milestones.length}
@@ -995,8 +1001,8 @@ function TrackingTimeline({
       reduceMotion
         ? percent
         : withTiming(percent, {
-            duration: 430,
-            easing: Easing.out(Easing.cubic),
+            duration: 260,
+            easing: easeMove,
             reduceMotion: ReduceMotion.System,
           }),
     );
@@ -1027,9 +1033,11 @@ function TrackingTimeline({
         const active = index === current && !completed;
         return (
           <View key={step.label} style={styles.step} aria-hidden>
-            <View
+            <Animated.View
+              key={done ? "done" : active ? "current" : "waiting"}
               style={[
                 styles.stepNode,
+                !reduceMotion && (active || done) && badgeReveal,
                 done && styles.stepDone,
                 active && styles.stepCurrent,
               ]}
@@ -1046,7 +1054,7 @@ function TrackingTimeline({
                 }
                 aria-hidden
               />
-            </View>
+            </Animated.View>
             <Text
               style={[
                 styles.stepLabel,

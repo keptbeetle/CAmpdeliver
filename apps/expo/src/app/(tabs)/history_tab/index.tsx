@@ -10,7 +10,6 @@ import {
 } from "react-native";
 import Animated, {
   cancelAnimation,
-  Easing,
   ReduceMotion,
   useAnimatedStyle,
   useReducedMotion,
@@ -30,6 +29,7 @@ import {
   DeliveryArt,
   orderPose,
 } from "~/components/app/DeliveryArt";
+import { easeMove, easeOut } from "~/components/app/motion";
 import { MotionPressable } from "~/components/app/MotionPressable";
 import { ShellHeader } from "~/components/app/ShellHeader";
 import { useSkeletonPulse } from "~/components/app/skeleton";
@@ -96,8 +96,8 @@ export default function OrdersTab() {
   const resultMotion = useAnimatedStyle(() => {
     const progress = reveal.get();
     return {
-      opacity: 0.64 + 0.36 * progress,
-      transform: [{ translateY: 6 * (1 - progress) }],
+      opacity: 0.8 + 0.2 * progress,
+      transform: [{ translateY: 4 * (1 - progress) }],
     };
   });
 
@@ -106,8 +106,8 @@ export default function OrdersTab() {
     reveal.set(0);
     reveal.set(
       withTiming(1, {
-        duration: 210,
-        easing: Easing.out(Easing.cubic),
+        duration: 140,
+        easing: easeOut,
         reduceMotion: ReduceMotion.System,
       }),
     );
@@ -287,8 +287,8 @@ function OrderFilters({
       reduceMotion
         ? index
         : withTiming(index, {
-            duration: 215,
-            easing: Easing.out(Easing.cubic),
+            duration: 150,
+            easing: easeMove,
             reduceMotion: ReduceMotion.System,
           }),
     );
@@ -410,10 +410,10 @@ function OrderCard({
 
   return (
     <MotionPressable
+      feedback="highlight"
       accessibilityRole="button"
       accessibilityLabel={`Open order ${shortId(order.id)}, ${order.canteenName}, ${statusLabels[order.status] ?? order.status}, ${totalLabel} ${formatCurrency(total)}`}
       onPress={onPress}
-      style={({ pressed }) => pressed && styles.pressed}
       contentStyle={styles.card}
     >
       <View style={styles.cardTop}>

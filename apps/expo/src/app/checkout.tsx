@@ -10,7 +10,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 import {
   SafeAreaView,
   useSafeAreaInsets,
@@ -27,6 +27,7 @@ import {
   CartStepper,
   MotionValue,
 } from "~/components/app/cart-motion";
+import { quickFade } from "~/components/app/motion";
 import { MotionPressable } from "~/components/app/MotionPressable";
 import { useSkeletonPulse } from "~/components/app/skeleton";
 import { formatCurrency, layout, radius } from "~/components/app/theme";
@@ -51,7 +52,6 @@ const issues = {
   unavailable: "Check your GPS or choose a point on the map.",
   uncertain: "The GPS reading is unclear. Try again or use a map pin.",
 };
-const amountReveal = FadeIn.duration(200).reduceMotion(ReduceMotion.System);
 
 export default function CheckoutScreen() {
   const { styles, palette } = useStyles();
@@ -240,7 +240,11 @@ export default function CheckoutScreen() {
             </View>
             {hasItems ? (
               <View style={styles.itemPill}>
-                <MotionValue value={itemCount} style={styles.itemPillText} />
+                <MotionValue
+                  amount={totalItems}
+                  value={itemCount}
+                  style={styles.itemPillText}
+                />
               </View>
             ) : null}
           </View>
@@ -307,6 +311,7 @@ export default function CheckoutScreen() {
                         <View style={styles.itemCopy}>
                           <Text style={styles.itemName}>{item.name}</Text>
                           <MotionValue
+                            amount={item.quantity}
                             value={formatCurrency(item.price * item.quantity)}
                             style={styles.itemPrice}
                           />
@@ -514,7 +519,7 @@ export default function CheckoutScreen() {
                         </View>
                       </View>
                     ) : paymentConfig && finalAmount !== null ? (
-                      <Animated.View entering={amountReveal}>
+                      <Animated.View entering={quickFade}>
                         <BillLine
                           label="Items"
                           value={formatCurrency(totalPrice)}
@@ -539,6 +544,7 @@ export default function CheckoutScreen() {
                             Pay on delivery total
                           </Text>
                           <MotionValue
+                            amount={finalAmount}
                             value={formatCurrency(finalAmount)}
                             style={styles.totalValue}
                           />
@@ -682,6 +688,7 @@ export default function CheckoutScreen() {
                     <View style={styles.placeAmountWrap}>
                       {finalAmount !== null ? (
                         <MotionValue
+                          amount={finalAmount}
                           value={formatCurrency(finalAmount)}
                           style={styles.placeAmount}
                         />

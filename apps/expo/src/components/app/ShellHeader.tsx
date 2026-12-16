@@ -8,11 +8,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import Animated, {
-  ReduceMotion,
-  useReducedMotion,
-  ZoomIn,
-} from "react-native-reanimated";
+import Animated, { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Constants from "expo-constants";
 import { useRouter } from "expo-router";
@@ -33,6 +29,8 @@ import { trpc } from "~/utils/api";
 import { supabase } from "~/utils/auth";
 import { confirmAppAction } from "~/utils/dialog";
 import { BaoThumbnail } from "./DeliveryArt";
+import { badgeReveal, cssEaseOut } from "./motion";
+import { MotionPressable } from "./MotionPressable";
 import { SwitchTrack } from "./SwitchTrack";
 import { layout, radius } from "./theme";
 
@@ -40,7 +38,14 @@ const release = (Constants.expoConfig?.version?.trim() ?? "1").replace(
   /\.0\.0$/,
   "",
 );
-const badgeEnter = ZoomIn.duration(180).reduceMotion(ReduceMotion.System);
+const drawerEnter = {
+  animationName: {
+    from: { transform: [{ translateX: 32 }], opacity: 0 },
+    to: { transform: [{ translateX: 0 }], opacity: 1 },
+  },
+  animationDuration: "220ms",
+  animationTimingFunction: cssEaseOut,
+};
 
 interface ShellHeaderProps {
   title?: string;
@@ -170,32 +175,32 @@ export function ShellHeader({
 
           {children}
           <View style={styles.actions}>
-            <Pressable
+            <MotionPressable
               accessibilityRole="button"
               accessibilityLabel={
                 unread ? `Notifications, ${unread} unread` : "Notifications"
               }
               accessibilityLiveRegion="polite"
               onPress={() => router.push("/notifications")}
-              style={({ pressed }) => [
-                styles.iconButton,
-                pressed && styles.pressed,
-              ]}
+              contentStyle={styles.iconButton}
             >
               <Feather name="bell" size={21} color={primary} aria-hidden />
               {unread > 0 ? (
                 <Animated.View
                   key={unread}
-                  entering={badgeEnter}
                   aria-hidden
-                  style={[styles.cartBadge, styles.unreadBadge]}
+                  style={[
+                    styles.cartBadge,
+                    styles.unreadBadge,
+                    !reduceMotion && badgeReveal,
+                  ]}
                 >
                   <Text style={styles.cartBadgeText}>{unread}</Text>
                 </Animated.View>
               ) : null}
-            </Pressable>
+            </MotionPressable>
             {storefront ? (
-              <Pressable
+              <MotionPressable
                 accessibilityRole="button"
                 accessibilityLabel={
                   totalItems
@@ -203,10 +208,7 @@ export function ShellHeader({
                     : "Open cart"
                 }
                 onPress={() => router.push("/checkout")}
-                style={({ pressed }) => [
-                  styles.iconButton,
-                  pressed && styles.pressed,
-                ]}
+                contentStyle={styles.iconButton}
               >
                 <Feather
                   name="shopping-bag"
@@ -215,25 +217,26 @@ export function ShellHeader({
                   aria-hidden
                 />
                 {totalItems > 0 ? (
-                  <View style={styles.cartBadge}>
+                  <Animated.View
+                    key={totalItems}
+                    aria-hidden
+                    style={[styles.cartBadge, !reduceMotion && badgeReveal]}
+                  >
                     <Text style={styles.cartBadgeText}>
                       {totalItems > 99 ? "99+" : totalItems}
                     </Text>
-                  </View>
+                  </Animated.View>
                 ) : null}
-              </Pressable>
+              </MotionPressable>
             ) : null}
-            <Pressable
+            <MotionPressable
               accessibilityRole="button"
               accessibilityLabel="Open account menu"
               onPress={() => setOpen(true)}
-              style={({ pressed }) => [
-                styles.avatarButton,
-                pressed && styles.pressed,
-              ]}
+              contentStyle={styles.avatarButton}
             >
               <Text style={styles.avatarText}>{initial}</Text>
-            </Pressable>
+            </MotionPressable>
           </View>
         </View>
       </View>
@@ -252,10 +255,11 @@ export function ShellHeader({
             style={styles.backdrop}
             onPress={() => setOpen(false)}
           />
-          <View
+          <Animated.View
             accessibilityViewIsModal
             style={[
               styles.drawer,
+              !reduceMotion && drawerEnter,
               {
                 paddingTop: Math.max(20, insets.top + 12),
                 paddingBottom: Math.max(20, insets.bottom + 12),
@@ -271,14 +275,14 @@ export function ShellHeader({
                   <Text style={styles.drawerKicker}>Account</Text>
                   <Text style={styles.drawerTitle}>Campus dashboard</Text>
                 </View>
-                <Pressable
+                <MotionPressable
                   accessibilityRole="button"
                   accessibilityLabel="Close account menu"
                   onPress={() => setOpen(false)}
-                  style={styles.iconButton}
+                  contentStyle={styles.iconButton}
                 >
                   <Feather name="x" size={20} color={colors.text} />
-                </Pressable>
+                </MotionPressable>
               </View>
 
               <Pressable
@@ -444,7 +448,7 @@ export function ShellHeader({
                 </Pressable>
               </View>
             </ScrollView>
-          </View>
+          </Animated.View>
         </View>
       </Modal>
     </>

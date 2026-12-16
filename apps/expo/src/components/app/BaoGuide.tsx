@@ -9,7 +9,6 @@ import {
   View,
 } from "react-native";
 import Animated, {
-  Easing,
   FadeIn,
   ReduceMotion,
   useAnimatedStyle,
@@ -26,6 +25,7 @@ import { authStorage } from "~/platform/auth-storage";
 import { createThemedStyles } from "~/providers/AppearanceProvider";
 import { tourKey, tours } from "~/utils/bao-tour";
 import { BaoThumbnail } from "./DeliveryArt";
+import { easeMove, easeOut } from "./motion";
 import { radius } from "./theme";
 import { Text } from "./Typography";
 
@@ -76,7 +76,9 @@ const labels = {
   buyer: "Your first order",
   deliverer: "Your first delivery",
 };
-const enter = FadeIn.duration(170).reduceMotion(ReduceMotion.System);
+const enter = FadeIn.duration(150)
+  .easing(easeOut)
+  .reduceMotion(ReduceMotion.System);
 export function BaoGuide({ tour, close }: { tour: Tour; close: () => void }) {
   const { styles, colors } = useStyles();
   const insets = useSafeAreaInsets();
@@ -94,10 +96,10 @@ export function BaoGuide({ tour, close }: { tour: Tour; close: () => void }) {
     const target = step === 0 || last ? 0 : step % 2 === 1 ? -offset : offset;
     x.set(
       reduced
-        ? target
+        ? 0
         : withTiming(target, {
-            duration: 410,
-            easing: Easing.inOut(Easing.cubic),
+            duration: 260,
+            easing: easeMove,
           }),
     );
   }, [step, last, offset, x, reduced]);
