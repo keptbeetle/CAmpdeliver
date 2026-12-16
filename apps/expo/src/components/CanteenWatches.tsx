@@ -19,7 +19,6 @@ export function CanteenWatches({
   const { styles, colors } = useStyles();
   return (
     <>
-      {" "}
       <View style={styles.selectionHeader}>
         <Text style={styles.selectionLabel}>Canteens to watch</Text>
         <Text style={styles.selectionCount}>
@@ -33,7 +32,7 @@ export function CanteenWatches({
             <Pressable
               key={canteen.id}
               accessibilityRole="checkbox"
-              accessibilityState={{ checked: selected }}
+              accessibilityState={{ checked: selected, disabled }}
               disabled={disabled}
               onPress={() => toggleCanteen(canteen.id)}
               style={({ pressed }) => [

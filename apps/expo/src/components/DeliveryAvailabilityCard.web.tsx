@@ -48,12 +48,19 @@ export function DeliveryAvailabilityCard() {
   }
   return (
     <SectionCard style={{ gap: 12, marginBottom: 16 }}>
-      {list.isError ? (
+      {list.isError || profile.isError ? (
         <>
-          <InlineNotice icon="wifi-off" title="Couldn’t load your canteens" />
-          <AppButton label="Retry" onPress={() => void list.refetch()} />
+          <InlineNotice icon="wifi-off" title="Couldn’t load your watch list" />
+          <AppButton
+            label="Retry"
+            disabled={list.isFetching || profile.isFetching}
+            onPress={() => {
+              if (list.isError) void list.refetch();
+              if (profile.isError) void profile.refetch();
+            }}
+          />
         </>
-      ) : list.isPending ? (
+      ) : list.isPending || profile.isPending ? (
         <Text style={{ color: colors.muted }}>Loading canteens…</Text>
       ) : !canteens.length ? (
         <InlineNotice title="No active canteens" />
