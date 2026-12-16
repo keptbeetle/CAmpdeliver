@@ -43,7 +43,7 @@ const drawerEnter = {
     from: { transform: [{ translateX: 32 }], opacity: 0 },
     to: { transform: [{ translateX: 0 }], opacity: 1 },
   },
-  animationDuration: "220ms",
+  animationDuration: "220ms" as const,
   animationTimingFunction: cssEaseOut,
 };
 

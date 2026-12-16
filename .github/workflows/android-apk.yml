@@ -157,7 +157,7 @@ jobs:
         working-directory: apps/expo/android
         env:
           EXPO_PUBLIC_API_URL: ${{ steps.backend.outputs.api_url }}
-        run: ./gradlew --no-daemon -PreactNativeArchitectures="$BUILD_ARCHITECTURES" assembleRelease
+        run: ./gradlew --no-daemon -PreactNativeArchitectures="$BUILD_ARCHITECTURES" -Pexpo.useLegacyPackaging=true assembleRelease
 
       - name: Verify feedback, diet filters, Pure veg, Bao and backend inside the APK
         env:
@@ -212,6 +212,11 @@ jobs:
             fi
           done
 
+          if grep -E '^lib/(armeabi-v7a|x86)/|/libbarhopper_v3\.so$' <<<"$apk_entries"; then
+            echo "Unexpected 32-bit or debug scanner libraries in release APK" >&2
+            exit 1
+          fi
+
           mkdir -p dist
           cp "$source_apk" "dist/$apk_filename"
           {
@@ -233,6 +238,43 @@ jobs:
             echo "- Commit: \`$TARGET_SHA\`"
             echo "- APK filename: \`$apk_filename\`"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # The universal APK is already staged in dist. Reuse the compiled
+      # workspace and Android signing key for the ARM64-only download.
+      - name: Build smaller ARM64 phone APK
+        if: env.APK_VARIANT == 'universal'
+        working-directory: apps/expo/android
+        env:
+          EXPO_PUBLIC_API_URL: ${{ steps.backend.outputs.api_url }}
+        run: ./gradlew --no-daemon -PreactNativeArchitectures=arm64-v8a -Pexpo.useLegacyPackaging=true :app:assembleRelease
+
+      - name: Verify smaller phone APK against the universal build
+        if: env.APK_VARIANT == 'universal'
+        shell: bash
+        run: |
+          set -euo pipefail
+          phone="apps/expo/android/app/build/outputs/apk/release/app-release.apk"
+          universal="dist/${{ steps.apk.outputs.apk_filename }}"
+          entries="$(unzip -Z1 "$phone")"
+          grep -q '^lib/arm64-v8a/libreactnative.so$' <<<"$entries"
+          if grep '^lib/' <<<"$entries" | grep -v '^lib/arm64-v8a/'; then
+            echo "Unexpected native architecture in phone APK" >&2
+            exit 1
+          fi
+          for asset in index.android.bundle app.config; do
+            unzip -p "$phone" "assets/$asset" | cmp - "$RUNNER_TEMP/$asset"
+          done
+          cp "$phone" "dist/CAmpDeliver-PHONE-arm64-v8a-${{ steps.backend.outputs.short_sha }}.apk"
+          echo "ARM64 phone download: $(du -h "$phone" | cut -f1). Universal download: $(du -h "$universal" | cut -f1)." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload smaller ARM64 phone APK
+        if: env.APK_VARIANT == 'universal'
+        uses: actions/upload-artifact@v4
+        with:
+          name: campdeliver-PHONE-arm64-v8a-${{ steps.backend.outputs.short_sha }}
+          path: dist/CAmpDeliver-PHONE-arm64-v8a-${{ steps.backend.outputs.short_sha }}.apk
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

@@ -32,6 +32,6 @@ export const badgeReveal = {
     from: { opacity: 0, transform: [{ scale: 0.9 }] },
     to: { opacity: 1, transform: [{ scale: 1 }] },
   },
-  animationDuration: "150ms",
+  animationDuration: "150ms" as const,
   animationTimingFunction: cssEaseOut,
 };

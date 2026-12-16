@@ -49,7 +49,7 @@ const packItem = {
     from: { transform: [{ translateY: -3 }, { rotate: "-12deg" }] },
     to: { transform: [{ translateY: 0 }, { rotate: "0deg" }] },
   },
-  animationDuration: "140ms",
+  animationDuration: "140ms" as const,
   animationTimingFunction: cssEaseOut,
 };
 

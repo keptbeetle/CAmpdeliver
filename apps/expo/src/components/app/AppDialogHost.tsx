@@ -22,7 +22,7 @@ const enter = {
     from: { opacity: 0, transform: [{ translateY: 8 }, { scale: 0.97 }] },
     to: { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] },
   },
-  animationDuration: entranceDuration + "ms",
+  animationDuration: `${entranceDuration}ms` as const,
   animationTimingFunction: cssEaseOut,
 };
 const noDialog = () => null;

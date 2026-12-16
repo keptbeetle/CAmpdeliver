@@ -7,7 +7,7 @@ import { cssEaseOut } from "./motion";
 
 const pressTransition = {
   transitionProperty: "transform" as const,
-  transitionDuration: "100ms",
+  transitionDuration: "100ms" as const,
   transitionTimingFunction: cssEaseOut,
 };
 const rest = { transform: [{ scale: 1 }] };
