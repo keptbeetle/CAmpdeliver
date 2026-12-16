@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ScrollView,
   StyleSheet,
@@ -18,7 +18,7 @@ import {
   SafeAreaView,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
-import { useLocalSearchParams, usePathname, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -42,6 +42,7 @@ import {
   InlineNotice,
   MotionView,
 } from "~/components/app/ui";
+import { useTrackedOrder } from "~/hooks/use-tracked-order";
 import { createThemedStyles } from "~/providers/AppearanceProvider";
 import { trpc } from "~/utils/api";
 import { orderGuide } from "~/utils/bao-tour";
@@ -92,7 +93,6 @@ function getMilestone(status: string) {
 export default function OrderStatusScreen() {
   const { styles, palette } = useStyles();
 
-  const path = usePathname();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -104,20 +104,13 @@ export default function OrderStatusScreen() {
   const { data: profile } = useQuery(trpc.auth.getMyProfile.queryOptions());
   const { data: paymentConfig } = useQuery(trpc.payment.config.queryOptions());
   const {
-    data: orders,
-    isLoading,
+    order,
+    waitingForOrder,
+    isCurrentScreen,
     isError,
     isFetching,
     refetch,
-  } = useQuery({
-    ...trpc.order.myOrders.queryOptions(),
-    refetchInterval: path.endsWith("/status") ? 3000 : false,
-  });
-
-  const order = useMemo(
-    () => orders?.find((candidate) => candidate.id === id),
-    [orders, id],
-  );
+  } = useTrackedOrder(id, "status");
 
   const cancelOrderMutation = useMutation(
     trpc.order.cancelOrder.mutationOptions(),
@@ -183,7 +176,7 @@ export default function OrderStatusScreen() {
       <SafeAreaView style={styles.root} edges={["top"]}>
         <TrackingHeader onBack={goBack} />
         <ScrollView contentContainerStyle={styles.content}>
-          {isLoading ? (
+          {waitingForOrder ? (
             <TrackingSkeleton />
           ) : isError ? (
             <EmptyState
@@ -349,7 +342,7 @@ export default function OrderStatusScreen() {
         role={isDeliverer ? "Deliverer" : isBuyer ? "Buyer" : undefined}
       />
 
-      {tour && profile && !isTerminal && path.endsWith("/status") && (
+      {tour && profile && !isTerminal && isCurrentScreen && (
         <FirstGuide key={profile.id + tour} userId={profile.id} tour={tour} />
       )}
       <ScrollView
@@ -1012,6 +1005,7 @@ function TrackingTimeline({
 
   return (
     <View
+      accessible
       accessibilityRole="progressbar"
       accessibilityLabel="Delivery progress"
       accessibilityValue={{
@@ -1076,6 +1070,7 @@ function TrackingSkeleton() {
 
   return (
     <View
+      accessible
       accessibilityRole="progressbar"
       accessibilityLabel="Loading order tracking"
       accessibilityState={{ busy: true }}

@@ -12,7 +12,7 @@ import {
   SafeAreaView,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
-import { useLocalSearchParams, usePathname, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -31,6 +31,7 @@ import { Text } from "~/components/app/Typography";
 import { AppButton, EmptyState, InlineNotice } from "~/components/app/ui";
 import { DeliveryMap } from "~/components/maps/DeliveryMap";
 import { useOrderRealtime } from "~/hooks/use-order-realtime";
+import { useTrackedOrder } from "~/hooks/use-tracked-order";
 import { locationService } from "~/platform/location";
 import { createThemedStyles } from "~/providers/AppearanceProvider";
 import { trpc } from "~/utils/api";
@@ -125,7 +126,6 @@ function usableCoordinate(point: Coordinate | null): point is Coordinate {
 export default function OrderTrackerScreen() {
   const { styles, palette } = useStyles();
 
-  const path = usePathname();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -139,24 +139,12 @@ export default function OrderTrackerScreen() {
 
   const { data: profile } = useQuery(trpc.auth.getMyProfile.queryOptions());
   const { data: paymentConfig } = useQuery(trpc.payment.config.queryOptions());
-  const {
-    data: orders,
-    isLoading,
-    isError,
-    dataUpdatedAt,
-    refetch,
-  } = useQuery({
-    ...trpc.order.myOrders.queryOptions(),
-    refetchInterval: path.endsWith("/tracker") ? 10_000 : false,
-    refetchOnMount: "always",
-    refetchOnWindowFocus: "always",
-    retry: 1,
-  });
+  const { order, waitingForOrder, isError, dataUpdatedAt, refetch } =
+    useTrackedOrder(id, "tracker");
   const { data: activeCanteens } = useQuery(
     trpc.canteen.listActive.queryOptions(),
   );
 
-  const order = orders?.find((candidate) => candidate.id === id);
   const isDeliverer = Boolean(order && order.delivererId === profile?.id);
   const isAssigned = Boolean(order?.delivererId);
   const paymentDatabaseReady = paymentConfig?.databaseReady === true;
@@ -295,7 +283,7 @@ export default function OrderTrackerScreen() {
       ? router.back()
       : router.replace(`/orders/${id}/status` as never);
 
-  if (isLoading) {
+  if (waitingForOrder) {
     return (
       <SafeAreaView style={styles.root} edges={["top"]}>
         <MapHeader onBack={goBack} />
