@@ -336,6 +336,9 @@ importers:
       '@acme/eslint-config':
         specifier: workspace:*
         version: link:../../tooling/eslint
+      '@acme/expo':
+        specifier: workspace:*
+        version: link:../expo
       '@acme/prettier-config':
         specifier: workspace:*
         version: link:../../tooling/prettier

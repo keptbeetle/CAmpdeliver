@@ -4,6 +4,7 @@ import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
 
+import { toggleWatched, watchedIds } from "../src/utils/canteen-watch.ts";
 import {
   apiFetch,
   networkState,
@@ -106,4 +107,16 @@ test("system notifications only interrupt the user in the background", async () 
       assert.equal(result[key], state === "background");
     assert.equal(result.shouldSetBadge, false);
   }
+});
+
+test("the default selects all active canteens and the first tap removes only its target", () => {
+  const stores = [{ id: "a" }, { id: "b" }, { id: "c" }];
+  const initial = watchedIds(stores, []);
+  assert.deepEqual(initial, ["a", "b", "c"]);
+  const next = toggleWatched(initial, "b");
+  assert.deepEqual(next, ["a", "c"]);
+  assert.deepEqual(watchedIds(stores, toggleWatched(next, "b")), initial);
+  assert.deepEqual(watchedIds(stores, ["b", "inactive"]), ["b"]);
+  assert.deepEqual(watchedIds(stores, ["inactive"]), []);
+  assert.deepEqual(toggleWatched(["a"], "a"), []);
 });

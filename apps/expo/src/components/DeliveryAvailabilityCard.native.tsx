@@ -11,7 +11,7 @@ import {
 import * as Location from "expo-location";
 import * as Notifications from "expo-notifications";
 import { Feather } from "@expo/vector-icons";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { syncQuestGeofences } from "~/background/quest-geofence-task.native";
 import { ensureQuestNotificationTaskRegistered } from "~/background/quest-notification-task";
@@ -22,7 +22,8 @@ import {
 } from "~/background/quest-presence-task";
 import { radius } from "~/components/app/theme";
 import { Text } from "~/components/app/Typography";
-import { InlineNotice, SectionCard } from "~/components/app/ui";
+import { AppButton, InlineNotice, SectionCard } from "~/components/app/ui";
+import { useCanteenWatches } from "~/hooks/use-canteen-watches";
 import { createThemedStyles } from "~/providers/AppearanceProvider";
 import { trpc } from "~/utils/api";
 import { confirmAppAction, showAppAlert } from "~/utils/dialog";
@@ -32,18 +33,21 @@ export function DeliveryAvailabilityCard() {
   const { styles, colors } = useStyles();
 
   const queryClient = useQueryClient();
-  const { data: profile } = useQuery(trpc.auth.getMyProfile.queryOptions());
-  const { data: canteens, isLoading: canteensLoading } = useQuery(
-    trpc.canteen.listActive.queryOptions(),
-  );
+  const {
+    profile: profileQuery,
+    list,
+    canteens,
+    selected: selectedCanteenIds,
+    toggleCanteen,
+    saving,
+  } = useCanteenWatches();
+  const profile = profileQuery.data;
+  const canteensLoading = list.isPending || profileQuery.isPending;
   const [ready, setReady] = useState<boolean | null>(null);
   const [configuring, setConfiguring] = useState(false);
   const lock = useRef(false);
   const userId = profile?.id;
   const active = Boolean(profile?.deliveryNotificationsEnabled);
-  const selectedCanteenIds = (profile?.deliveryCanteenIds ?? []).filter((id) =>
-    canteens?.some((c) => c.id === id),
-  );
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
@@ -122,12 +126,7 @@ export function DeliveryAvailabilityCard() {
   };
 
   const setDeliveryAvailability = async (enabled: boolean) => {
-    const fallbackIds = (canteens ?? []).map((canteen) => canteen.id);
-    const canteenIds =
-      enabled && selectedCanteenIds.length === 0
-        ? fallbackIds
-        : selectedCanteenIds;
-
+    const canteenIds = selectedCanteenIds;
     if (enabled && canteenIds.length === 0) {
       showAppAlert(
         "No active canteens",
@@ -218,13 +217,12 @@ export function DeliveryAvailabilityCard() {
     );
   };
 
-  const configureAvailability = async (enabled: boolean, ids?: string[]) => {
+  const configureAvailability = async (enabled: boolean) => {
     if (lock.current) return;
     lock.current = true;
     setConfiguring(true);
     try {
-      if (ids) await persist(enabled, ids);
-      else await setDeliveryAvailability(enabled);
+      await setDeliveryAvailability(enabled);
     } catch (error) {
       showAppAlert(
         "Quest alerts could not be configured",
@@ -239,22 +237,7 @@ export function DeliveryAvailabilityCard() {
     }
   };
 
-  const toggleCanteen = (canteenId: string) => {
-    const next = selectedCanteenIds.includes(canteenId)
-      ? selectedCanteenIds.filter((id) => id !== canteenId)
-      : [...selectedCanteenIds, canteenId];
-
-    if (!next.length) {
-      showAppAlert(
-        "Choose at least one canteen",
-        "Select another canteen first, or switch off nearby alerts.",
-      );
-      return;
-    }
-    void configureAvailability(active, next);
-  };
-
-  const isSaving = configuring || availabilityMutation.isPending;
+  const isSaving = configuring || availabilityMutation.isPending || saving;
 
   return (
     <SectionCard style={styles.card}>
@@ -265,9 +248,9 @@ export function DeliveryAvailabilityCard() {
         <View style={styles.headingCopy}>
           <Text style={styles.title}>Quest alerts</Text>
           <Text style={styles.copy}>
-            {selectedCanteenIds.length
-              ? "Your pickup list follows your canteen choices."
-              : "Watch nearby canteens for new pickups."}
+            {saving
+              ? "Saving your choices…"
+              : "Your pickup list follows your canteen choices, even when alerts are off."}
           </Text>
         </View>
         {isSaving ? (
@@ -286,7 +269,11 @@ export function DeliveryAvailabilityCard() {
         </View>
         <Switch
           accessibilityLabel="Notify me about nearby delivery quests"
-          disabled={isSaving || !profile || (!active && canteensLoading)}
+          disabled={
+            isSaving ||
+            !profile ||
+            (!active && (canteensLoading || list.isError))
+          }
           onValueChange={(enabled) => void configureAvailability(enabled)}
           hitSlop={10}
           thumbColor={colors.white}
@@ -303,30 +290,28 @@ export function DeliveryAvailabilityCard() {
           copy="Check location and notification permissions, then switch alerts off and back on."
         />
       ) : null}
-      {active || selectedCanteenIds.length > 0 ? (
+      {list.isError || profileQuery.isError ? (
         <>
-          <CanteenWatches
-            canteens={canteens ?? []}
-            selectedCanteenIds={selectedCanteenIds}
-            toggleCanteen={toggleCanteen}
-            disabled={
-              isSaving ||
-              (active && (!ready || !profile?.nearbyQuestAlertsEnabled))
-            }
+          <InlineNotice icon="wifi-off" title="Couldn’t load your watch list" />
+          <AppButton
+            label="Retry"
+            disabled={list.isFetching || profileQuery.isFetching}
+            onPress={() => {
+              if (list.isError) void list.refetch();
+              if (profileQuery.isError) void profileQuery.refetch();
+            }}
           />
-          {!canteensLoading && !canteens?.length && (
-            <InlineNotice
-              tone="warning"
-              title="No canteens available"
-              copy="Pull down to refresh the list."
-            />
-          )}
         </>
+      ) : canteensLoading ? (
+        <Text style={styles.copy}>Loading canteens…</Text>
+      ) : !canteens.length ? (
+        <InlineNotice title="No active canteens" />
       ) : (
-        <InlineNotice
-          icon="moon"
-          title="Quest alerts are off"
-          copy="You can still open Quests and accept a request when your current location is inside its canteen pickup radius."
+        <CanteenWatches
+          canteens={canteens}
+          selectedCanteenIds={selectedCanteenIds}
+          toggleCanteen={toggleCanteen}
+          disabled={configuring || !profile}
         />
       )}
     </SectionCard>
