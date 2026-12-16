@@ -97,6 +97,7 @@ export function syncQuestPresence(userId: string, enabled: boolean) {
       const explained = await SecureStore.getItemAsync(EXPLAINED);
       await Location.startLocationUpdatesAsync(TASK, {
         accuracy: Location.Accuracy.High,
+        mayShowUserSettingsDialog: false,
         timeInterval: 5000,
         distanceInterval: 0,
         deferredUpdatesInterval: 5000,

@@ -20,10 +20,9 @@ export const locationService: LocationService = {
     const accuracy = highAccuracy
       ? Location.Accuracy.High
       : Location.Accuracy.Balanced;
-    if (
-      options?.requireFreshFix &&
-      !(await Location.hasServicesEnabledAsync())
-    ) {
+    // Declining Android's provider dialog resumes the app. Auto-refresh on
+    // resume must not open the dialog again or return an old fix as current.
+    if (!(await Location.hasServicesEnabledAsync())) {
       throw new Error("Location services are turned off.");
     }
     const recent = options?.requireFreshFix
@@ -73,6 +72,7 @@ export const locationService: LocationService = {
       void Location.watchPositionAsync(
         {
           accuracy,
+          mayShowUserSettingsDialog: false,
           timeInterval: 0,
           distanceInterval: 0,
         },
@@ -109,8 +109,12 @@ export const locationService: LocationService = {
     });
   },
   async watchPosition(options, callback) {
+    if (!(await Location.hasServicesEnabledAsync())) {
+      throw new Error("Location services are turned off.");
+    }
     const subscription = await Location.watchPositionAsync(
       {
+        mayShowUserSettingsDialog: false,
         accuracy: options.highAccuracy
           ? Location.Accuracy.High
           : Location.Accuracy.Balanced,
