@@ -47,6 +47,9 @@ if (process.argv[3]) {
     Number(process.env.CAMPDELIVER_ANDROID_VERSION_CODE),
   );
   for (const marker of [
+    "Dish type, ",
+    "Include all dish types",
+    "cycle through Veg, All and Non-veg",
     "Send feedback",
     "App feedback",
     "Pure veg canteens only",
@@ -70,3 +73,8 @@ if (process.argv[3]) {
     "Verified packaged app version, backend, feedback, dietary filters, pure veg, Bao, chat and notification routes.",
   );
 }
+
+assert.ok(
+  !bundle.includes("Show all dish types"),
+  "Obsolete separate Show all button",
+);

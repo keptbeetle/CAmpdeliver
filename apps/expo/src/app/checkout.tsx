@@ -437,8 +437,8 @@ export default function CheckoutScreen() {
                           />
                         </View>
                         <Text style={styles.paymentNote}>
-                          Pay your deliverer by cash or UPI after verifying your
-                          delivery code at handover.
+                          Pay your deliverer in cash after your delivery code is
+                          verified at handover.
                         </Text>
                         {!databaseReady ? (
                           <Text
@@ -562,7 +562,7 @@ export default function CheckoutScreen() {
                           : paymentError
                             ? "Check the delivery fee"
                             : databaseReady
-                              ? "Pay cash or UPI at delivery"
+                              ? "Cash on delivery"
                               : "Pay on Delivery unavailable"}
                       </Text>
                     </View>

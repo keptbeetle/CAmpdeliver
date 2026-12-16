@@ -14,6 +14,9 @@ for (let attempt = 1; attempt <= attempts; attempt++) {
       signal: AbortSignal.timeout(15000),
       headers: { "x-trpc-source": "expo-react" },
     });
+    const expected = process.env.EXPECTED_BACKEND_SHA;
+    if (expected && response.headers.get("x-campdeliver-revision") !== expected)
+      throw new Error("Backend revision does not match " + expected);
     const error = (await response.json())[0]?.error?.json?.data;
     if (
       response.status === 401 &&

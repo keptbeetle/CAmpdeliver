@@ -6,6 +6,7 @@ import { and, desc, eq, inArray, isNull, ne, or, sql } from "@acme/db";
 import { supportMessages as messages, orders, profiles } from "@acme/db/schema";
 
 import { sendExpoPushNotifications } from "../services/push-notification";
+import { supportPage as page } from "../services/support-pagination";
 import { adminProcedure, protectedProcedure } from "../trpc";
 
 const thread = z.object({ studentId: z.string().uuid().optional() }).strict();
@@ -22,7 +23,7 @@ function owner(profile: { id: string; role: string }, studentId?: string) {
 }
 
 const pageSize = 20;
-const page = z.object({ cursor: z.string().uuid().nullish() }).strict();
+
 function results<T extends { id: string }>(rows: T[]) {
   const items = rows.slice(0, pageSize);
   return {

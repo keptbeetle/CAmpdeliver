@@ -36,6 +36,8 @@ const handler = async (req: NextRequest) => {
     },
   });
 
+  const revision = process.env.VERCEL_GIT_COMMIT_SHA;
+  if (revision) response.headers.set("X-CampDeliver-Revision", revision);
   setCorsHeaders(response);
   return response;
 };

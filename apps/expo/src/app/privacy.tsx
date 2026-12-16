@@ -15,7 +15,7 @@ import { AppButton } from "~/components/app/ui";
 const sections = [
   [
     "Account and authentication",
-    "CampDeliver uses your name, college email address, phone number and residence to establish your account and coordinate deliveries. Your profile also records your role, alert preferences and any student identifier or profile image on file. Supabase Auth manages sign-in, password authentication and email verification.",
+    "CampDeliver uses your name, college email address, phone number and residence to manage your account and coordinate deliveries. CampDeliver verifies your identity using your password and either your college email address or phone number.",
   ],
   [
     "Location and campus eligibility",
@@ -33,22 +33,13 @@ const sections = [
   ],
   [
     "Orders and payments",
-    "Order records include the participants, canteen, items, charges, delivery details, status changes and handover verification. Where applicable, payment records include the payment method, UPI reference, verification outcome, refunds and settlement history. Authorised administrators may review these records to resolve disputes or reconcile payments.",
+    "CampDeliver currently accepts only cash on delivery to avoid payment gateway charges.",
+    "CampDeliver records the buyer, deliverer, canteen, items, charges, delivery details, order status and handover confirmation. Authorised administrators may review these records to resolve disputes and confirm payments.",
   ],
   [
     "Messages, Bao and reports",
-    "Order chat is available to the buyer and assigned deliverer. CampDeliver stores messages for order coordination. Support messages, feedback and reports are shared with the administration team. Feedback is stored with your account in the support conversation so administrators can identify you and reply. A report includes the selected order reference, your account, description, submission time and read status.",
-    "Bao matches questions on your device against guides and available menus. Opening Student support does not send your question to an administrator. To share a concern with the support team, use Report or Chat.",
-  ],
-  [
-    "Notifications and device storage",
-    "CampDeliver associates a push token with your account to send alerts through Expo and device notification services. Notifications may display order information on your lock screen. You can change permissions and previews in device settings.",
-    "The app stores session information, preferences and notification read status on your device. The mobile app uses secure device storage for the sign-in session. Signing out ends the local session. It does not delete your account or order history.",
-  ],
-  [
-    "Service providers and retention",
-    "Vercel hosts the application backend. Supabase provides authentication, database and real-time services. Map requests to OpenFreeMap or CARTO may disclose your network address and the area displayed.",
-    "Account, order, chat, report and transaction records may remain on the service after a delivery or support conversation ends. The app does not apply a single automatic deletion period to these records. Contact the administration team to request information about retention, access, correction or deletion.",
+    "CampDeliver stores order messages so the buyer and assigned deliverer can coordinate delivery. The administration team receives support messages, feedback and reports linked to your account. Reports include the order reference, description, submission time and read status.",
+    "Bao can answer specific questions about CampDeliver and available dishes.",
   ],
 ] as const;
 

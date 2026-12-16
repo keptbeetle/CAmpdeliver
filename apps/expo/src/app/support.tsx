@@ -95,7 +95,7 @@ export default function StudentSupport() {
           : "CampDeliver help centre"
       }
     >
-      <View style={styles.bar}>
+      <View accessibilityRole="tablist" style={styles.bar}>
         {tabs.map(([key, label, icon]) => {
           const selected = tab === key;
           return (
@@ -103,6 +103,7 @@ export default function StudentSupport() {
               key={key}
               accessibilityRole="tab"
               accessibilityLabel={label}
+              aria-selected={selected}
               accessibilityState={{ selected, disabled: send.isPending }}
               disabled={send.isPending}
               onPress={() => select(key)}
@@ -122,35 +123,37 @@ export default function StudentSupport() {
           );
         })}
       </View>
-      {tab === "faq" ? (
-        <FAQs handoff={params.from === "bao"} select={select} />
-      ) : tab === "report" ? (
-        <OrderReport
-          draft={draft}
-          change={(value) => {
-            setDraft(value);
-            if (send.isError) send.reset();
-          }}
-          pending={send.isPending}
-          send={submit}
-          failed={
-            send.isError
-              ? send.error.data?.code === "NOT_FOUND"
-                ? "This order is unavailable. Choose another order or contact the team in Chat."
-                : "Submission could not be confirmed. Retry without changing your report to avoid sending it twice."
-              : ""
-          }
-          chat={() => select("chat")}
-        />
-      ) : tab === "submitted" ? (
-        <ReportHistory
-          submitted={send.isSuccess}
-          onChat={() => select("chat")}
-          onBack={() => select("report")}
-        />
-      ) : (
-        <SupportConversation draft={message} onDraft={setMessage} />
-      )}
+      <View style={styles.body}>
+        {tab === "faq" ? (
+          <FAQs handoff={params.from === "bao"} select={select} />
+        ) : tab === "report" ? (
+          <OrderReport
+            draft={draft}
+            change={(value) => {
+              setDraft(value);
+              if (send.isError) send.reset();
+            }}
+            pending={send.isPending}
+            send={submit}
+            failed={
+              send.isError
+                ? send.error.data?.code === "NOT_FOUND"
+                  ? "This order is unavailable. Choose another order or contact the team in Chat."
+                  : "Submission could not be confirmed. Retry without changing your report to avoid sending it twice."
+                : ""
+            }
+            chat={() => select("chat")}
+          />
+        ) : tab === "submitted" ? (
+          <ReportHistory
+            submitted={send.isSuccess}
+            onChat={() => select("chat")}
+            onBack={() => select("report")}
+          />
+        ) : (
+          <SupportConversation draft={message} onDraft={setMessage} />
+        )}
+      </View>
     </HelpFrame>
   );
 }
@@ -231,7 +234,9 @@ function FAQs({
 }
 const useStyles = createThemedStyles(({ colors }) =>
   StyleSheet.create({
+    body: { flex: 1, minHeight: 0 },
     bar: {
+      flexShrink: 0,
       width: "100%",
       maxWidth: layout.detail,
       alignSelf: "center",
@@ -251,7 +256,6 @@ const useStyles = createThemedStyles(({ colors }) =>
       justifyContent: "center",
       gap: 4,
       paddingVertical: 8,
-      flex: 1,
     },
     active: { backgroundColor: colors.action },
     tab: {

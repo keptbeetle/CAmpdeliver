@@ -67,8 +67,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Run 68 corresponds to the local feedback and dietary filters v73 build.
-          echo "CAMPDELIVER_ANDROID_VERSION_CODE=$((GITHUB_RUN_NUMBER + 5))" >> "$GITHUB_ENV"
+          # Run 70 corresponds to the tested All-default v78 release.
+          echo "CAMPDELIVER_ANDROID_VERSION_CODE=$((GITHUB_RUN_NUMBER + 8))" >> "$GITHUB_ENV"
           actual_sha="$(git rev-parse HEAD)"
           if [[ "$actual_sha" != "$TARGET_SHA" ]]; then
             echo "Checked out $actual_sha instead of requested commit $TARGET_SHA" >&2
@@ -104,9 +104,13 @@ jobs:
           EXPO_PUBLIC_PRODUCTION_API_URL: https://c-ampdeliver-nextjs.vercel.app
         run: node apps/expo/scripts/resolve-backend-url.mjs --github-output --pin-preview
 
+      - name: Verify All defaults and dietary control
+        run: node apps/expo/scripts/verify-default-diet.mjs
+
       - name: Check Bao support on the selected backend
         env:
           EXPO_PUBLIC_API_URL: ${{ steps.backend.outputs.api_url }}
+          EXPECTED_BACKEND_SHA: ${{ steps.backend.outputs.backend_sha }}
         run: node apps/expo/scripts/verify-support-backend.mjs
 
       - name: Prepare build environment

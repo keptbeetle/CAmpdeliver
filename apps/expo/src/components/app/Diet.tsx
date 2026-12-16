@@ -3,6 +3,7 @@ import { Feather } from "@expo/vector-icons";
 
 import { useAppearance, useAppTheme } from "~/providers/AppearanceProvider";
 import { MotionPressable } from "./MotionPressable";
+import { SwitchTrack } from "./SwitchTrack";
 import { Text } from "./Typography";
 
 const labels = { veg: "Veg", nonVeg: "Non-veg" } as const;
@@ -57,42 +58,63 @@ export function DietTag({
   );
 }
 
-export function DietOptions({
-  value,
-  onChange,
-  required = false,
-  disabled = false,
-  compact = false,
-}: {
+const diets = ["veg", "nonVeg"] as const;
+
+interface DietControlProps {
   value: Diet | null;
   onChange: (diet: Diet | null) => void;
-  required?: boolean;
-  disabled?: boolean;
-  compact?: boolean;
-}) {
+}
+
+const trackColors = { veg: "#15834D", nonVeg: "#CE303D" };
+
+export function DietSwitch({ value, onChange }: DietControlProps) {
+  const [ink] = useTone(value);
+  const next = value === "veg" ? null : value === null ? "nonVeg" : "veg";
+  const label = value ? labels[value] : "All";
+  return (
+    <MotionPressable
+      accessibilityRole="button"
+      accessibilityLabel={"Dish type, " + label}
+      accessibilityHint={
+        next ? "Show " + labels[next] + " dishes" : "Include all dish types"
+      }
+      contentStyle={s.filter}
+      onPress={() => onChange(next)}
+    >
+      <Text aria-hidden style={[s.label, { color: ink }]}>
+        {label}
+      </Text>
+      <SwitchTrack
+        checked={value ? value === "nonVeg" : null}
+        trackColor={value ? trackColors[value] : undefined}
+      />
+    </MotionPressable>
+  );
+}
+
+export function DishTypePicker({
+  value,
+  onChange,
+  disabled = false,
+}: DietControlProps & { disabled?: boolean }) {
   const { palette } = useAppTheme();
   const [ink, tint] = useTone(value);
   return (
     <View style={s.group}>
-      {(["veg", "nonVeg"] as const).map((diet) => {
+      {diets.map((diet) => {
         const selected = diet === value;
         return (
           <MotionPressable
             key={diet}
             disabled={disabled}
-            accessibilityRole={required ? "radio" : "checkbox"}
+            accessibilityRole="radio"
             aria-checked={selected}
             aria-disabled={disabled}
             accessibilityLabel={labels[diet]}
-            accessibilityHint={
-              required
-                ? "Select the dish type"
-                : "Tap again to clear the filter"
-            }
-            onPress={() => onChange(selected && !required ? null : diet)}
+            accessibilityHint="Select the dish type"
+            onPress={() => onChange(diet)}
             contentStyle={[
               s.option,
-              compact && s.compact,
               {
                 backgroundColor: selected ? tint : palette.surface,
                 borderColor: selected ? ink : palette.line,
@@ -119,7 +141,7 @@ export function DietOptions({
 const s = StyleSheet.create({
   group: {
     flexDirection: "row",
-    gap: 6,
+    gap: 8,
     alignItems: "center",
     flexWrap: "wrap",
   },
@@ -143,7 +165,13 @@ const s = StyleSheet.create({
     flexDirection: "row",
     gap: 4,
   },
-  compact: { paddingHorizontal: 9, minHeight: 50, borderRadius: 25 },
+  filter: {
+    minHeight: 52,
+    minWidth: 68,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+  },
   row: { flexDirection: "row", alignItems: "center", gap: 5 },
   badge: {
     alignSelf: "flex-start",

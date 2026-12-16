@@ -24,7 +24,7 @@ import {
   AdminSectionTitle,
   AdminSwitchRow,
 } from "~/components/admin/AdminControls";
-import { DietOptions, DietTag } from "~/components/app/Diet";
+import { DietTag, DishTypePicker } from "~/components/app/Diet";
 import { formatCurrency, radius, shadow } from "~/components/app/theme";
 import { Text } from "~/components/app/Typography";
 import {
@@ -593,8 +593,7 @@ export default function ManageCanteensScreen() {
                     editable={!busyKey}
                   />
                   <Text style={styles.menuName}>Dish type (required)</Text>
-                  <DietOptions
-                    required
+                  <DishTypePicker
                     value={newDiet}
                     onChange={setNewDiet}
                     disabled={!!busyKey}
@@ -650,8 +649,7 @@ export default function ManageCanteensScreen() {
                               <Text style={styles.menuName}>
                                 Dish type (required)
                               </Text>
-                              <DietOptions
-                                required
+                              <DishTypePicker
                                 value={editDiet}
                                 onChange={setEditDiet}
                                 disabled={!!busyKey}

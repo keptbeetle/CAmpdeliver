@@ -19,7 +19,7 @@ import {
   CartStepper,
   MotionValue,
 } from "~/components/app/cart-motion";
-import { DietOptions, DietTag, parseDiet } from "~/components/app/Diet";
+import { DietSwitch, DietTag, parseDiet } from "~/components/app/Diet";
 import {
   foodCategories,
   isFoodCategory,
@@ -98,7 +98,7 @@ export default function CanteenDetailScreen() {
   );
 
   function clearFilters() {
-    router.setParams({ dish: "", category: "all", diet: "" });
+    router.setParams({ dish: "", category: "all", diet: "all" });
   }
 
   function addDish(item: MenuItem, name: string) {
@@ -199,9 +199,11 @@ export default function CanteenDetailScreen() {
                   ) : null}
                 </View>
                 <View style={styles.dietRow}>
-                  <DietOptions
+                  <DietSwitch
                     value={diet}
-                    onChange={(next) => router.setParams({ diet: next ?? "" })}
+                    onChange={(next) =>
+                      router.setParams({ diet: next ?? "all" })
+                    }
                   />
                 </View>
                 {searched ? (
@@ -246,11 +248,13 @@ export default function CanteenDetailScreen() {
                   title="No matching dishes"
                   copy={
                     diet
-                      ? "Only available dishes with a confirmed label are shown."
+                      ? "Tap the dish type switch to try another option. All includes dishes without a label."
                       : "Clear the filter to see the full canteen menu."
                   }
-                  action="Show full menu"
-                  onAction={clearFilters}
+                  {...(searched && {
+                    action: "Clear filters",
+                    onAction: clearFilters,
+                  })}
                 />
               ) : (
                 <MenuFeedback
@@ -701,7 +705,7 @@ const useStyles = createThemedStyles(({ palette }) =>
       fontSize: 13,
       fontWeight: "700",
     },
-    dietRow: { marginBottom: 14 },
+    dietRow: { marginBottom: 14, alignItems: "flex-start" },
     filterWrap: { alignSelf: "flex-start", marginBottom: 12, maxWidth: "100%" },
     header: {
       alignItems: "center",

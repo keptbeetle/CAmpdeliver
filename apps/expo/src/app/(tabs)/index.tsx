@@ -26,7 +26,7 @@ import type { RouterOutputs } from "~/utils/api";
 import { ActiveOrderBar } from "~/components/app/ActiveOrderBar";
 import { BaoLauncher } from "~/components/app/BaoLauncher";
 import { CampusSky } from "~/components/app/CampusSky";
-import { dietLabel, DietOptions, DietTag } from "~/components/app/Diet";
+import { dietLabel, DietSwitch, DietTag } from "~/components/app/Diet";
 import {
   foodCategories,
   foodCategoryKeys,
@@ -83,6 +83,7 @@ export default function HomeTab() {
   const queryClient = useQueryClient();
   const { width, height, fontScale } = useWindowDimensions();
   const landscape = isShortLandscape(width, height);
+  const stackSearch = width / fontScale < 310;
   const compact = width / fontScale < 375;
   const reduceMotion = useReducedMotion();
   const columns = width >= 1000 ? 3 : width >= 640 ? 2 : 1;
@@ -153,13 +154,13 @@ export default function HomeTab() {
       style={[
         styles.searchFrame,
         inlineSearch && styles.inlineSearch,
-        compact && styles.stackedSearch,
+        stackSearch && styles.stackedSearch,
       ]}
     >
       <View
         style={[
           styles.search,
-          compact && { flex: 0, minHeight: 50 },
+          stackSearch && { flex: 0, minHeight: 50 },
           searchFocused && styles.searchFocused,
         ]}
       >
@@ -169,7 +170,7 @@ export default function HomeTab() {
           autoCapitalize="none"
           autoCorrect={false}
           placeholder={
-            compact || (!inlineSearch && width / fontScale > 520)
+            stackSearch || (!inlineSearch && width / fontScale >= 390)
               ? "Search dishes or canteens"
               : "Search food"
           }
@@ -195,8 +196,7 @@ export default function HomeTab() {
           </Pressable>
         ) : null}
       </View>
-      <DietOptions
-        compact
+      <DietSwitch
         value={diet}
         onChange={(next) => {
           setDiet(next);
@@ -232,7 +232,7 @@ export default function HomeTab() {
           }
           ListHeaderComponent={
             <View>
-              {!query && !diet ? (
+              {!query ? (
                 <View
                   style={[
                     styles.hero,
@@ -442,7 +442,7 @@ export default function HomeTab() {
                     params: {
                       id: item.canteen.id,
                       dish: item.menuQuery,
-                      diet: diet ?? "",
+                      diet: diet ?? "all",
                       category,
                     },
                   })
@@ -855,9 +855,10 @@ const useStyles = createThemedStyles(({ palette }) =>
       fontSize: 31,
       fontWeight: "900",
       letterSpacing: -1.2,
-      lineHeight: 34,
+      lineHeight: 40,
+      paddingBottom: 3,
     },
-    heroTitleWide: { fontSize: 49, letterSpacing: -2.2, lineHeight: 51 },
+    heroTitleWide: { fontSize: 49, letterSpacing: -2.2, lineHeight: 63 },
     heroWide: { minHeight: 268, marginHorizontal: 0, marginTop: 10 },
     heroShort: { minHeight: 182, marginTop: 0 },
     heroCopyShort: { gap: 7, paddingVertical: 12 },

@@ -32,6 +32,7 @@ import { trpc } from "~/utils/api";
 import { supabase } from "~/utils/auth";
 import { confirmAppAction } from "~/utils/dialog";
 import { BaoThumbnail } from "./DeliveryArt";
+import { SwitchTrack } from "./SwitchTrack";
 import { layout, radius } from "./theme";
 
 const release = (Constants.expoConfig?.version?.trim() ?? "1").replace(
@@ -320,19 +321,7 @@ export function ShellHeader({
                 <Text style={[styles.drawerLinkText, styles.drawerLinkCopy]}>
                   Dark mode
                 </Text>
-                <View
-                  aria-hidden
-                  style={[
-                    styles.switchTrack,
-                    mode === "dark" && styles.switchOn,
-                  ]}
-                >
-                  <Animated.View
-                    key={mode}
-                    entering={badgeEnter}
-                    style={styles.switchThumb}
-                  />
-                </View>
+                <SwitchTrack checked={mode === "dark"} />
               </Pressable>
 
               <Text style={styles.groupLabel}>Quick navigation</Text>
@@ -487,21 +476,6 @@ const useStyles = createThemedStyles(({ colors }) =>
     adminGroup: {
       gap: 8,
       marginTop: 20,
-    },
-    switchTrack: {
-      width: 46,
-      height: 26,
-      padding: 3,
-      borderRadius: radius.circle,
-      backgroundColor: colors.borderStrong,
-      flexDirection: "row",
-    },
-    switchOn: { justifyContent: "flex-end", backgroundColor: colors.action },
-    switchThumb: {
-      width: 20,
-      height: 20,
-      borderRadius: radius.circle,
-      backgroundColor: colors.white,
     },
     appearanceRow: {
       flexDirection: "row",

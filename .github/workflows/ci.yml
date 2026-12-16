@@ -115,12 +115,17 @@ jobs:
       - name: Test quest notification entry and deduplication
         run: pnpm -F @acme/expo test:notifications
 
+      - name: Verify All defaults and recent API regressions
+        run: |
+          node apps/expo/scripts/verify-default-diet.mjs
+          pnpm -F @acme/api test
+
       - name: Resolve branch-aware Vercel backend
         id: backend
         env:
           GH_TOKEN: ${{ github.token }}
           EXPO_PUBLIC_PRODUCTION_API_URL: https://c-ampdeliver-nextjs.vercel.app
-        run: node apps/expo/scripts/resolve-backend-url.mjs --github-output
+        run: node apps/expo/scripts/resolve-backend-url.mjs --github-output --pin-preview
 
       - name: Export universal web client
         env:

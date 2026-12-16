@@ -46,7 +46,7 @@ const guides: [RegExp, string, Answer["links"]][] = [
   ],
   [
     /\b(filters?|pure veg)\b/,
-    "Tap Veg or Non-veg by search to see available dishes with that label. Tap again to clear it. Select Veg to see the Pure veg canteens only option. Every dish on those menus is marked Veg.",
+    "Tap the switch beside search to cycle through Veg, All and Non-veg. All includes unlabelled dishes. In Veg mode, select Pure veg canteens only to see fully vegetarian menus.",
     [home],
   ],
   [
@@ -76,7 +76,7 @@ const guides: [RegExp, string, Answer["links"]][] = [
   ],
   [
     /\b(pay|payment|payments|upi|fee|fees|cost|cash)\b/,
-    "Checkout shows your food and fees. For pay-on-delivery orders, pay the deliverer directly after handover verification. Follow the amount shown on your order.",
+    "CampDeliver currently accepts only cash on delivery. Pay the total shown on your order to the deliverer after your handover code is verified.",
     [orders, go("Checkout", "/checkout")],
   ],
   [
