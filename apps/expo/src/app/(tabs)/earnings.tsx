@@ -1,10 +1,4 @@
-import {
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import {
   SafeAreaView,
   useSafeAreaInsets,
@@ -12,24 +6,30 @@ import {
 import { Feather } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 
+import { BaoLauncher } from "~/components/app/BaoLauncher";
+import { MotionValue } from "~/components/app/cart-motion";
+import { DeliveryArt } from "~/components/app/DeliveryArt";
 import { ShellHeader } from "~/components/app/ShellHeader";
+import { Skeleton, SkeletonBlock } from "~/components/app/skeleton";
 import {
-  colors,
   formatCurrency,
+  layout,
   radius,
-  shadow,
   shortId,
 } from "~/components/app/theme";
+import { Text } from "~/components/app/Typography";
 import {
   EmptyState,
   InlineNotice,
-  LoadingState,
   MotionView,
   SectionCard,
 } from "~/components/app/ui";
+import { createThemedStyles } from "~/providers/AppearanceProvider";
 import { trpc } from "~/utils/api";
 
 export default function EarningsTab() {
+  const { styles, colors } = useStyles();
+
   const insets = useSafeAreaInsets();
   const earnings = useQuery(trpc.payment.earnings.queryOptions());
 
@@ -54,10 +54,7 @@ export default function EarningsTab() {
         showsVerticalScrollIndicator={false}
       >
         {earnings.isLoading ? (
-          <LoadingState
-            title="Loading your earnings"
-            copy="Calculating completed Pay on Delivery orders."
-          />
+          <EarningsSkeleton />
         ) : earnings.isError || !earnings.data ? (
           <EmptyState
             icon="alert-circle"
@@ -78,19 +75,16 @@ export default function EarningsTab() {
           <>
             <MotionView style={styles.heroCard}>
               <View style={styles.heroTop}>
-                <View>
-                  <Text style={styles.eyebrow}>Lifetime delivery earnings</Text>
-                  <Text style={styles.heroAmount}>
-                    {formatCurrency(earnings.data.lifetimeEarnings)}
+                <View style={{ flex: 1 }}>
+                  <Text accessibilityRole="header" style={styles.eyebrow}>
+                    Lifetime delivery earnings
                   </Text>
-                </View>
-                <View style={styles.heroIcon}>
-                  <Feather
-                    name="trending-up"
-                    size={22}
-                    color={colors.primary}
+                  <MotionValue
+                    style={styles.heroAmount}
+                    value={formatCurrency(earnings.data.lifetimeEarnings)}
                   />
                 </View>
+                <DeliveryArt pose="pay" width={86} />
               </View>
               <Text style={styles.heroHelper}>
                 Only delivery fees from completed orders count as earnings. Food
@@ -193,6 +187,7 @@ export default function EarningsTab() {
           </>
         )}
       </ScrollView>
+      <BaoLauncher />
     </SafeAreaView>
   );
 }
@@ -206,12 +201,45 @@ function MetricCard({
   label: string;
   value: string;
 }) {
+  const { styles, colors } = useStyles();
+
   return (
     <View style={styles.metricCard}>
       <Feather name={icon} size={17} color={colors.primary} />
       <Text style={styles.metricValue}>{value}</Text>
       <Text style={styles.metricLabel}>{label}</Text>
     </View>
+  );
+}
+
+function EarningsSkeleton() {
+  const { styles } = useStyles();
+
+  return (
+    <Skeleton label="Loading your earnings">
+      <View style={styles.loadingStack}>
+        <View
+          style={[styles.heroCard, styles.heroPlaceholder, styles.loadingStack]}
+        >
+          <SkeletonBlock height={14} width="70%" />
+          <SkeletonBlock height={36} width="42%" />
+          <SkeletonBlock height={12} width="90%" />
+        </View>
+        <View style={styles.metricsGrid}>
+          {[0, 1].map((index) => (
+            <View key={index} style={[styles.metricCard, styles.loadingStack]}>
+              <SkeletonBlock height={20} width={20} />
+              <SkeletonBlock height={12} width="90%" />
+              <SkeletonBlock height={21} width="48%" />
+            </View>
+          ))}
+        </View>
+        <SectionCard style={styles.loadingStack}>
+          <SkeletonBlock height={16} width="56%" />
+          <SkeletonBlock height={12} width="82%" />
+        </SectionCard>
+      </View>
+    </Skeleton>
   );
 }
 
@@ -224,6 +252,8 @@ function MoneyRow({
   value: number;
   strong?: boolean;
 }) {
+  const { styles } = useStyles();
+
   return (
     <View style={styles.moneyRow}>
       <Text style={[styles.moneyLabel, strong && styles.moneyLabelStrong]}>
@@ -236,115 +266,119 @@ function MoneyRow({
   );
 }
 
-const styles = StyleSheet.create({
-  content: { gap: 14, padding: 16 },
-  dateText: { color: colors.faint, fontSize: 11, marginTop: 2 },
-  divider: { backgroundColor: colors.border, height: 1, marginVertical: 2 },
-  earnedBadge: { color: colors.success, fontSize: 13, fontWeight: "900" },
-  eyebrow: {
-    color: colors.primaryStrong,
-    fontSize: 11,
-    fontWeight: "800",
-    letterSpacing: 0.8,
-    textTransform: "uppercase",
-  },
-  heroAmount: {
-    color: colors.text,
-    fontSize: 31,
-    fontWeight: "900",
-    letterSpacing: -1,
-    marginTop: 4,
-  },
-  heroCard: {
-    backgroundColor: colors.primarySoft,
-    borderColor: "#BAD9D7",
-    borderRadius: radius.xl,
-    borderWidth: 1,
-    padding: 18,
-    ...shadow,
-  },
-  heroHelper: {
-    color: colors.muted,
-    fontSize: 12,
-    lineHeight: 18,
-    marginTop: 12,
-  },
-  heroIcon: {
-    alignItems: "center",
-    backgroundColor: colors.panel,
-    borderRadius: radius.md,
-    height: 44,
-    justifyContent: "center",
-    width: 44,
-  },
-  heroTop: {
-    alignItems: "flex-start",
-    flexDirection: "row",
-    justifyContent: "space-between",
-  },
-  list: { gap: 10 },
-  metricCard: {
-    backgroundColor: colors.panel,
-    borderColor: colors.border,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    flexBasis: "47%",
-    flexGrow: 1,
-    minHeight: 108,
-    padding: 14,
-    ...shadow,
-  },
-  metricLabel: {
-    color: colors.muted,
-    fontSize: 11,
-    lineHeight: 16,
-    marginTop: 4,
-  },
-  metricValue: {
-    color: colors.text,
-    fontSize: 18,
-    fontWeight: "900",
-    marginTop: 11,
-  },
-  metricsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  moneyLabel: { color: colors.muted, fontSize: 12 },
-  moneyLabelStrong: { color: colors.text, fontWeight: "700" },
-  moneyRow: {
-    alignItems: "center",
-    flexDirection: "row",
-    justifyContent: "space-between",
-  },
-  moneyRows: { gap: 9 },
-  moneyValue: { color: colors.text, fontSize: 12, fontWeight: "700" },
-  moneyValueStrong: {
-    color: colors.success,
-    fontSize: 13,
-    fontWeight: "900",
-  },
-  orderCard: { gap: 14 },
-  orderHeader: {
-    alignItems: "center",
-    flexDirection: "row",
-    justifyContent: "space-between",
-  },
-  orderTitleWrap: { flexShrink: 1 },
-  reference: { color: colors.text, fontSize: 13, fontWeight: "800" },
-  referenceRow: {
-    alignItems: "center",
-    flex: 1,
-    flexDirection: "row",
-    gap: 9,
-  },
-  root: { backgroundColor: colors.bg, flex: 1 },
-  sectionHeading: { marginTop: 4 },
-  sectionSubtitle: { color: colors.muted, fontSize: 11, marginTop: 2 },
-  sectionTitle: { color: colors.text, fontSize: 17, fontWeight: "900" },
-  smallIcon: {
-    alignItems: "center",
-    backgroundColor: colors.successSoft,
-    borderRadius: radius.sm,
-    height: 34,
-    justifyContent: "center",
-    width: 34,
-  },
-});
+const useStyles = createThemedStyles(({ colors }) =>
+  StyleSheet.create({
+    content: {
+      alignSelf: "center",
+      gap: 14,
+      maxWidth: layout.detail,
+      padding: layout.gutter,
+      width: "100%",
+    },
+    dateText: { color: colors.faint, fontSize: 11, marginTop: 2 },
+    divider: { backgroundColor: colors.border, height: 1, marginVertical: 2 },
+    earnedBadge: { color: colors.success, fontSize: 13, fontWeight: "900" },
+    eyebrow: {
+      color: colors.onActionMuted,
+      fontSize: 12,
+      fontWeight: "800",
+      letterSpacing: 0.8,
+      textTransform: "uppercase",
+    },
+    heroAmount: {
+      color: colors.highlight,
+      fontSize: 36,
+      fontWeight: "900",
+      letterSpacing: -1,
+      marginTop: 4,
+    },
+    heroCard: {
+      backgroundColor: colors.action,
+      borderRadius: radius.xl,
+      padding: 22,
+      paddingBottom: 22,
+    },
+    heroHelper: {
+      color: colors.onActionMuted,
+      fontSize: 14,
+      lineHeight: 20,
+      marginTop: 12,
+    },
+    heroPlaceholder: { backgroundColor: colors.panel },
+    heroTop: {
+      alignItems: "flex-start",
+      flexDirection: "row",
+      justifyContent: "space-between",
+    },
+    list: { gap: 10 },
+    loadingStack: { gap: 12 },
+    metricCard: {
+      backgroundColor: colors.panel,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: radius.lg,
+      flexBasis: "47%",
+      flexGrow: 1,
+      minHeight: 108,
+      padding: 14,
+    },
+    metricLabel: {
+      color: colors.muted,
+      fontSize: 11,
+      lineHeight: 16,
+      marginTop: 4,
+    },
+    metricValue: {
+      color: colors.text,
+      fontSize: 18,
+      fontWeight: "900",
+      marginTop: 11,
+    },
+    metricsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+    moneyLabel: { color: colors.muted, fontSize: 12 },
+    moneyLabelStrong: { color: colors.text, fontWeight: "700" },
+    moneyRow: {
+      alignItems: "center",
+      flexDirection: "row",
+      justifyContent: "space-between",
+    },
+    moneyRows: { gap: 9 },
+    moneyValue: { color: colors.text, fontSize: 12, fontWeight: "700" },
+    moneyValueStrong: {
+      color: colors.success,
+      fontSize: 13,
+      fontWeight: "900",
+    },
+    orderCard: {
+      backgroundColor: colors.panel,
+      borderRadius: radius.lg,
+      padding: 14,
+      gap: 14,
+    },
+    orderHeader: {
+      alignItems: "center",
+      flexDirection: "row",
+      justifyContent: "space-between",
+    },
+    orderTitleWrap: { flexShrink: 1 },
+    reference: { color: colors.text, fontSize: 13, fontWeight: "800" },
+    referenceRow: {
+      alignItems: "center",
+      flex: 1,
+      flexDirection: "row",
+      gap: 9,
+    },
+    root: { flex: 1 },
+    sectionHeading: { marginTop: 4 },
+    sectionSubtitle: { color: colors.muted, fontSize: 11, marginTop: 2 },
+    sectionTitle: { color: colors.text, fontSize: 17, fontWeight: "900" },
+    smallIcon: {
+      alignItems: "center",
+      backgroundColor: colors.successSoft,
+      borderRadius: radius.sm,
+      height: 34,
+      justifyContent: "center",
+      width: 34,
+    },
+  }),
+);

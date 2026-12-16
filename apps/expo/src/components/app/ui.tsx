@@ -1,16 +1,15 @@
 import type { ReactNode } from "react";
 import type { StyleProp, ViewStyle } from "react-native";
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
-import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
+import Animated, { FadeInDown, ReduceMotion } from "react-native-reanimated";
 import { Feather } from "@expo/vector-icons";
 
-import { colors, radius, shadow, statusLabels, statusTone } from "./theme";
+import { Text } from "~/components/app/Typography";
+import { createThemedStyles } from "~/providers/AppearanceProvider";
+import { DeliveryArt } from "./DeliveryArt";
+import { MotionPressable } from "./MotionPressable";
+import { Skeleton, SkeletonBlock } from "./skeleton";
+import { radius, statusLabels, statusTone } from "./theme";
 
 export function MotionView({
   children,
@@ -23,7 +22,9 @@ export function MotionView({
 }) {
   return (
     <Animated.View
-      entering={FadeInDown.duration(260).delay(delay)}
+      entering={FadeInDown.duration(260)
+        .delay(delay)
+        .reduceMotion(ReduceMotion.System)}
       style={style}
     >
       {children}
@@ -38,14 +39,20 @@ export function LoadingState({
   title?: string;
   copy?: string;
 }) {
+  const { styles } = useStyles();
+
   return (
-    <Animated.View entering={FadeIn.duration(180)} style={styles.stateCard}>
-      <View style={styles.stateIcon}>
-        <ActivityIndicator color={colors.primary} />
-      </View>
+    <MotionView style={[styles.stateCard, styles.loadingCard]}>
+      <DeliveryArt pose="search" width={96} />
+      <Skeleton label={title}>
+        <View style={styles.loadingShape}>
+          <SkeletonBlock height={12} width="65%" />
+          <SkeletonBlock height={10} width="42%" />
+        </View>
+      </Skeleton>
       <Text style={styles.stateTitle}>{title}</Text>
       {copy ? <Text style={styles.stateCopy}>{copy}</Text> : null}
-    </Animated.View>
+    </MotionView>
   );
 }
 
@@ -62,10 +69,12 @@ export function EmptyState({
   actionLabel?: string;
   onAction?: () => void;
 }) {
+  const { styles, colors } = useStyles();
+
   return (
     <MotionView style={styles.stateCard}>
       <View style={styles.stateIcon}>
-        <Feather name={icon} color={colors.primary} size={22} />
+        <Feather name={icon} color={colors.primary} size={22} aria-hidden />
       </View>
       <Text style={styles.stateTitle}>{title}</Text>
       <Text style={styles.stateCopy}>{copy}</Text>
@@ -87,6 +96,8 @@ export function InlineNotice({
   copy?: string;
   tone?: "info" | "success" | "caution" | "warning" | "danger";
 }) {
+  const { styles, colors } = useStyles();
+
   const toneStyle =
     tone === "success"
       ? styles.noticeSuccess
@@ -110,7 +121,7 @@ export function InlineNotice({
 
   return (
     <View style={[styles.notice, toneStyle]}>
-      <Feather name={icon} color={iconColor} size={17} />
+      <Feather name={icon} color={iconColor} size={17} aria-hidden />
       <View style={styles.noticeCopy}>
         <Text style={styles.noticeTitle}>{title}</Text>
         {copy ? <Text style={styles.noticeText}>{copy}</Text> : null}
@@ -126,11 +137,15 @@ export function SectionCard({
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
+  const { styles } = useStyles();
+
   return <View style={[styles.sectionCard, style]}>{children}</View>;
 }
 
 export function StatusBadge({ status }: { status: string }) {
-  const tone = statusTone(status);
+  const { styles, colors } = useStyles();
+
+  const tone = statusTone(status, colors);
   return (
     <View
       style={[
@@ -167,6 +182,8 @@ export function AppButton({
   compact?: boolean;
   testID?: string;
 }) {
+  const { styles, colors } = useStyles();
+
   const inactive = disabled || loading;
   const toneStyle =
     tone === "secondary"
@@ -185,201 +202,198 @@ export function AppButton({
   const iconColor =
     tone === "primary" || tone === "danger"
       ? colors.white
-      : colors.primaryStrong;
+      : tone === "warning"
+        ? colors.warning
+        : colors.primaryStrong;
 
   return (
-    <Pressable
+    <MotionPressable
       accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ busy: loading, disabled: inactive }}
       testID={testID}
       disabled={inactive}
       onPress={onPress}
       style={({ pressed }) => [
-        styles.button,
-        toneStyle,
-        compact && styles.buttonCompact,
-        inactive && styles.buttonDisabled,
+        compact && styles.compactWrap,
+        !loading && disabled && styles.buttonDisabled,
         pressed && !inactive && styles.buttonPressed,
       ]}
+      contentStyle={[styles.button, toneStyle, compact && styles.buttonCompact]}
     >
       {loading ? (
         <ActivityIndicator color={iconColor} size="small" />
       ) : icon ? (
-        <Feather name={icon} color={iconColor} size={17} />
+        <Feather name={icon} color={iconColor} size={17} aria-hidden />
       ) : null}
-      <Text style={[styles.buttonText, textStyle]}>{label}</Text>
-    </Pressable>
+      <Text style={[styles.buttonText, textStyle, { color: iconColor }]}>
+        {label}
+      </Text>
+    </MotionPressable>
   );
 }
 
-export function SkeletonBlock({
-  height,
-  width = "100%",
-  radiusValue = radius.md,
-}: {
-  height: number;
-  width?: number | `${number}%`;
-  radiusValue?: number;
-}) {
-  return (
-    <View
-      style={[styles.skeleton, { height, width, borderRadius: radiusValue }]}
-    />
-  );
-}
+const useStyles = createThemedStyles(({ colors }) =>
+  StyleSheet.create({
+    button: {
+      alignItems: "center",
+      borderRadius: radius.circle,
+      flexDirection: "row",
+      gap: 8,
+      justifyContent: "center",
+      minHeight: 50,
+      paddingHorizontal: 18,
+    },
+    compactWrap: { alignSelf: "center" },
+    buttonCompact: {
+      minHeight: 48,
+      paddingHorizontal: 15,
+    },
+    buttonDanger: {
+      backgroundColor: colors.dangerAction,
+      borderColor: colors.danger,
+      borderWidth: 1,
+    },
+    buttonDisabled: {
+      opacity: 0.5,
+    },
+    buttonPressed: {
+      opacity: 0.82,
+    },
+    buttonPrimary: {
+      backgroundColor: colors.action,
+      borderColor: colors.primary,
+      borderWidth: 1,
+    },
+    buttonQuiet: {
+      backgroundColor: "transparent",
+      borderColor: colors.border,
+      borderWidth: 1,
+    },
+    buttonSecondary: {
+      backgroundColor: colors.primarySoft,
+      borderColor: colors.borderStrong,
+      borderWidth: 1,
+    },
+    buttonText: {
+      flexShrink: 1,
+      textAlign: "center",
+      fontSize: 14,
+      fontWeight: "800",
+    },
+    buttonTextPrimary: {
+      color: colors.white,
+    },
+    buttonTextSecondary: {
+      color: colors.primaryStrong,
+    },
+    buttonWarning: {
+      backgroundColor: colors.warningSoft,
+      borderColor: "#F0C28F",
+      borderWidth: 1,
+    },
+    notice: {
+      borderRadius: radius.md,
+      alignItems: "flex-start",
+      borderWidth: 1,
+      flexDirection: "row",
+      gap: 10,
+      padding: 13,
+    },
+    noticeCopy: {
+      flex: 1,
+    },
+    noticeCaution: {
+      backgroundColor: colors.cautionSoft,
+      borderColor: "#E9D27D",
+    },
+    noticeDanger: {
+      backgroundColor: colors.dangerSoft,
+      borderColor: "#E9A8AF",
+    },
+    noticeInfo: {
+      backgroundColor: colors.primarySoft,
+      borderColor: colors.primary,
+    },
+    noticeSuccess: {
+      backgroundColor: colors.successSoft,
+      borderColor: colors.primary,
+    },
+    noticeText: {
+      color: colors.muted,
+      fontSize: 12,
+      lineHeight: 18,
+      marginTop: 2,
+    },
+    noticeTitle: {
+      color: colors.text,
+      fontSize: 12,
+      fontWeight: "800",
+    },
+    noticeWarning: {
+      backgroundColor: colors.warningSoft,
+      borderColor: "#F0C28F",
+    },
+    sectionCard: {
+      borderRadius: radius.xl,
+      backgroundColor: colors.panel,
+      borderColor: colors.border,
+      borderWidth: 1,
+      padding: 16,
+    },
+    loadingCard: {
+      alignSelf: "center",
+      maxWidth: 420,
+      width: "100%",
+    },
+    loadingShape: {
+      alignItems: "center",
+      gap: 8,
+      width: 176,
+    },
+    stateCard: {
+      borderRadius: radius.xl,
+      alignItems: "center",
+      backgroundColor: colors.panel,
+      borderColor: colors.border,
 
-const styles = StyleSheet.create({
-  button: {
-    alignItems: "center",
-    borderRadius: radius.md,
-    flexDirection: "row",
-    gap: 8,
-    justifyContent: "center",
-    minHeight: 50,
-    paddingHorizontal: 18,
-  },
-  buttonCompact: {
-    alignSelf: "center",
-    minHeight: 42,
-    paddingHorizontal: 15,
-  },
-  buttonDanger: {
-    backgroundColor: colors.danger,
-    borderColor: colors.danger,
-    borderWidth: 1,
-  },
-  buttonDisabled: {
-    opacity: 0.5,
-  },
-  buttonPressed: {
-    opacity: 0.82,
-    transform: [{ scale: 0.985 }],
-  },
-  buttonPrimary: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-    borderWidth: 1,
-  },
-  buttonQuiet: {
-    backgroundColor: "transparent",
-    borderColor: colors.border,
-    borderWidth: 1,
-  },
-  buttonSecondary: {
-    backgroundColor: colors.primarySoft,
-    borderColor: colors.borderStrong,
-    borderWidth: 1,
-  },
-  buttonText: {
-    fontSize: 14,
-    fontWeight: "800",
-  },
-  buttonTextPrimary: {
-    color: colors.white,
-  },
-  buttonTextSecondary: {
-    color: colors.primaryStrong,
-  },
-  buttonWarning: {
-    backgroundColor: colors.warningSoft,
-    borderColor: "#F0C28F",
-    borderWidth: 1,
-  },
-  notice: {
-    alignItems: "flex-start",
-    borderRadius: radius.md,
-    borderWidth: 1,
-    flexDirection: "row",
-    gap: 10,
-    padding: 13,
-  },
-  noticeCopy: {
-    flex: 1,
-  },
-  noticeCaution: {
-    backgroundColor: colors.cautionSoft,
-    borderColor: "#E9D27D",
-  },
-  noticeDanger: {
-    backgroundColor: colors.dangerSoft,
-    borderColor: "#E9A8AF",
-  },
-  noticeInfo: {
-    backgroundColor: colors.primarySoft,
-    borderColor: colors.borderStrong,
-  },
-  noticeSuccess: {
-    backgroundColor: colors.successSoft,
-    borderColor: "#B7DEC8",
-  },
-  noticeText: {
-    color: colors.muted,
-    fontSize: 12,
-    lineHeight: 18,
-    marginTop: 2,
-  },
-  noticeTitle: {
-    color: colors.text,
-    fontSize: 12,
-    fontWeight: "800",
-  },
-  noticeWarning: {
-    backgroundColor: colors.warningSoft,
-    borderColor: "#F0C28F",
-  },
-  sectionCard: {
-    backgroundColor: colors.panel,
-    borderColor: colors.border,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    padding: 16,
-    ...shadow,
-  },
-  skeleton: {
-    backgroundColor: colors.panelStrong,
-  },
-  stateCard: {
-    alignItems: "center",
-    backgroundColor: colors.panel,
-    borderColor: colors.border,
-    borderRadius: radius.xl,
-    borderWidth: 1,
-    justifyContent: "center",
-    minHeight: 190,
-    padding: 26,
-    ...shadow,
-  },
-  stateCopy: {
-    color: colors.muted,
-    fontSize: 13,
-    lineHeight: 19,
-    marginBottom: 14,
-    marginTop: 6,
-    maxWidth: 320,
-    textAlign: "center",
-  },
-  stateIcon: {
-    alignItems: "center",
-    backgroundColor: colors.primarySoft,
-    borderRadius: radius.md,
-    height: 44,
-    justifyContent: "center",
-    width: 44,
-  },
-  stateTitle: {
-    color: colors.text,
-    fontSize: 16,
-    fontWeight: "800",
-    marginTop: 12,
-    textAlign: "center",
-  },
-  statusBadge: {
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-  },
-  statusText: {
-    fontSize: 10,
-    fontWeight: "800",
-  },
-});
+      justifyContent: "center",
+      minHeight: 190,
+      padding: 26,
+    },
+    stateCopy: {
+      color: colors.muted,
+      fontSize: 13,
+      lineHeight: 19,
+      marginBottom: 14,
+      marginTop: 6,
+      maxWidth: 320,
+      textAlign: "center",
+    },
+    stateIcon: {
+      alignItems: "center",
+      backgroundColor: colors.primarySoft,
+      borderRadius: radius.md,
+      height: 44,
+      justifyContent: "center",
+      width: 44,
+    },
+    stateTitle: {
+      color: colors.text,
+      fontSize: 16,
+      fontWeight: "800",
+      marginTop: 12,
+      textAlign: "center",
+    },
+    statusBadge: {
+      borderRadius: radius.circle,
+      borderWidth: 1,
+      paddingHorizontal: 9,
+      paddingVertical: 5,
+    },
+    statusText: {
+      fontSize: 10,
+      fontWeight: "800",
+    },
+  }),
+);

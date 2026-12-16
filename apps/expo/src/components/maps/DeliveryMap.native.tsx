@@ -1,6 +1,7 @@
 import type { LngLat, LngLatBounds } from "@maplibre/maplibre-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 import { Feather } from "@expo/vector-icons";
 import {
   Camera,
@@ -12,6 +13,7 @@ import {
 } from "@maplibre/maplibre-react-native";
 
 import type { DeliveryMapProps, MapCoordinate } from "./types";
+import { isShortLandscape, palette } from "~/components/app/theme";
 
 const MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
 const MARKER_MOVE_DURATION_MS = 700;
@@ -70,6 +72,7 @@ function interpolateCoordinate(
 function useSmoothCoordinate(
   target: MapCoordinate | null,
 ): MapCoordinate | null {
+  const reduceMotion = useReducedMotion();
   const targetLatitude = target?.latitude ?? null;
   const targetLongitude = target?.longitude ?? null;
   const [displayed, setDisplayed] = useState<MapCoordinate | null>(target);
@@ -90,6 +93,10 @@ function useSmoothCoordinate(
       latitude: targetLatitude,
       longitude: targetLongitude,
     };
+    if (reduceMotion) {
+      displayedRef.current = nextTarget;
+      return;
+    }
     const start = displayedRef.current ?? nextTarget;
     const startedAt = Date.now();
 
@@ -108,12 +115,13 @@ function useSmoothCoordinate(
 
     animationFrame = requestAnimationFrame(animate);
     return () => cancelAnimationFrame(animationFrame);
-  }, [targetLatitude, targetLongitude]);
+  }, [reduceMotion, targetLatitude, targetLongitude]);
 
-  return displayed;
+  return reduceMotion ? target : displayed;
 }
 
 function useRouteReveal(route: MapCoordinate[]): number {
+  const reduceMotion = useReducedMotion();
   const [progress, setProgress] = useState(route.length > 1 ? 1 : 0);
   const routeSignature = useMemo(
     () =>
@@ -124,6 +132,7 @@ function useRouteReveal(route: MapCoordinate[]): number {
   );
 
   useEffect(() => {
+    if (reduceMotion) return;
     let animationFrame = 0;
 
     if (route.length < 2) {
@@ -142,9 +151,9 @@ function useRouteReveal(route: MapCoordinate[]): number {
 
     animationFrame = requestAnimationFrame(animate);
     return () => cancelAnimationFrame(animationFrame);
-  }, [route.length, routeSignature]);
+  }, [reduceMotion, route.length, routeSignature]);
 
-  return progress;
+  return reduceMotion ? 1 : progress;
 }
 
 interface PinMarkerProps {
@@ -158,7 +167,7 @@ function PinMarker({ accessibilityLabel, icon, tone }: PinMarkerProps) {
   const canteen = tone === "canteen" || selected;
   const buyer = tone === "buyer";
   const backgroundColor = buyer
-    ? "#2E7D5B"
+    ? palette.primary
     : tone === "deliverer"
       ? "#176B87"
       : selected
@@ -202,6 +211,8 @@ export function DeliveryMap({
   route,
   showUserLocation,
 }: DeliveryMapProps) {
+  const { width, height } = useWindowDimensions();
+  const landscape = isShortLandscape(width, height);
   const smoothDeliverer = useSmoothCoordinate(deliverer);
   const routeProgress = useRouteReveal(route);
 
@@ -255,12 +266,19 @@ export function DeliveryMap({
       scaleBar={false}
       attribution
       attributionPosition={{ top: 8, right: 8 }}
-      tintColor="#2E7B80"
+      tintColor={palette.primary}
     >
       <Camera
         initialViewState={{
           bounds: cameraBounds,
-          padding: { top: 64, right: 48, bottom: 232, left: 48 },
+          padding: landscape
+            ? { top: 24, right: 24, bottom: 24, left: 24 }
+            : {
+                top: 56,
+                right: 36,
+                bottom: Math.min(232, height * 0.3),
+                left: 36,
+              },
           pitch: 12,
         }}
         minZoom={12}
@@ -286,7 +304,7 @@ export function DeliveryMap({
             id="delivery-route-line"
             type="line"
             paint={{
-              "line-color": "#176B87",
+              "line-color": palette.primary,
               "line-opacity": 0.96,
               "line-width": 5,
             }}

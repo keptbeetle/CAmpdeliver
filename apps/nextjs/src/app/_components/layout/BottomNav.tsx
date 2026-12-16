@@ -39,7 +39,7 @@ export function BottomNav() {
   ];
 
   return (
-    <nav className="fixed bottom-0 left-1/2 z-40 w-full max-w-6xl -translate-x-1/2 border-t border-zinc-800/80 bg-zinc-950/95 p-2 backdrop-blur-lg">
+    <nav className="campus-admin:border-border campus-admin:bg-card/95 fixed bottom-0 left-1/2 z-40 w-full max-w-6xl -translate-x-1/2 border-t border-zinc-800/80 bg-zinc-950/95 p-2 backdrop-blur-lg">
       <div className="flex items-center justify-around">
         {navItems.map((item) => {
           const isActive = item.exact
@@ -54,7 +54,7 @@ export function BottomNav() {
               className={`relative flex flex-col items-center gap-1 rounded-xl px-4 py-1.5 transition-all ${
                 isActive
                   ? "font-semibold text-purple-400"
-                  : "text-zinc-400 hover:text-zinc-200"
+                  : "campus-admin:text-muted-foreground campus-admin:hover:text-primary text-zinc-400 hover:text-zinc-200"
               }`}
             >
               <Icon className={`h-5 w-5 ${isActive ? "scale-110" : ""}`} />

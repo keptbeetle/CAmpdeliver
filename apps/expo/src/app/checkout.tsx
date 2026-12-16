@@ -1,15 +1,15 @@
+import type { ReactNode } from "react";
 import { useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
+import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import {
   SafeAreaView,
   useSafeAreaInsets,
@@ -18,14 +18,23 @@ import { useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { colors, formatCurrency, radius, shadow } from "~/components/app/theme";
-import { EmptyState, InlineNotice, MotionView } from "~/components/app/ui";
+import { distanceMetres } from "@acme/api/delivery-eligibility";
+
+import {
+  cartControlWidth,
+  CartStepper,
+  MotionValue,
+} from "~/components/app/cart-motion";
+import { MotionPressable } from "~/components/app/MotionPressable";
+import { useSkeletonPulse } from "~/components/app/skeleton";
+import { formatCurrency, layout, radius } from "~/components/app/theme";
+import { Text, TextInput } from "~/components/app/Typography";
 import { useCart } from "~/components/cart/CartContext";
 import { locationService } from "~/platform/location";
+import { createThemedStyles } from "~/providers/AppearanceProvider";
 import { trpc } from "~/utils/api";
+import { checkCampusLocation } from "~/utils/campus-location";
 import { showAppAlert } from "~/utils/dialog";
-
-const fallbackDeliveryFee = 500;
 
 type CheckoutStage = "idle" | "locating" | "broadcasting";
 
@@ -35,9 +44,15 @@ interface NearestLandmark {
   radius: number;
 }
 
+const amountReveal = FadeIn.duration(200).reduceMotion(ReduceMotion.System);
+
 export default function CheckoutScreen() {
+  const { styles, palette } = useStyles();
+
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const wide = width >= 850;
   const queryClient = useQueryClient();
   const {
     items,
@@ -45,26 +60,36 @@ export default function CheckoutScreen() {
     canteenName,
     totalItems,
     totalPrice,
+    addItem,
     removeItem,
-    updateQuantity,
     clearCart,
   } = useCart();
   const [instructions, setInstructions] = useState("");
   const [stage, setStage] = useState<CheckoutStage>("idle");
 
-  const { data: landmarks } = useQuery(trpc.landmark.list.queryOptions());
-  const paymentConfigQuery = useQuery(trpc.payment.config.queryOptions());
-  const paymentConfig = paymentConfigQuery.data;
+  const hasItems = items.length > 0;
+  const { data: landmarks } = useQuery({
+    ...trpc.landmark.list.queryOptions(),
+    enabled: hasItems,
+  });
+  const paymentConfigQuery = useQuery({
+    ...trpc.payment.config.queryOptions(),
+    enabled: hasItems,
+  });
   const createOrderMutation = useMutation(
     trpc.order.createOrder.mutationOptions(),
   );
-
-  const deliveryFee = paymentConfig?.deliveryFeePaise ?? fallbackDeliveryFee;
-  const platformFee = 0;
-  const finalAmount = totalPrice + deliveryFee + platformFee;
+  const paymentError = paymentConfigQuery.isError;
+  const paymentConfig = paymentError ? undefined : paymentConfigQuery.data;
+  const paymentLoading = hasItems && paymentConfigQuery.isPending;
+  const finalAmount = paymentConfig
+    ? totalPrice +
+      paymentConfig.deliveryFeePaise +
+      paymentConfig.platformFeePaise
+    : null;
   const databaseReady = paymentConfig?.databaseReady === true;
-  const orderReady = databaseReady;
   const busy = stage !== "idle" || createOrderMutation.isPending;
+  const pulse = useSkeletonPulse(paymentLoading);
 
   const placeOrder = async () => {
     if (busy) return;
@@ -82,35 +107,38 @@ export default function CheckoutScreen() {
 
     setStage("locating");
     try {
-      const permissionGranted =
-        await locationService.requestForegroundPermission();
-      if (!permissionGranted) {
+      // Signup is optional. Always check the actual drop-off before ordering.
+      const location = await checkCampusLocation(locationService);
+      if (location.status !== "inside") {
+        const messages = {
+          denied:
+            "Allow location access in settings to confirm your campus drop-off.",
+          unavailable:
+            "Turn on location services and try again in an open area.",
+          uncertain:
+            "We couldn’t confirm your drop-off. Enable precise location and try again.",
+          outside:
+            "We deliver only on the IIITDMJ campus. Try again when you’re back.",
+        };
         showAppAlert(
-          "Location is required",
-          "CAmpDeliver needs your current location to lock the delivery point for this order.",
+          location.status === "outside"
+            ? "You’re outside the delivery area"
+            : "Check your location",
+          messages[location.status] + " Your items are still in the cart.",
         );
         return;
       }
-
-      const current = await locationService.getCurrentPosition({
-        highAccuracy: true,
-      });
-      const deliveryLatitude = current.latitude;
-      const deliveryLongitude = current.longitude;
+      const { latitude: deliveryLatitude, longitude: deliveryLongitude } =
+        location.point;
 
       let nearest: NearestLandmark | null = null;
       for (const landmark of landmarks ?? []) {
-        const toRad = (value: number) => (value * Math.PI) / 180;
-        const radius = 6371e3;
-        const deltaLatitude = toRad(landmark.latitude - deliveryLatitude);
-        const deltaLongitude = toRad(landmark.longitude - deliveryLongitude);
-        const a =
-          Math.sin(deltaLatitude / 2) ** 2 +
-          Math.cos(toRad(deliveryLatitude)) *
-            Math.cos(toRad(landmark.latitude)) *
-            Math.sin(deltaLongitude / 2) ** 2;
-        const distance =
-          radius * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        const distance = distanceMetres(
+          deliveryLatitude,
+          deliveryLongitude,
+          landmark.latitude,
+          landmark.longitude,
+        );
 
         if (!nearest || distance < nearest.distance) {
           nearest = {
@@ -146,10 +174,10 @@ export default function CheckoutScreen() {
         deliveryLongitude,
       });
 
-      clearCart();
       await queryClient.invalidateQueries({
         queryKey: trpc.order.myOrders.queryKey(),
       });
+      clearCart();
       router.replace(`/orders/${order.id}/status` as never);
     } catch (error) {
       showAppAlert(
@@ -163,21 +191,10 @@ export default function CheckoutScreen() {
     }
   };
 
-  if (items.length === 0) {
-    return (
-      <SafeAreaView style={styles.root}>
-        <View style={styles.emptyWrap}>
-          <EmptyState
-            icon="shopping-cart"
-            title="Your cart is empty"
-            copy="Add items from a canteen before opening checkout."
-            actionLabel="Browse canteens"
-            onAction={() => router.replace("/" as never)}
-          />
-        </View>
-      </SafeAreaView>
-    );
-  }
+  const goBack = () =>
+    router.canGoBack() ? router.back() : router.replace("/");
+  const buttonDisabled = busy || (!databaseReady && !paymentError);
+  const itemCount = totalItems + (totalItems === 1 ? " item" : " items");
 
   return (
     <SafeAreaView style={styles.root} edges={["top"]}>
@@ -185,257 +202,392 @@ export default function CheckoutScreen() {
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         style={styles.keyboardRoot}
       >
-        <View style={styles.header}>
-          <Pressable
-            accessibilityLabel="Go back"
-            disabled={busy}
-            onPress={() => router.back()}
-            style={({ pressed }) => [
-              styles.iconButton,
-              pressed && styles.pressed,
-              busy && styles.disabled,
-            ]}
-          >
-            <Feather name="arrow-left" size={20} color={colors.text} />
-          </Pressable>
-          <View style={styles.headerCopy}>
-            <Text style={styles.headerTitle}>Checkout</Text>
-            <Text numberOfLines={1} style={styles.headerSubtitle}>
-              {canteenName}
-            </Text>
-          </View>
-          <View style={styles.itemPill}>
-            <Text style={styles.itemPillText}>{totalItems} items</Text>
+        <View style={styles.headerSurface}>
+          <View style={styles.header}>
+            <MotionPressable
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+              disabled={busy}
+              onPress={goBack}
+              style={({ pressed }) => [
+                pressed && styles.pressed,
+                busy && styles.disabled,
+              ]}
+              contentStyle={styles.backButton}
+            >
+              <Feather
+                name="arrow-left"
+                size={21}
+                color={palette.ink}
+                aria-hidden
+              />
+            </MotionPressable>
+            <View style={styles.headerCopy}>
+              <Text accessibilityRole="header" style={styles.headerTitle}>
+                Checkout
+              </Text>
+              {canteenName ? (
+                <Text style={styles.headerSubtitle}>{canteenName}</Text>
+              ) : null}
+            </View>
+            {hasItems ? (
+              <View style={styles.itemPill}>
+                <MotionValue value={itemCount} style={styles.itemPillText} />
+              </View>
+            ) : null}
           </View>
         </View>
 
-        <ScrollView
-          contentContainerStyle={[
-            styles.content,
-            { paddingBottom: Math.max(132, insets.bottom + 118) },
-          ]}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          <MotionView style={styles.flowCard}>
-            <FlowStep icon="shopping-bag" label="Cart" done />
-            <View style={styles.flowLine} />
-            <FlowStep
-              icon="map-pin"
-              label="Location"
-              active={stage === "locating"}
-              done={stage === "broadcasting"}
-            />
-            <View style={styles.flowLine} />
-            <FlowStep
-              icon="radio"
-              label="Broadcast"
-              active={stage === "broadcasting"}
-            />
-          </MotionView>
-
-          {paymentConfigQuery.isError ? (
-            <InlineNotice
-              icon="wifi-off"
-              tone="warning"
-              title="Payment service unavailable"
-              copy="CAmpDeliver could not confirm payment readiness. Check your connection and try again; your cart is safe."
-            />
-          ) : paymentConfig?.databaseReady === false ? (
-            <InlineNotice
-              icon="database"
-              tone="warning"
-              title="New orders are temporarily paused"
-              copy="This build is connected correctly, but the direct Pay on Delivery database migration has not been applied yet. Your cart is safe; place the order after the server upgrade is complete."
-            />
-          ) : null}
-
-          <Section title="Order summary" icon="shopping-bag">
-            <View style={styles.itemsList}>
-              {items.map((item) => (
-                <View key={item.id} style={styles.itemRow}>
-                  <View style={styles.itemCopy}>
-                    <Text numberOfLines={1} style={styles.itemName}>
-                      {item.name}
-                    </Text>
-                    <Text style={styles.itemPrice}>
-                      {formatCurrency(item.price * item.quantity)}
-                    </Text>
-                  </View>
-                  <View style={styles.stepper}>
-                    <Pressable
-                      accessibilityLabel={`Remove one ${item.name}`}
-                      disabled={busy}
-                      onPress={() => removeItem(item.id)}
-                      style={styles.stepButton}
-                    >
-                      <Feather
-                        name="minus"
-                        size={15}
-                        color={colors.primaryStrong}
-                      />
-                    </Pressable>
-                    <Text style={styles.quantityText}>{item.quantity}</Text>
-                    <Pressable
-                      accessibilityLabel={`Add one ${item.name}`}
-                      disabled={busy}
-                      onPress={() => updateQuantity(item.id, item.quantity + 1)}
-                      style={[styles.stepButton, styles.stepButtonAccent]}
-                    >
-                      <Feather name="plus" size={15} color={colors.white} />
-                    </Pressable>
-                  </View>
+        {!hasItems && !busy ? (
+          <ScrollView
+            contentContainerStyle={[styles.content, styles.emptyWrap]}
+            keyboardShouldPersistTaps="handled"
+          >
+            <View style={styles.emptyCart}>
+              <View style={styles.emptyIcon}>
+                <Feather
+                  name="shopping-bag"
+                  size={26}
+                  color={palette.primary}
+                  aria-hidden
+                />
+              </View>
+              <Text accessibilityRole="header" style={styles.emptyTitle}>
+                Your cart is empty
+              </Text>
+              <Text style={styles.emptyCopy}>
+                Pick something from a campus canteen to get started.
+              </Text>
+              <MotionPressable
+                accessibilityRole="button"
+                onPress={() => router.replace("/")}
+                style={({ pressed }) => pressed && styles.pressed}
+                contentStyle={styles.emptyButton}
+              >
+                <Text style={styles.placeText}>Browse canteens</Text>
+                <Feather
+                  name="arrow-right"
+                  size={16}
+                  color={palette.onAction}
+                  aria-hidden
+                />
+              </MotionPressable>
+            </View>
+          </ScrollView>
+        ) : (
+          <>
+            <ScrollView
+              contentContainerStyle={styles.content}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
+              <View
+                style={[
+                  styles.checkoutColumns,
+                  wide && styles.checkoutColumnsWide,
+                ]}
+              >
+                <View
+                  style={[
+                    styles.checkoutColumn,
+                    wide && styles.checkoutColumnWide,
+                  ]}
+                >
+                  <Section title="Order summary" icon="shopping-bag">
+                    {items.map((item) => (
+                      <View key={item.id} style={styles.itemRow}>
+                        <View style={styles.itemCopy}>
+                          <Text style={styles.itemName}>{item.name}</Text>
+                          <MotionValue
+                            value={formatCurrency(item.price * item.quantity)}
+                            style={styles.itemPrice}
+                          />
+                        </View>
+                        <View style={styles.stepperWrap}>
+                          <CartStepper
+                            name={item.name}
+                            quantity={item.quantity}
+                            disabled={busy}
+                            onAdd={() => addItem(item)}
+                            onRemove={() => removeItem(item.id)}
+                          />
+                        </View>
+                      </View>
+                    ))}
+                  </Section>
                 </View>
-              ))}
-            </View>
-          </Section>
 
-          <Section title="Delivery point" icon="map-pin">
-            <InlineNotice
-              icon="crosshair"
-              title="Auto GPS Location"
-              copy="The drop-off coordinate is then fixed for this delivery so the deliverer gets one consistent destination."
-            />
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>
-                Delivery instructions (optional)
-              </Text>
-              <TextInput
-                value={instructions}
-                onChangeText={setInstructions}
-                editable={!busy}
-                placeholder="Room number, gate, or meeting point"
-                placeholderTextColor={colors.faint}
-                style={styles.instructionsInput}
-                multiline
-                maxLength={160}
-              />
-              <Text style={styles.characterCount}>
-                {instructions.length}/160
-              </Text>
-            </View>
-          </Section>
+                <View
+                  style={[
+                    styles.checkoutColumn,
+                    wide && styles.checkoutColumnWide,
+                  ]}
+                >
+                  <Section title="Delivery point" icon="map-pin">
+                    <View style={styles.locationInfo}>
+                      <Feather
+                        name="crosshair"
+                        size={17}
+                        color={palette.primary}
+                        aria-hidden
+                      />
+                      <View style={styles.noticeCopy}>
+                        <Text style={styles.noticeTitle}>
+                          Auto GPS Location
+                        </Text>
+                        <Text style={styles.noticeText}>
+                          We’ll check that your current drop-off is within the
+                          IIITDMJ delivery area when you place your order.
+                        </Text>
+                      </View>
+                    </View>
+                    <View>
+                      <Text style={styles.inputLabel}>
+                        Delivery instructions (optional)
+                      </Text>
+                      <TextInput
+                        accessibilityLabel="Delivery instructions (optional)"
+                        value={instructions}
+                        onChangeText={setInstructions}
+                        editable={!busy}
+                        placeholder="Room number, gate, or meeting point"
+                        placeholderTextColor={palette.muted}
+                        style={styles.instructionsInput}
+                        multiline
+                        maxLength={160}
+                      />
+                      <Text style={styles.characterCount}>
+                        {instructions.length}/160
+                      </Text>
+                    </View>
+                  </Section>
 
-          <Section title="Payment summary" icon="credit-card">
-            <BillLine label="Items" value={formatCurrency(totalPrice)} />
-            <BillLine
-              label="Delivery fee"
-              value={formatCurrency(deliveryFee)}
-            />
-            <BillLine label="Platform fee" value="Free (₹0.00)" />
-            <View style={styles.billDivider} />
-            <BillLine
-              label="Pay on Delivery Total"
-              value={formatCurrency(finalAmount)}
-              strong
-            />
-            <Text style={styles.paymentNote}>
-              Pay on Delivery only. The deliverer pays for food at the canteen
-              with their own funds, and you pay ₹{formatCurrency(finalAmount)}
-              directly to the deliverer only after delivery OTP verification at
-              handover.
-            </Text>
-          </Section>
-        </ScrollView>
+                  <Section title="Payment summary" icon="credit-card">
+                    {paymentLoading ? (
+                      <View
+                        accessibilityRole="progressbar"
+                        accessibilityLabel="Loading delivery fee and order total"
+                        accessibilityState={{ busy: true }}
+                      >
+                        <BillLine
+                          label="Items"
+                          value={formatCurrency(totalPrice)}
+                        />
+                        <View style={styles.billLine} aria-hidden>
+                          <Text style={styles.billLabel}>Delivery fee</Text>
+                          <Animated.View
+                            style={[
+                              styles.placeholder,
+                              styles.feePlaceholder,
+                              pulse,
+                            ]}
+                          />
+                        </View>
+                        <View style={styles.billLine} aria-hidden>
+                          <Text style={styles.billLabel}>Platform fee</Text>
+                          <Animated.View
+                            style={[
+                              styles.placeholder,
+                              styles.feePlaceholder,
+                              pulse,
+                            ]}
+                          />
+                        </View>
+                        <View style={styles.totalCard} aria-hidden>
+                          <Text style={styles.totalLabel}>
+                            Pay on delivery total
+                          </Text>
+                          <Animated.View
+                            style={[
+                              styles.placeholder,
+                              styles.totalPlaceholder,
+                              pulse,
+                            ]}
+                          />
+                        </View>
+                      </View>
+                    ) : paymentConfig && finalAmount !== null ? (
+                      <Animated.View entering={amountReveal}>
+                        <BillLine
+                          label="Items"
+                          value={formatCurrency(totalPrice)}
+                        />
+                        <BillLine
+                          label="Delivery fee"
+                          value={formatCurrency(paymentConfig.deliveryFeePaise)}
+                        />
+                        <BillLine
+                          label="Platform fee"
+                          value={
+                            paymentConfig.platformFeePaise === 0
+                              ? "Free"
+                              : formatCurrency(paymentConfig.platformFeePaise)
+                          }
+                        />
+                        <View
+                          style={styles.totalCard}
+                          accessibilityLiveRegion="polite"
+                        >
+                          <Text style={styles.totalLabel}>
+                            Pay on delivery total
+                          </Text>
+                          <MotionValue
+                            value={formatCurrency(finalAmount)}
+                            style={styles.totalValue}
+                          />
+                        </View>
+                        <Text style={styles.paymentNote}>
+                          Pay your deliverer in cash after your delivery code is
+                          verified at handover.
+                        </Text>
+                        {!databaseReady ? (
+                          <Text
+                            accessibilityRole="alert"
+                            style={styles.paymentError}
+                          >
+                            Pay on Delivery is temporarily unavailable.
+                          </Text>
+                        ) : null}
+                      </Animated.View>
+                    ) : (
+                      <View
+                        accessibilityRole="alert"
+                        style={styles.locationInfo}
+                      >
+                        <Feather
+                          name="wifi-off"
+                          size={17}
+                          color={palette.primary}
+                          aria-hidden
+                        />
+                        <View style={styles.noticeCopy}>
+                          <Text style={styles.noticeTitle}>
+                            Couldn’t load the delivery fee
+                          </Text>
+                          <Text style={styles.noticeText}>
+                            Your cart is still here. Try again to confirm your
+                            total.
+                          </Text>
+                        </View>
+                      </View>
+                    )}
+                  </Section>
+                </View>
+              </View>
+            </ScrollView>
 
-        <View
-          style={[
-            styles.footer,
-            { paddingBottom: Math.max(12, insets.bottom + 8) },
-          ]}
-        >
-          {busy ? (
-            <View style={styles.operationRow}>
-              <ActivityIndicator color={colors.primary} size="small" />
-              <View style={styles.operationCopy}>
-                <Text style={styles.operationTitle}>
-                  {stage === "locating"
-                    ? "Locking your delivery point"
-                    : "Broadcasting your order"}
-                </Text>
-                <Text style={styles.operationText}>
-                  {stage === "locating"
-                    ? "Checking permission and current GPS location…"
-                    : "Creating the order and finding a nearby deliverer…"}
-                </Text>
+            <View
+              style={[
+                styles.footer,
+                { paddingBottom: Math.max(12, insets.bottom + 8) },
+              ]}
+            >
+              <View style={styles.footerContent}>
+                {busy ? (
+                  <View
+                    style={styles.operation}
+                    accessibilityLiveRegion="polite"
+                  >
+                    <ActivityIndicator color={palette.primary} size="small" />
+                    <Text style={styles.operationText}>
+                      {stage === "locating"
+                        ? "Confirming your delivery point…"
+                        : "Placing your order…"}
+                    </Text>
+                  </View>
+                ) : null}
+                {paymentLoading ? (
+                  <View
+                    style={[styles.placeButton, styles.placePlaceholder]}
+                    aria-hidden
+                  >
+                    <Animated.View style={[styles.placeholderCopy, pulse]}>
+                      <View
+                        style={[
+                          styles.placeholder,
+                          styles.buttonTitlePlaceholder,
+                        ]}
+                      />
+                      <View
+                        style={[
+                          styles.placeholder,
+                          styles.buttonNotePlaceholder,
+                        ]}
+                      />
+                    </Animated.View>
+                    <Animated.View
+                      style={[
+                        styles.placeholder,
+                        styles.totalPlaceholder,
+                        pulse,
+                      ]}
+                    />
+                  </View>
+                ) : (
+                  <MotionPressable
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      paymentError ? "Retry checkout" : "Place Order"
+                    }
+                    accessibilityHint={
+                      finalAmount === null
+                        ? undefined
+                        : "Pay " + formatCurrency(finalAmount) + " on delivery"
+                    }
+                    disabled={buttonDisabled}
+                    onPress={
+                      paymentError
+                        ? () => void paymentConfigQuery.refetch()
+                        : () => void placeOrder()
+                    }
+                    style={({ pressed }) => [
+                      pressed && styles.pressed,
+                      buttonDisabled && styles.disabled,
+                    ]}
+                    contentStyle={styles.placeButton}
+                  >
+                    <View style={styles.placeCopy}>
+                      <Text style={styles.placeText}>
+                        {busy
+                          ? "Working…"
+                          : paymentError
+                            ? "Try again"
+                            : databaseReady
+                              ? "Place Order"
+                              : "Orders paused"}
+                      </Text>
+                      <Text style={styles.placeSubtext}>
+                        {busy
+                          ? "Keep this screen open"
+                          : paymentError
+                            ? "Check the delivery fee"
+                            : databaseReady
+                              ? "Cash on delivery"
+                              : "Pay on Delivery unavailable"}
+                      </Text>
+                    </View>
+                    <View style={styles.placeAmountWrap}>
+                      {finalAmount !== null ? (
+                        <MotionValue
+                          value={formatCurrency(finalAmount)}
+                          style={styles.placeAmount}
+                        />
+                      ) : null}
+                      <Feather
+                        name={paymentError ? "refresh-cw" : "arrow-right"}
+                        size={17}
+                        color={palette.onAction}
+                        aria-hidden
+                      />
+                    </View>
+                  </MotionPressable>
+                )}
               </View>
             </View>
-          ) : null}
-          <Pressable
-            accessibilityRole="button"
-            disabled={busy || !orderReady}
-            onPress={() => void placeOrder()}
-            style={({ pressed }) => [
-              styles.placeButton,
-              pressed && !busy && orderReady && styles.pressed,
-              (busy || !orderReady) && styles.disabled,
-            ]}
-          >
-            <View>
-              <Text style={styles.placeText}>
-                {busy
-                  ? "Working…"
-                  : paymentConfigQuery.isLoading
-                    ? "Checking server…"
-                    : paymentConfigQuery.isError
-                      ? "Payment service unavailable"
-                      : !databaseReady
-                        ? "Server upgrade pending"
-                        : "Place Order (Pay on Delivery)"}
-              </Text>
-              <Text style={styles.placeSubtext}>
-                {busy
-                  ? "Please keep this screen open"
-                  : orderReady
-                    ? "Pay cash or UPI at delivery"
-                    : "Your cart stays unchanged"}
-              </Text>
-            </View>
-            <View style={styles.placeAmountWrap}>
-              <Text style={styles.placeAmount}>
-                {formatCurrency(finalAmount)}
-              </Text>
-              <Feather name="arrow-right" size={16} color={colors.white} />
-            </View>
-          </Pressable>
-        </View>
+          </>
+        )}
       </KeyboardAvoidingView>
     </SafeAreaView>
-  );
-}
-
-function FlowStep({
-  icon,
-  label,
-  active = false,
-  done = false,
-}: {
-  icon: keyof typeof Feather.glyphMap;
-  label: string;
-  active?: boolean;
-  done?: boolean;
-}) {
-  return (
-    <View style={styles.flowStep}>
-      <View
-        style={[styles.flowIcon, (active || done) && styles.flowIconActive]}
-      >
-        {done ? (
-          <Feather name="check" size={14} color={colors.white} />
-        ) : (
-          <Feather
-            name={icon}
-            size={14}
-            color={active ? colors.white : colors.faint}
-          />
-        )}
-      </View>
-      <Text
-        style={[styles.flowLabel, (active || done) && styles.flowLabelActive]}
-      >
-        {label}
-      </Text>
-    </View>
   );
 }
 
@@ -446,352 +598,332 @@ function Section({
 }: {
   title: string;
   icon: keyof typeof Feather.glyphMap;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
+  const { styles, palette } = useStyles();
+
   return (
-    <MotionView style={styles.section}>
+    <View style={styles.section}>
       <View style={styles.sectionHeading}>
         <View style={styles.sectionIcon}>
-          <Feather name={icon} size={16} color={colors.primary} />
+          <Feather name={icon} size={17} color={palette.primary} aria-hidden />
         </View>
-        <Text style={styles.sectionTitle}>{title}</Text>
+        <Text accessibilityRole="header" style={styles.sectionTitle}>
+          {title}
+        </Text>
       </View>
       {children}
-    </MotionView>
-  );
-}
-
-function BillLine({
-  label,
-  value,
-  strong,
-}: {
-  label: string;
-  value: string;
-  strong?: boolean;
-}) {
-  return (
-    <View style={styles.billLine}>
-      <Text style={[styles.billLabel, strong && styles.billStrong]}>
-        {label}
-      </Text>
-      <Text style={[styles.billValue, strong && styles.billStrong]}>
-        {value}
-      </Text>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  billDivider: {
-    backgroundColor: colors.border,
-    height: 1,
-    marginVertical: 8,
-  },
-  billLabel: {
-    color: colors.muted,
-    fontSize: 13,
-    fontWeight: "600",
-  },
-  billLine: {
-    alignItems: "center",
-    flexDirection: "row",
-    justifyContent: "space-between",
-    paddingVertical: 6,
-  },
-  billStrong: {
-    color: colors.text,
-    fontSize: 16,
-    fontWeight: "900",
-  },
-  billValue: {
-    color: colors.text,
-    fontSize: 13,
-    fontWeight: "800",
-  },
-  characterCount: {
-    color: colors.faint,
-    fontSize: 10,
-    marginTop: 5,
-    textAlign: "right",
-  },
-  content: {
-    gap: 14,
-    padding: 18,
-  },
-  disabled: {
-    opacity: 0.55,
-  },
-  emptyWrap: {
-    flex: 1,
-    justifyContent: "center",
-    padding: 22,
-  },
-  flowCard: {
-    alignItems: "center",
-    backgroundColor: colors.panel,
-    borderColor: colors.border,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    flexDirection: "row",
-    padding: 14,
-    ...shadow,
-  },
-  flowIcon: {
-    alignItems: "center",
-    backgroundColor: colors.panelStrong,
-    borderRadius: radius.pill,
-    height: 30,
-    justifyContent: "center",
-    width: 30,
-  },
-  flowIconActive: {
-    backgroundColor: colors.primary,
-  },
-  flowLabel: {
-    color: colors.faint,
-    fontSize: 9,
-    fontWeight: "800",
-    marginTop: 5,
-  },
-  flowLabelActive: {
-    color: colors.primaryStrong,
-  },
-  flowLine: {
-    backgroundColor: colors.border,
-    flex: 1,
-    height: 2,
-    marginBottom: 15,
-    marginHorizontal: 5,
-  },
-  flowStep: {
-    alignItems: "center",
-    width: 64,
-  },
-  footer: {
-    backgroundColor: "rgba(244,248,248,0.98)",
-    borderTopColor: colors.border,
-    borderTopWidth: 1,
-    bottom: 0,
-    left: 0,
-    paddingHorizontal: 18,
-    paddingTop: 10,
-    position: "absolute",
-    right: 0,
-  },
-  header: {
-    alignItems: "center",
-    borderBottomColor: colors.border,
-    borderBottomWidth: 1,
-    flexDirection: "row",
-    gap: 12,
-    minHeight: 64,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-  },
-  headerCopy: {
-    flex: 1,
-  },
-  headerSubtitle: {
-    color: colors.muted,
-    fontSize: 11,
-    marginTop: 2,
-  },
-  headerTitle: {
-    color: colors.text,
-    fontSize: 19,
-    fontWeight: "900",
-  },
-  iconButton: {
-    alignItems: "center",
-    backgroundColor: colors.panel,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    height: 42,
-    justifyContent: "center",
-    width: 42,
-  },
-  inputGroup: {
-    marginTop: 14,
-  },
-  inputLabel: {
-    color: colors.muted,
-    fontSize: 11,
-    fontWeight: "800",
-    marginBottom: 7,
-  },
-  instructionsInput: {
-    backgroundColor: colors.bgElevated,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    color: colors.text,
-    fontSize: 14,
-    minHeight: 84,
-    paddingHorizontal: 13,
-    paddingVertical: 12,
-    textAlignVertical: "top",
-  },
-  itemCopy: {
-    flex: 1,
-  },
-  itemName: {
-    color: colors.text,
-    fontSize: 14,
-    fontWeight: "800",
-  },
-  itemPill: {
-    backgroundColor: colors.primarySoft,
-    borderRadius: radius.pill,
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-  },
-  itemPillText: {
-    color: colors.primaryStrong,
-    fontSize: 10,
-    fontWeight: "800",
-  },
-  itemPrice: {
-    color: colors.muted,
-    fontSize: 11,
-    fontWeight: "700",
-    marginTop: 3,
-  },
-  itemRow: {
-    alignItems: "center",
-    borderBottomColor: colors.border,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    flexDirection: "row",
-    gap: 12,
-    paddingVertical: 11,
-  },
-  itemsList: {
-    marginTop: 8,
-  },
-  keyboardRoot: {
-    flex: 1,
-  },
-  operationCopy: {
-    flex: 1,
-  },
-  operationRow: {
-    alignItems: "center",
-    backgroundColor: colors.primarySoft,
-    borderColor: "#BAD9D7",
-    borderRadius: radius.md,
-    borderWidth: 1,
-    flexDirection: "row",
-    gap: 10,
-    marginBottom: 8,
-    padding: 10,
-  },
-  operationText: {
-    color: colors.muted,
-    fontSize: 10,
-    marginTop: 2,
-  },
-  operationTitle: {
-    color: colors.primaryStrong,
-    fontSize: 11,
-    fontWeight: "900",
-  },
-  paymentNote: {
-    color: colors.muted,
-    fontSize: 11,
-    lineHeight: 16,
-    marginTop: 8,
-  },
-  placeAmount: {
-    color: colors.white,
-    fontSize: 14,
-    fontWeight: "900",
-  },
-  placeAmountWrap: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 6,
-  },
-  placeButton: {
-    alignItems: "center",
-    backgroundColor: colors.primary,
-    borderRadius: radius.lg,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    minHeight: 58,
-    paddingHorizontal: 16,
-  },
-  placeSubtext: {
-    color: "#D5EBE9",
-    fontSize: 9,
-    marginTop: 2,
-  },
-  placeText: {
-    color: colors.white,
-    fontSize: 15,
-    fontWeight: "900",
-  },
-  pressed: {
-    opacity: 0.8,
-    transform: [{ scale: 0.99 }],
-  },
-  quantityText: {
-    color: colors.text,
-    fontSize: 13,
-    fontWeight: "900",
-    minWidth: 20,
-    textAlign: "center",
-  },
-  root: {
-    backgroundColor: colors.bg,
-    flex: 1,
-  },
-  section: {
-    backgroundColor: colors.panel,
-    borderColor: colors.border,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    padding: 16,
-    ...shadow,
-  },
-  sectionHeading: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 9,
-    marginBottom: 10,
-  },
-  sectionIcon: {
-    alignItems: "center",
-    backgroundColor: colors.primarySoft,
-    borderRadius: 10,
-    height: 32,
-    justifyContent: "center",
-    width: 32,
-  },
-  sectionTitle: {
-    color: colors.text,
-    fontSize: 15,
-    fontWeight: "900",
-  },
-  stepButton: {
-    alignItems: "center",
-    backgroundColor: colors.bgElevated,
-    borderRadius: 9,
-    height: 30,
-    justifyContent: "center",
-    width: 30,
-  },
-  stepButtonAccent: {
-    backgroundColor: colors.primary,
-  },
-  stepper: {
-    alignItems: "center",
-    backgroundColor: colors.primarySoft,
-    borderColor: "#BAD9D7",
-    borderRadius: radius.md,
-    borderWidth: 1,
-    flexDirection: "row",
-    gap: 6,
-    padding: 4,
-  },
-});
+function BillLine({ label, value }: { label: string; value: string }) {
+  const { styles } = useStyles();
+
+  return (
+    <View style={styles.billLine}>
+      <Text style={styles.billLabel}>{label}</Text>
+      <MotionValue value={value} style={styles.billValue} />
+    </View>
+  );
+}
+
+const useStyles = createThemedStyles(({ palette }) =>
+  StyleSheet.create({
+    backButton: {
+      backgroundColor: palette.soft,
+      borderRadius: radius.lg,
+      alignItems: "center",
+      height: 48,
+      justifyContent: "center",
+      width: 48,
+    },
+    billLabel: {
+      color: palette.muted,
+      flex: 1,
+      fontSize: 14,
+      fontWeight: "600",
+    },
+    billLine: {
+      alignItems: "center",
+      flexDirection: "row",
+      gap: 8,
+      justifyContent: "space-between",
+      minHeight: 30,
+      paddingVertical: 4,
+    },
+    billValue: {
+      color: palette.ink,
+      fontSize: 14,
+      fontVariant: ["tabular-nums"],
+      fontWeight: "800",
+    },
+    buttonNotePlaceholder: { height: 11, width: "64%" },
+    buttonTitlePlaceholder: { height: 16, width: "49%" },
+    characterCount: {
+      color: palette.muted,
+      fontSize: 11,
+      marginTop: 5,
+      textAlign: "right",
+    },
+    checkoutColumn: { gap: 0, minWidth: 0 },
+    checkoutColumnWide: { flex: 1 },
+    checkoutColumns: { gap: 0 },
+    checkoutColumnsWide: {
+      alignItems: "flex-start",
+      flexDirection: "row",
+      gap: 20,
+    },
+    content: {
+      alignSelf: "center",
+      maxWidth: layout.storefront,
+      paddingHorizontal: layout.gutter,
+      paddingBottom: 24,
+      width: "100%",
+    },
+    disabled: { opacity: 0.6 },
+    emptyButton: {
+      alignItems: "center",
+      backgroundColor: palette.action,
+      borderRadius: radius.md,
+      flexDirection: "row",
+      gap: 7,
+      minHeight: 48,
+      paddingHorizontal: 16,
+    },
+    emptyCart: {
+      borderRadius: radius.xl,
+      alignItems: "center",
+      backgroundColor: palette.surface,
+      borderColor: palette.line,
+      gap: 12,
+      padding: 24,
+      width: "100%",
+    },
+    emptyCopy: {
+      color: palette.muted,
+      fontSize: 14,
+      lineHeight: 20,
+      textAlign: "center",
+    },
+    emptyIcon: {
+      alignItems: "center",
+      backgroundColor: palette.selected,
+      borderRadius: radius.circle,
+      height: 60,
+      justifyContent: "center",
+      width: 60,
+    },
+    emptyTitle: {
+      color: palette.ink,
+      fontSize: 23,
+      fontWeight: "800",
+      textAlign: "center",
+    },
+    emptyWrap: { flexGrow: 1, justifyContent: "center", maxWidth: 480 },
+    feePlaceholder: { height: 13, width: 59 },
+    footer: {
+      backgroundColor: palette.background,
+      borderTopColor: palette.line,
+      borderTopWidth: 1,
+      paddingHorizontal: layout.gutter,
+      paddingTop: 9,
+    },
+    footerContent: {
+      alignSelf: "center",
+      maxWidth: layout.detail,
+      width: "100%",
+    },
+    header: {
+      alignItems: "center",
+      alignSelf: "center",
+      flexDirection: "row",
+      gap: 12,
+      maxWidth: layout.storefront,
+      minHeight: 68,
+      paddingHorizontal: layout.gutter,
+      paddingVertical: 8,
+      width: "100%",
+    },
+    headerCopy: { flex: 1, minWidth: 0 },
+    headerSubtitle: { color: palette.muted, fontSize: 13, marginTop: 2 },
+    headerSurface: { borderBottomColor: palette.line, borderBottomWidth: 1 },
+    headerTitle: {
+      color: palette.ink,
+      fontSize: 22,
+      fontWeight: "900",
+      letterSpacing: -0.5,
+    },
+    inputLabel: {
+      color: palette.ink,
+      fontSize: 13,
+      fontWeight: "700",
+      marginBottom: 7,
+    },
+    instructionsInput: {
+      backgroundColor: palette.background,
+      borderColor: palette.inputBorder,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      color: palette.ink,
+      fontSize: 16,
+      minHeight: 75,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      textAlignVertical: "top",
+    },
+    itemCopy: { flex: 1, gap: 4, minWidth: 0 },
+    itemName: { color: palette.ink, fontSize: 16, fontWeight: "800" },
+    itemPill: {
+      backgroundColor: palette.selected,
+      borderRadius: radius.md,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+    },
+    itemPillText: { color: palette.primary, fontSize: 12, fontWeight: "800" },
+    itemPrice: {
+      color: palette.primary,
+      fontSize: 14,
+      fontVariant: ["tabular-nums"],
+      fontWeight: "700",
+    },
+    itemRow: {
+      alignItems: "center",
+      flexDirection: "row",
+      gap: 10,
+      paddingVertical: 4,
+    },
+    keyboardRoot: { flex: 1 },
+    locationInfo: {
+      alignItems: "flex-start",
+      backgroundColor: palette.soft,
+      borderRadius: radius.md,
+      flexDirection: "row",
+      gap: 10,
+      padding: 12,
+    },
+    noticeCopy: { flex: 1, gap: 4 },
+    noticeText: { color: palette.muted, fontSize: 13, lineHeight: 19 },
+    noticeTitle: { color: palette.ink, fontSize: 14, fontWeight: "800" },
+    operation: {
+      alignItems: "center",
+      backgroundColor: palette.soft,
+      borderRadius: radius.md,
+      flexDirection: "row",
+      gap: 9,
+      marginBottom: 8,
+      padding: 10,
+    },
+    operationText: {
+      color: palette.primary,
+      flex: 1,
+      fontSize: 13,
+      fontWeight: "700",
+    },
+    paymentError: {
+      color: palette.muted,
+      fontSize: 13,
+      fontWeight: "700",
+      marginTop: 9,
+    },
+    paymentNote: {
+      color: palette.muted,
+      fontSize: 13,
+      lineHeight: 19,
+      marginTop: 9,
+    },
+    placeAmount: {
+      color: palette.onAction,
+      flexShrink: 1,
+      fontSize: 16,
+      fontVariant: ["tabular-nums"],
+      fontWeight: "900",
+      textAlign: "right",
+    },
+    placeAmountWrap: {
+      alignItems: "center",
+      flexDirection: "row",
+      gap: 6,
+      maxWidth: "45%",
+    },
+    placeButton: {
+      alignItems: "center",
+      backgroundColor: palette.action,
+      borderRadius: radius.lg,
+      flexDirection: "row",
+      gap: 8,
+      justifyContent: "space-between",
+      minHeight: 62,
+      paddingHorizontal: 16,
+      paddingVertical: 9,
+    },
+    placeCopy: { flex: 1, gap: 3, minWidth: 0 },
+    placePlaceholder: {
+      borderRadius: radius.lg,
+      backgroundColor: palette.soft,
+      borderColor: palette.line,
+      borderWidth: 1,
+    },
+    placeSubtext: { color: palette.onActionMuted, fontSize: 12 },
+    placeText: { color: palette.onAction, fontSize: 15, fontWeight: "800" },
+    placeholder: {
+      backgroundColor: palette.heroAccent,
+      borderRadius: radius.sm,
+    },
+    placeholderCopy: { flex: 1, gap: 7, paddingRight: 18 },
+    pressed: { opacity: 0.8 },
+    root: { backgroundColor: palette.background, flex: 1 },
+    section: {
+      backgroundColor: palette.surface,
+      borderColor: palette.line,
+      borderWidth: 1,
+      borderRadius: radius.xl,
+      gap: 12,
+      marginTop: 12,
+      padding: 14,
+    },
+    sectionHeading: { alignItems: "center", flexDirection: "row", gap: 9 },
+    sectionIcon: {
+      alignItems: "center",
+      backgroundColor: palette.soft,
+      borderRadius: radius.sm,
+      height: 33,
+      justifyContent: "center",
+      width: 33,
+    },
+    sectionTitle: {
+      color: palette.ink,
+      flexShrink: 1,
+      fontSize: 18,
+      fontWeight: "800",
+      letterSpacing: -0.3,
+    },
+    stepperWrap: { maxWidth: "55%", width: cartControlWidth },
+    totalCard: {
+      alignItems: "center",
+      backgroundColor: palette.soft,
+      borderRadius: radius.md,
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 6,
+      justifyContent: "space-between",
+      marginTop: 7,
+      minHeight: 48,
+      paddingHorizontal: 10,
+      paddingVertical: 8,
+    },
+    totalLabel: {
+      color: palette.primary,
+      flexShrink: 1,
+      fontSize: 14,
+      fontWeight: "800",
+    },
+    totalPlaceholder: { height: 17, width: 75 },
+    totalValue: {
+      color: palette.primary,
+      fontSize: 17,
+      fontVariant: ["tabular-nums"],
+      fontWeight: "900",
+    },
+  }),
+);

@@ -15,11 +15,11 @@ async function login(
   phone: string,
 ): Promise<void> {
   await page.goto("/auth");
-  await page.getByLabel("Phone Number").fill(phone);
+  await page.getByLabel("College email or phone number").fill(phone);
   await page.getByLabel("Password").fill(TEST_PASSWORD);
   await page.getByText("Sign In", { exact: true }).click();
   await expect(
-    page.getByText("Campus Canteens", { exact: true }),
+    page.getByText("Campus canteens", { exact: true }),
   ).toBeVisible();
 }
 
@@ -251,12 +251,84 @@ test("universal Expo authentication exposes sign-in and account creation", async
   page,
 }) => {
   await page.goto("/auth");
-  await expect(page.getByLabel("Phone Number")).toBeVisible();
+  await expect(page.getByLabel("College email or phone number")).toBeVisible();
   await expect(page.getByLabel("Password")).toBeVisible();
   await page.getByText("Create Account", { exact: true }).click();
+  await expect(page.getByText("Are you on campus?")).toBeVisible();
+  await page.getByRole("button", { name: "Continue without location" }).click();
   await expect(
     page.getByText("Create your campus delivery account", { exact: true }),
   ).toBeVisible();
   await expect(page.getByLabel("Name", { exact: true })).toBeVisible();
   await expect(page.getByLabel("Hostel Name")).toBeVisible();
+});
+
+test("signup allows students outside campus to continue to account details", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({
+    latitude: 23.2,
+    longitude: 80.0211,
+    accuracy: 20,
+  });
+  await page.goto("/auth");
+  await page.getByText("Create Account", { exact: true }).click();
+  await page.getByRole("button", { name: "Check my location" }).click();
+  await expect(page.getByText("Campus delivery only")).toBeVisible();
+  await page.getByRole("button", { name: "Create account anyway" }).click();
+  await expect(page.getByLabel("IIITDMJ student email")).toBeVisible();
+});
+
+test("signup rechecks an imprecise location without remembering the previous fix", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({
+    latitude: 23.1855,
+    longitude: 80.0211,
+    accuracy: 100,
+  });
+  await page.goto("/auth");
+  await page.getByText("Create Account", { exact: true }).click();
+  await page.getByRole("button", { name: "Check my location" }).click();
+  await expect(page.getByText("We need a clearer signal")).toBeVisible();
+  await context.setGeolocation({ ...LOCATIONS.buyer, accuracy: 10 });
+  await page.getByRole("button", { name: "Check again" }).click();
+  await expect(page.getByLabel("Name", { exact: true })).toBeVisible();
+});
+
+test("denied location never blocks account creation", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions([]);
+  await page.goto("/auth");
+  await page.getByText("Create Account", { exact: true }).click();
+  await page.getByRole("button", { name: "Check my location" }).click();
+  await expect(page.getByText("Location access is off")).toBeVisible();
+  await page.getByRole("button", { name: "Create account anyway" }).click();
+  await expect(page.getByLabel("Name", { exact: true })).toBeVisible();
+});
+
+test("signup handles a location timeout and lets the student sign up", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["geolocation"]);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator.geolocation, "getCurrentPosition", {
+      value: (_success: PositionCallback, error: PositionErrorCallback) => {
+        error({ code: 3, message: "timeout" } as GeolocationPositionError);
+      },
+    });
+  });
+  await page.goto("/auth");
+  await page.getByText("Create Account", { exact: true }).click();
+  await page.getByRole("button", { name: "Check my location" }).click();
+  await expect(page.getByText("We couldn’t find you")).toBeVisible();
+  await page.getByRole("button", { name: "Create account anyway" }).click();
+  await expect(page.getByLabel("Name", { exact: true })).toBeVisible();
 });

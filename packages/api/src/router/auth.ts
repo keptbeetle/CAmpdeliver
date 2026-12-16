@@ -323,6 +323,33 @@ export const authRouter = {
     return publicProfile(profile);
   }),
 
+  updateProfile: protectedProcedure
+    .input(
+      completeSignupInput
+        .pick({ name: true, hostelName: true })
+        .strict()
+        .refine(({ name, hostelName }) => !/\p{Cc}/u.test(name + hostelName), {
+          message: "Use a single line for each field.",
+        }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [profile] = await ctx.db
+        .update(profiles)
+        .set({
+          name: input.name,
+          hostelName: input.hostelName,
+          updatedAt: new Date(),
+        })
+        .where(eq(profiles.id, ctx.user.id))
+        .returning();
+      if (!profile)
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Profile unavailable.",
+        });
+      return publicProfile(profile);
+    }),
+
   updatePushToken: protectedProcedure
     .input(
       z

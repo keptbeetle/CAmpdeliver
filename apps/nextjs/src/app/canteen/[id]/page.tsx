@@ -1,28 +1,47 @@
 "use client";
 
-import { use } from "react";
+import { use, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Clock, MapPin, Minus, Plus, ShoppingBag, Utensils } from "lucide-react";
+import {
+  ArrowLeft,
+  Clock,
+  MapPin,
+  Minus,
+  Plus,
+  ShoppingBag,
+  Utensils,
+} from "lucide-react";
 
+import type { Diet } from "~/app/_components/canteen/Diet";
+import { FoodFilters, FoodLabel } from "~/app/_components/canteen/Diet";
 import { useCart } from "~/app/_components/cart/CartContext";
 import { useTRPC } from "~/trpc/react";
 
 export default function CanteenDetailPage({
   params,
+  searchParams,
 }: {
+  searchParams: Promise<{ diet?: string }>;
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
+  const initial = use(searchParams).diet;
+  const [diet, setDiet] = useState<Diet | null>(
+    initial === "veg" || initial === "nonVeg" ? initial : null,
+  );
   const trpc = useTRPC();
 
   const { data: canteens } = useQuery(trpc.canteen.listActive.queryOptions());
   const canteen = canteens?.find((c: { id: string }) => c.id === id);
 
-  const { data: menuItems, isLoading } = useQuery(
+  const { data, isLoading, isError, refetch } = useQuery(
     trpc.menu.listByCanteen.queryOptions({ canteenId: id }),
   );
 
+  const menuItems = data?.filter(
+    (item) => !diet || (item.isAvailable && item.diet === diet),
+  );
   const { items, addItem, removeItem, updateQuantity, totalItems, totalPrice } =
     useCart();
 
@@ -46,7 +65,7 @@ export default function CanteenDetailPage({
         </Link>
 
         {/* Canteen Info overlay */}
-        <div className="absolute bottom-4 left-4 right-4">
+        <div className="absolute right-4 bottom-4 left-4">
           <span className="rounded-full border border-emerald-500/40 bg-emerald-950/80 px-2.5 py-0.5 text-[10px] font-bold text-emerald-400 backdrop-blur-md">
             Open Now
           </span>
@@ -75,8 +94,10 @@ export default function CanteenDetailPage({
         </p>
       </div>
 
-      {/* Food Items List */}
-      <div className="flex flex-col gap-4 px-4 pt-4 sm:px-6 sm:grid sm:grid-cols-2 lg:grid-cols-3">
+      <div className="px-4 pt-3 sm:px-6">
+        <FoodFilters value={diet} onChange={setDiet} />
+      </div>
+      <div className="flex flex-col gap-4 px-4 pt-4 sm:grid sm:grid-cols-2 sm:px-6 lg:grid-cols-3">
         {isLoading ? (
           [1, 2, 3, 4].map((n) => (
             <div
@@ -85,7 +106,7 @@ export default function CanteenDetailPage({
             />
           ))
         ) : menuItems && menuItems.length > 0 ? (
-          menuItems.map((item: { id: string; name: string; price: number; isAvailable: boolean }) => {
+          menuItems.map((item) => {
             const cartItem = items.find((i) => i.id === item.id);
             const quantity = cartItem?.quantity ?? 0;
 
@@ -98,6 +119,7 @@ export default function CanteenDetailPage({
                   <div className="flex items-center gap-2">
                     <span className="h-2 w-2 rounded-full bg-emerald-500" />
                     <h3 className="font-bold text-white">{item.name}</h3>
+                    <FoodLabel diet={item.diet} />
                   </div>
                   <p className="mt-1 text-sm font-black text-purple-400">
                     ₹{(item.price / 100).toFixed(0)}
@@ -153,9 +175,19 @@ export default function CanteenDetailPage({
           })
         ) : (
           <div className="flex flex-col items-center justify-center rounded-2xl border border-zinc-800 bg-zinc-900/40 p-8 text-center">
-            <Utensils className="h-8 w-8 text-zinc-600 mb-2" />
+            <Utensils className="mb-2 h-8 w-8 text-zinc-600" />
             <p className="text-sm font-semibold text-zinc-400">
-              No menu items available for this canteen yet.
+              {isError ? (
+                <button onClick={() => void refetch()}>
+                  Couldn’t load menu. Retry
+                </button>
+              ) : diet ? (
+                <button onClick={() => setDiet(null)}>
+                  No matching dishes. Clear filter
+                </button>
+              ) : (
+                "No menu items available for this canteen yet."
+              )}
             </p>
           </div>
         )}
@@ -163,10 +195,10 @@ export default function CanteenDetailPage({
 
       {/* Sticky Bottom Cart Card */}
       {totalItems > 0 && (
-        <div className="fixed bottom-16 left-1/2 z-40 w-full -translate-x-1/2 max-w-6xl px-4 sm:px-6">
+        <div className="fixed bottom-16 left-1/2 z-40 w-full max-w-6xl -translate-x-1/2 px-4 sm:px-6">
           <div className="flex items-center justify-between rounded-2xl border border-purple-500/50 bg-purple-950/95 p-3.5 shadow-2xl backdrop-blur-xl">
             <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-purple-600 text-white font-black text-xs">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-purple-600 text-xs font-black text-white">
                 {totalItems}
               </div>
               <div>

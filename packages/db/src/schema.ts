@@ -193,6 +193,7 @@ export const menuItems = pgTable(
       .notNull(),
     name: text("name").notNull(),
     price: integer("price").notNull(),
+    diet: text("diet").$type<"veg" | "nonVeg">(),
     isAvailable: boolean("is_available").default(true).notNull(),
     createdAt: timestamp("created_at", { withTimezone: false })
       .defaultNow()
@@ -203,6 +204,7 @@ export const menuItems = pgTable(
       .$onUpdate(() => new Date()),
   },
   (table) => [
+    check("menu_items_diet_check", sql`${table.diet} in ('veg', 'nonVeg')`),
     check("menu_items_price_nonnegative", sql`${table.price} >= 0`),
     index("idx_menu_items_canteen_available").on(
       table.canteenId,
@@ -753,3 +755,53 @@ export const chatMessagesRelations = relations(chatMessages, ({ one }) => ({
     references: [orders.id],
   }),
 }));
+
+// Access is through the authenticated support router only. Each student has
+// one conversation with the admin team, independent of order chats.
+export const supportMessages = pgTable(
+  "support_messages",
+  {
+    id: uuid("id").primaryKey(),
+    orderId: uuid("order_id").references(() => orders.id, {
+      onDelete: "set null",
+    }),
+    studentId: uuid("student_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    senderId: uuid("sender_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    kind: text("kind")
+      .$type<"message" | "report" | "feedback" | "reply">()
+      .notNull(),
+    message: text("message").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    readAt: timestamp("read_at", { withTimezone: true }),
+  },
+  (t) => [
+    check(
+      "support_message_order_kind",
+      sql`${t.orderId} is null or ${t.kind} = 'report'`,
+    ),
+    index("support_reports_created").on(
+      t.kind,
+      t.createdAt.desc(),
+      t.id.desc(),
+    ),
+    index("support_student_created").on(t.studentId, t.createdAt.desc()),
+    check(
+      "support_messages_direction",
+      sql`(${t.kind} = 'reply') = (${t.senderId} <> ${t.studentId})`,
+    ),
+    check(
+      "support_messages_kind_check",
+      sql`${t.kind} in ('message','report','feedback','reply')`,
+    ),
+    check(
+      "support_messages_message_check",
+      sql`char_length(btrim(${t.message})) between 1 and 1000`,
+    ),
+  ],
+).enableRLS();

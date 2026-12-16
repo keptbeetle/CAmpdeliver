@@ -3,14 +3,18 @@
 import { useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { Button } from "@acme/ui/button";
+
+import type { Diet } from "~/app/_components/canteen/Diet";
+import { FoodLabel, FoodSelect } from "~/app/_components/canteen/Diet";
 import { useTRPC } from "~/trpc/react";
+import { AdminLoading, AdminMapLoading } from "../_components/AdminLoading";
 
 const CanteenMap = dynamic(() => import("./_components/CanteenMap"), {
   ssr: false,
-  loading: () => <div className="flex h-full items-center justify-center bg-zinc-900 text-zinc-500">Loading map...</div>,
+  loading: AdminMapLoading,
 });
 
 export default function AdminCanteensPage() {
@@ -18,11 +22,17 @@ export default function AdminCanteensPage() {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
 
-  const { data: profile, isLoading: isProfileLoading } = useQuery(trpc.auth.getMyProfile.queryOptions());
-  const { data: canteens } = useQuery(trpc.canteen.listAll.queryOptions());
+  const { data: profile, isLoading: isProfileLoading } = useQuery(
+    trpc.auth.getMyProfile.queryOptions(),
+  );
+  const { data: canteens, isLoading: isListLoading } = useQuery(
+    trpc.canteen.listAll.queryOptions(),
+  );
 
-  const [selectedCanteenId, setSelectedCanteenId] = useState<string | null>(null);
-  
+  const [selectedCanteenId, setSelectedCanteenId] = useState<string | null>(
+    null,
+  );
+
   const [formData, setFormData] = useState({
     name: "",
     latitude: 30.0,
@@ -32,38 +42,80 @@ export default function AdminCanteensPage() {
   });
 
   const { data: menuItems } = useQuery({
-    ...trpc.menu.listByCanteen.queryOptions({ canteenId: selectedCanteenId ?? "" }),
+    ...trpc.menu.listByCanteen.queryOptions({
+      canteenId: selectedCanteenId ?? "",
+    }),
     enabled: !!selectedCanteenId,
   });
 
   const [newMenuName, setNewMenuName] = useState("");
   const [newMenuPrice, setNewMenuPrice] = useState("");
 
-  const createCanteen = useMutation(trpc.canteen.create.mutationOptions({
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: trpc.canteen.listAll.queryKey() }),
-  }));
+  const createCanteen = useMutation(
+    trpc.canteen.create.mutationOptions({
+      onSuccess: () =>
+        queryClient.invalidateQueries({
+          queryKey: trpc.canteen.listAll.queryKey(),
+        }),
+    }),
+  );
 
-  const updateCanteen = useMutation(trpc.canteen.update.mutationOptions({
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: trpc.canteen.listAll.queryKey() }),
-  }));
+  const updateCanteen = useMutation(
+    trpc.canteen.update.mutationOptions({
+      onSuccess: () =>
+        queryClient.invalidateQueries({
+          queryKey: trpc.canteen.listAll.queryKey(),
+        }),
+    }),
+  );
 
-  const deleteCanteen = useMutation(trpc.canteen.delete.mutationOptions({
-    onSuccess: () => {
-      setSelectedCanteenId(null);
-      void queryClient.invalidateQueries({ queryKey: trpc.canteen.listAll.queryKey() });
-    },
-  }));
+  const deleteCanteen = useMutation(
+    trpc.canteen.delete.mutationOptions({
+      onSuccess: () => {
+        setSelectedCanteenId(null);
+        void queryClient.invalidateQueries({
+          queryKey: trpc.canteen.listAll.queryKey(),
+        });
+      },
+    }),
+  );
 
-  const createMenu = useMutation(trpc.menu.create.mutationOptions({
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: trpc.menu.listByCanteen.queryKey() }),
-  }));
-
-  const updateMenu = useMutation(trpc.menu.update.mutationOptions({
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: trpc.menu.listByCanteen.queryKey() }),
-  }));
-
-  if (isProfileLoading) return <div className="p-12 text-white">Loading...</div>;
-  if (profile?.role !== "ADMIN") return <div className="p-12 text-white">Access Denied</div>;
+  function refreshMenu() {
+    return Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: trpc.menu.listByCanteen.queryKey(),
+      }),
+      queryClient.invalidateQueries({
+        queryKey: trpc.canteen.listActiveWithMenu.queryKey(),
+      }),
+    ]);
+  }
+  const createMenu = useMutation(
+    trpc.menu.create.mutationOptions({ onSuccess: refreshMenu }),
+  );
+  const updateMenu = useMutation(
+    trpc.menu.update.mutationOptions({ onSuccess: refreshMenu }),
+  );
+  const [newDiet, setNewDiet] = useState<Diet | null>(null);
+  function resetMenu() {
+    setNewMenuName("");
+    setNewMenuPrice("");
+    setNewDiet(null);
+    createMenu.reset();
+    updateMenu.reset();
+  }
+  const price = Math.round(Number(newMenuPrice) * 100);
+  const canAdd =
+    !!newMenuName.trim() &&
+    !!newDiet &&
+    Number.isSafeInteger(price) &&
+    price > 0 &&
+    !createMenu.isPending;
+  if (isProfileLoading || (profile?.role === "ADMIN" && isListLoading)) {
+    return <AdminLoading label="Loading canteens" />;
+  }
+  if (profile?.role !== "ADMIN")
+    return <div className="text-foreground p-12">Access Denied</div>;
 
   const handleSaveCanteen = () => {
     if (selectedCanteenId) {
@@ -73,38 +125,52 @@ export default function AdminCanteensPage() {
     }
   };
 
-
   const handleAddMenu = () => {
-    if (!selectedCanteenId || !newMenuName || !newMenuPrice) return;
-    createMenu.mutate({
-      canteenId: selectedCanteenId,
-      name: newMenuName,
-      price: Math.round(parseFloat(newMenuPrice) * 100), // convert to paise
-      isAvailable: true,
-    });
-    setNewMenuName("");
-    setNewMenuPrice("");
+    if (!selectedCanteenId || !canAdd) return;
+    createMenu.mutate(
+      {
+        canteenId: selectedCanteenId,
+        name: newMenuName.trim(),
+        price,
+        diet: newDiet,
+        isAvailable: true,
+      },
+      { onSuccess: resetMenu },
+    );
   };
 
   return (
-    <div className="flex h-screen flex-col bg-zinc-950 text-white">
-      <header className="flex items-center justify-between border-b border-white/10 bg-zinc-900/50 p-4">
-        <h1 className="text-xl font-bold">Admin: Canteen Management</h1>
-        <Button onClick={() => router.push("/")} variant="outline" className="text-zinc-300">
+    <div className="flex flex-col gap-4 px-4 py-5 sm:px-6">
+      <header className="bg-accent flex flex-wrap items-center justify-between gap-3 rounded-3xl p-5 sm:p-6">
+        <h1 className="text-2xl font-bold tracking-tight">
+          Canteen management
+        </h1>
+        <Button
+          onClick={() => router.push("/")}
+          variant="outline"
+          className="text-foreground"
+        >
           Back to Dashboard
         </Button>
       </header>
 
-      <div className="flex flex-1 overflow-hidden">
+      <div className="grid items-start gap-4 md:grid-cols-[minmax(14rem,1fr)_minmax(0,2fr)]">
         {/* Sidebar */}
-        <div className="w-1/3 overflow-y-auto border-r border-white/10 bg-zinc-900/20 p-6">
+        <div className="border-border bg-card rounded-2xl border p-4 sm:p-5">
           <h2 className="mb-4 text-lg font-semibold">Canteens</h2>
-          
-          <Button 
+
+          <Button
             onClick={() => {
+              resetMenu();
               setSelectedCanteenId(null);
-              setFormData({ name: "", latitude: 30.0, longitude: 70.0, radius: 50, isActive: true });
-            }} 
+              setFormData({
+                name: "",
+                latitude: 30.0,
+                longitude: 70.0,
+                radius: 50,
+                isActive: true,
+              });
+            }}
             className="mb-4 w-full"
           >
             + Add New Canteen
@@ -112,143 +178,234 @@ export default function AdminCanteensPage() {
 
           <div className="space-y-2">
             {canteens?.map((c) => (
-              <div 
-                key={c.id} 
-                className={`cursor-pointer rounded-lg border p-3 ${selectedCanteenId === c.id ? "border-purple-500 bg-purple-500/10" : "border-white/10 hover:bg-white/5"}`}
+              <button
+                type="button"
+                key={c.id}
+                aria-pressed={selectedCanteenId === c.id}
+                className={`w-full cursor-pointer rounded-xl border p-3 text-left motion-safe:transition-colors ${selectedCanteenId === c.id ? "border-primary bg-accent" : "border-border hover:bg-muted"}`}
                 onClick={() => {
+                  if (c.id !== selectedCanteenId) resetMenu();
                   setSelectedCanteenId(c.id);
-                  setFormData({ name: c.name, latitude: c.latitude, longitude: c.longitude, radius: c.radius, isActive: c.isActive });
+                  setFormData({
+                    name: c.name,
+                    latitude: c.latitude,
+                    longitude: c.longitude,
+                    radius: c.radius,
+                    isActive: c.isActive,
+                  });
                 }}
               >
-                <div className="font-semibold">{c.name}</div>
-                <div className="text-xs text-zinc-400">{c.isActive ? "Active" : "Inactive"}</div>
-              </div>
+                <span className="block font-semibold">{c.name}</span>
+                <span className="text-muted-foreground block text-xs">
+                  {c.isActive ? "Active" : "Inactive"}
+                </span>
+              </button>
             ))}
           </div>
         </div>
 
         {/* Main Content */}
-        <div className="flex w-2/3 flex-col overflow-y-auto p-6">
-          <div className="mb-6 rounded-xl border border-white/10 bg-zinc-900/40 p-6">
-            <h2 className="mb-4 text-lg font-semibold">{selectedCanteenId ? "Edit Canteen" : "New Canteen"}</h2>
+        <div className="flex min-w-0 flex-col gap-4">
+          <div className="border-border bg-card rounded-2xl border p-4 sm:p-5">
+            <h2 className="mb-4 text-lg font-semibold">
+              {selectedCanteenId ? "Edit Canteen" : "New Canteen"}
+            </h2>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <label className="text-sm text-zinc-400">Name</label>
-                <input 
-                  type="text" 
-                  value={formData.name} 
-                  onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
-                  className="w-full rounded-md border border-white/10 bg-black/50 p-2 text-white"
+                <label className="text-muted-foreground text-sm">Name</label>
+                <input
+                  type="text"
+                  value={formData.name}
+                  onChange={(e) =>
+                    setFormData((prev) => ({ ...prev, name: e.target.value }))
+                  }
+                  className="border-input bg-background text-foreground focus-visible:outline-ring w-full rounded-md border p-2 focus-visible:outline-2"
                 />
               </div>
               <div className="space-y-2">
-                <label className="text-sm text-zinc-400">Radius (meters)</label>
-                <input 
-                  type="number" 
-                  value={formData.radius} 
-                  onChange={(e) => setFormData(prev => ({ ...prev, radius: parseInt(e.target.value) || 50 }))}
-                  className="w-full rounded-md border border-white/10 bg-black/50 p-2 text-white"
+                <label className="text-muted-foreground text-sm">
+                  Radius (meters)
+                </label>
+                <input
+                  type="number"
+                  value={formData.radius}
+                  onChange={(e) =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      radius: parseInt(e.target.value) || 50,
+                    }))
+                  }
+                  className="border-input bg-background text-foreground focus-visible:outline-ring w-full rounded-md border p-2 focus-visible:outline-2"
                 />
               </div>
               <div className="col-span-2 flex items-center gap-2">
-                <input 
-                  type="checkbox" 
+                <input
+                  type="checkbox"
                   checked={formData.isActive}
-                  onChange={(e) => setFormData(prev => ({ ...prev, isActive: e.target.checked }))}
-                  className="h-4 w-4"
+                  onChange={(e) =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      isActive: e.target.checked,
+                    }))
+                  }
+                  className="accent-primary h-4 w-4"
                 />
-                <label className="text-sm text-zinc-400">Is Active</label>
+                <label className="text-muted-foreground text-sm">
+                  Is Active
+                </label>
               </div>
               <div className="space-y-2">
-                <label className="text-sm text-zinc-400">Latitude (Click map to change)</label>
-                <input 
-                  type="text" 
-                  readOnly 
-                  value={formData.latitude} 
-                  className="w-full rounded-md border border-white/10 bg-zinc-900/80 p-2 text-sm text-zinc-300"
+                <label className="text-muted-foreground text-sm">
+                  Latitude (Click map to change)
+                </label>
+                <input
+                  type="text"
+                  readOnly
+                  value={formData.latitude}
+                  className="border-border bg-muted text-foreground w-full rounded-md border p-2 text-sm"
                 />
               </div>
               <div className="space-y-2">
-                <label className="text-sm text-zinc-400">Longitude (Click map to change)</label>
-                <input 
-                  type="text" 
-                  readOnly 
-                  value={formData.longitude} 
-                  className="w-full rounded-md border border-white/10 bg-zinc-900/80 p-2 text-sm text-zinc-300"
+                <label className="text-muted-foreground text-sm">
+                  Longitude (Click map to change)
+                </label>
+                <input
+                  type="text"
+                  readOnly
+                  value={formData.longitude}
+                  className="border-border bg-muted text-foreground w-full rounded-md border p-2 text-sm"
                 />
               </div>
             </div>
-            
-            <div className="mt-4 h-64 w-full">
-              <CanteenMap 
+
+            <div className="relative isolate mt-4 h-64 w-full overflow-hidden rounded-xl">
+              <CanteenMap
                 latitude={formData.latitude}
                 longitude={formData.longitude}
                 radius={formData.radius}
-                onLocationChange={(lat, lng) => setFormData(prev => ({ ...prev, latitude: lat, longitude: lng }))}
+                onLocationChange={(lat, lng) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    latitude: lat,
+                    longitude: lng,
+                  }))
+                }
               />
             </div>
-            
-            <div className="mt-4 flex justify-between">
+
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
               {selectedCanteenId ? (
-                <Button 
+                <Button
                   onClick={() => {
-                    if (confirm("Are you sure you want to delete this canteen? This will remove all associated menu items.")) {
+                    if (
+                      confirm(
+                        "Are you sure you want to delete this canteen? This will remove all associated menu items.",
+                      )
+                    ) {
                       deleteCanteen.mutate({ id: selectedCanteenId });
                     }
-                  }} 
+                  }}
                   variant="destructive"
                 >
                   Delete Canteen
                 </Button>
-              ) : <div />}
-              <Button onClick={handleSaveCanteen} className="bg-purple-600 hover:bg-purple-500">
+              ) : (
+                <div />
+              )}
+              <Button
+                onClick={handleSaveCanteen}
+                className="bg-primary hover:bg-primary/90"
+              >
                 {selectedCanteenId ? "Save Changes" : "Create Canteen"}
               </Button>
             </div>
           </div>
 
           {selectedCanteenId && (
-            <div className="rounded-xl border border-white/10 bg-zinc-900/40 p-6">
+            <div className="border-border bg-card rounded-2xl border p-4 sm:p-5">
               <h2 className="mb-4 text-lg font-semibold">Menu Items</h2>
-              
-              <div className="mb-4 flex gap-2">
-                <input 
-                  type="text" 
-                  placeholder="Item Name" 
+
+              <div className="mb-4 flex flex-wrap gap-2">
+                <input
+                  type="text"
+                  placeholder="Item Name"
+                  disabled={createMenu.isPending}
                   value={newMenuName}
                   onChange={(e) => setNewMenuName(e.target.value)}
-                  className="flex-1 rounded-md border border-white/10 bg-black/50 p-2 text-white"
+                  className="border-input bg-background text-foreground focus-visible:outline-ring min-w-0 flex-1 rounded-md border p-2 focus-visible:outline-2"
                 />
-                <input 
-                  type="number" 
-                  placeholder="Price (₹)" 
+                <input
+                  type="number"
+                  placeholder="Price (₹)"
+                  disabled={createMenu.isPending}
                   value={newMenuPrice}
                   onChange={(e) => setNewMenuPrice(e.target.value)}
-                  className="w-24 rounded-md border border-white/10 bg-black/50 p-2 text-white"
+                  className="border-input bg-background text-foreground focus-visible:outline-ring w-24 rounded-md border p-2 focus-visible:outline-2"
                 />
-                <Button onClick={handleAddMenu} className="bg-green-600 hover:bg-green-500">Add</Button>
+                <FoodSelect
+                  label="New dish type"
+                  value={newDiet}
+                  onChange={setNewDiet}
+                  disabled={createMenu.isPending}
+                />
+                <Button
+                  disabled={!canAdd}
+                  onClick={handleAddMenu}
+                  className="bg-primary hover:bg-primary/90"
+                >
+                  Add
+                </Button>
               </div>
 
               <div className="space-y-2">
-                {menuItems?.map(item => (
-                  <div key={item.id} className="flex items-center justify-between rounded-lg border border-white/5 bg-zinc-900 p-3">
+                {(createMenu.isError || updateMenu.isError) && (
+                  <p role="alert">
+                    Couldn’t save this dish. Check its details and try again.
+                  </p>
+                )}
+                {menuItems?.map((item) => (
+                  <div
+                    key={item.id}
+                    className="border-border bg-card flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3"
+                  >
                     <div>
                       <div className="font-semibold">{item.name}</div>
-                      <div className="text-sm text-zinc-400">₹{(item.price / 100).toFixed(2)}</div>
+                      <FoodLabel diet={item.diet} />
+                      <div className="text-muted-foreground text-sm">
+                        ₹{(item.price / 100).toFixed(2)}
+                      </div>
                     </div>
-                    <div className="flex items-center gap-4">
+                    <div className="flex flex-wrap items-center gap-4">
+                      <FoodSelect
+                        label={"Dish type for " + item.name}
+                        value={item.diet}
+                        disabled={updateMenu.isPending}
+                        onChange={(diet) =>
+                          updateMenu.mutate({ id: item.id, diet })
+                        }
+                      />
                       <label className="flex items-center gap-2 text-sm">
-                        <input 
-                          type="checkbox" 
+                        <input
+                          type="checkbox"
+                          disabled={updateMenu.isPending}
                           checked={item.isAvailable}
-                          onChange={(e) => updateMenu.mutate({ id: item.id, isAvailable: e.target.checked })}
+                          onChange={(e) =>
+                            updateMenu.mutate({
+                              id: item.id,
+                              isAvailable: e.target.checked,
+                            })
+                          }
                         />
                         Available
                       </label>
                     </div>
                   </div>
                 ))}
-                {menuItems?.length === 0 && <div className="text-zinc-500">No items added yet.</div>}
+                {menuItems?.length === 0 && (
+                  <div className="text-muted-foreground">
+                    No items added yet.
+                  </div>
+                )}
               </div>
             </div>
           )}

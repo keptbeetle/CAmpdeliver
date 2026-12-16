@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./delivery-eligibility": "./src/services/delivery-eligibility.ts",
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./src/index.ts"

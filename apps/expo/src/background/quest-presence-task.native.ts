@@ -97,7 +97,7 @@ export function syncQuestPresence(userId: string, enabled: boolean) {
           notificationTitle: "Campus quest alerts are active",
           notificationBody:
             "Location stays on while you are available. Turn Quest alerts off to stop.",
-          notificationColor: "#2E7B80",
+          notificationColor: "#2459B6",
           killServiceOnDestroy: false,
         },
       });

@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -35,4 +36,45 @@ if (omittedVariables.length > 0) {
 
 console.log(
   `Verified ${requiredVariables.length} required Expo public variables in the Android bundle.`,
+);
+
+if (process.argv[3]) {
+  const config = JSON.parse(readFileSync(process.argv[3], "utf8"));
+  assert.equal(config.extra.apiUrl, process.env.EXPO_PUBLIC_API_URL);
+  assert.equal(config.android.package, "com.campdeliver.app");
+  assert.equal(
+    config.android.versionCode,
+    Number(process.env.CAMPDELIVER_ANDROID_VERSION_CODE),
+  );
+  for (const marker of [
+    "Dish type, ",
+    "Include all dish types",
+    "cycle through Veg, All and Non-veg",
+    "Send feedback",
+    "App feedback",
+    "Pure veg canteens only",
+    "Dish type (required)",
+    "Non-veg",
+    "pureVeg",
+    "nonVeg",
+    "Edit profile",
+    "Ask Bao",
+    "Support message",
+    "clientMessageId",
+    "ORDER_CHAT",
+    "SUPPORT_REPLY",
+    "ADMIN_SUPPORT",
+    "NEW_QUEST",
+    "CANTEEN_AVAILABLE",
+  ]) {
+    assert.ok(bundle.includes(marker), `Missing Android feature: ${marker}`);
+  }
+  console.log(
+    "Verified packaged app version, backend, feedback, dietary filters, pure veg, Bao, chat and notification routes.",
+  );
+}
+
+assert.ok(
+  !bundle.includes("Show all dish types"),
+  "Obsolete separate Show all button",
 );

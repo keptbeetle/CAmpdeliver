@@ -17,11 +17,12 @@ import type { RouterOutputs } from "~/utils/api";
 import {
   AdminEntityCard,
   AdminField,
+  AdminListSkeleton,
   AdminScreenHeader,
   AdminSectionTitle,
   AdminSwitchRow,
 } from "~/components/admin/AdminControls";
-import { colors } from "~/components/app/theme";
+import { radius } from "~/components/app/theme";
 import {
   AppButton,
   EmptyState,
@@ -30,6 +31,7 @@ import {
   SectionCard,
 } from "~/components/app/ui";
 import { AdminLocationPicker } from "~/components/maps/AdminLocationPicker";
+import { createThemedStyles } from "~/providers/AppearanceProvider";
 import { trpc } from "~/utils/api";
 import { confirmAppAction, showAppAlert } from "~/utils/dialog";
 
@@ -60,6 +62,8 @@ function errorMessage(error: unknown) {
 }
 
 export default function ManageLandmarksScreen() {
+  const { styles, colors } = useStyles();
+
   const router = useRouter();
   const queryClient = useQueryClient();
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -267,7 +271,7 @@ export default function ManageLandmarksScreen() {
 
             {landmarksQuery.isLoading ? (
               <View style={styles.stateGap}>
-                <LoadingState title="Loading landmarks" />
+                <AdminListSkeleton label="Loading landmarks" />
               </View>
             ) : landmarksQuery.isError ? (
               <View style={styles.stateGap}>
@@ -406,61 +410,63 @@ export default function ManageLandmarksScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  actionFlex: {
-    flex: 0.75,
-  },
-  actionFlexWide: {
-    flex: 1.25,
-  },
-  actionRow: {
-    flexDirection: "row",
-    gap: 10,
-  },
-  addIcon: {
-    alignItems: "center",
-    backgroundColor: colors.primary,
-    borderRadius: 13,
-    height: 40,
-    justifyContent: "center",
-    width: 40,
-  },
-  centerState: {
-    flex: 1,
-    justifyContent: "center",
-    padding: 18,
-  },
-  content: {
-    gap: 14,
-    padding: 16,
-    paddingBottom: 42,
-  },
-  coordinateField: {
-    flex: 1,
-  },
-  coordinateRow: {
-    flexDirection: "row",
-    gap: 10,
-  },
-  entityList: {
-    gap: 9,
-    marginTop: 14,
-  },
-  flex: {
-    flex: 1,
-  },
-  formGap: {
-    gap: 14,
-    marginTop: 16,
-  },
-  pressed: {
-    opacity: 0.8,
-  },
-  root: {
-    backgroundColor: colors.bg,
-    flex: 1,
-  },
-  stateGap: {
-    marginTop: 14,
-  },
-});
+const useStyles = createThemedStyles(({ colors }) =>
+  StyleSheet.create({
+    actionFlex: {
+      flex: 0.75,
+    },
+    actionFlexWide: {
+      flex: 1.25,
+    },
+    actionRow: {
+      flexDirection: "row",
+      gap: 10,
+    },
+    addIcon: {
+      alignItems: "center",
+      backgroundColor: colors.action,
+      borderRadius: radius.md,
+      height: 48,
+      justifyContent: "center",
+      width: 48,
+    },
+    centerState: {
+      flex: 1,
+      justifyContent: "center",
+      padding: 18,
+    },
+    content: {
+      gap: 14,
+      padding: 16,
+      paddingBottom: 42,
+    },
+    coordinateField: {
+      flex: 1,
+    },
+    coordinateRow: {
+      flexDirection: "row",
+      gap: 10,
+    },
+    entityList: {
+      gap: 9,
+      marginTop: 14,
+    },
+    flex: {
+      flex: 1,
+    },
+    formGap: {
+      gap: 14,
+      marginTop: 16,
+    },
+    pressed: {
+      opacity: 0.8,
+    },
+    root: {
+      backgroundColor: colors.bg,
+      flex: 1,
+    },
+    stateGap: {
+      marginTop: 14,
+    },
+  }),
+);

@@ -1,35 +1,31 @@
 import { useMemo, useState } from "react";
-import {
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import Animated from "react-native-reanimated";
 import {
   SafeAreaView,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
+import { useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
-import { ShellHeader } from "~/components/app/ShellHeader";
+import { AdminScreenHeader } from "~/components/admin/AdminControls";
+import { SkeletonBlock, useSkeletonPulse } from "~/components/app/skeleton";
 import {
-  colors,
   formatCurrency,
   radius,
   shadow,
   shortId,
 } from "~/components/app/theme";
+import { Text, TextInput } from "~/components/app/Typography";
 import {
   AppButton,
   EmptyState,
   InlineNotice,
-  LoadingState,
   MotionView,
   SectionCard,
 } from "~/components/app/ui";
+import { createThemedStyles } from "~/providers/AppearanceProvider";
 import { trpc } from "~/utils/api";
 import { confirmAppAction, showAppAlert } from "~/utils/dialog";
 
@@ -46,7 +42,10 @@ const ACTIVE = new Set([
 ]);
 
 export default function AdminOrderOperationsScreen() {
+  const { styles, colors } = useStyles();
+
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const dashboard = useQuery(trpc.payment.adminDashboard.queryOptions());
   const [filter, setFilter] = useState<Filter>("ALL");
   const [resolutions, setResolutions] = useState<Record<string, string>>({});
@@ -80,9 +79,13 @@ export default function AdminOrderOperationsScreen() {
 
   return (
     <SafeAreaView style={styles.root} edges={["top"]}>
-      <ShellHeader
+      <AdminScreenHeader
         title="Order operations"
-        subtitle="Full delivery lifecycle and handover issues"
+        subtitle="Delivery status and handover issues"
+        icon="clipboard"
+        onBack={() =>
+          router.canGoBack() ? router.back() : router.replace("/")
+        }
       />
       <ScrollView
         contentContainerStyle={[
@@ -98,10 +101,7 @@ export default function AdminOrderOperationsScreen() {
         }
       >
         {dashboard.isLoading ? (
-          <LoadingState
-            title="Loading order operations"
-            copy="Fetching recent orders and handover states."
-          />
+          <OperationsSkeleton />
         ) : dashboard.isError || !dashboard.data ? (
           <EmptyState
             icon="alert-circle"
@@ -150,11 +150,7 @@ export default function AdminOrderOperationsScreen() {
               copy="CAmpDeliver does not hold or settle money for new orders. Admin operations focus on order state, OTP handover and unresolved payment issues."
             />
 
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.filterRow}
-            >
+            <View style={styles.filterRow}>
               {(
                 [
                   "ALL",
@@ -175,7 +171,7 @@ export default function AdminOrderOperationsScreen() {
                   onPress={() => setFilter(item)}
                 />
               ))}
-            </ScrollView>
+            </View>
 
             {orders.length === 0 ? (
               <EmptyState
@@ -473,6 +469,31 @@ function formatDate(value: string | Date | null) {
   return new Date(value).toLocaleString();
 }
 
+function OperationsSkeleton() {
+  const { styles } = useStyles();
+
+  const pulse = useSkeletonPulse();
+  return (
+    <Animated.View
+      accessibilityRole="progressbar"
+      accessibilityLabel="Loading order operations"
+      accessibilityState={{ busy: true }}
+      style={[styles.loading, pulse]}
+    >
+      <View style={styles.metrics}>
+        {[0, 1, 2, 3].map((index) => (
+          <View key={index} style={[styles.metric, styles.loading]}>
+            <SkeletonBlock height={18} width={18} />
+            <SkeletonBlock height={22} width="44%" />
+          </View>
+        ))}
+      </View>
+      <SkeletonBlock height={128} />
+      <SkeletonBlock height={128} />
+    </Animated.View>
+  );
+}
+
 function Metric({
   label,
   value,
@@ -482,6 +503,8 @@ function Metric({
   value: number;
   icon: keyof typeof Feather.glyphMap;
 }) {
+  const { styles, colors } = useStyles();
+
   return (
     <View style={styles.metric}>
       <Feather name={icon} size={16} color={colors.primary} />
@@ -498,6 +521,8 @@ function StatusBadge({
   status: string;
   problem: boolean;
 }) {
+  const { styles } = useStyles();
+
   return (
     <View style={[styles.badge, problem && styles.badgeProblem]}>
       <Text style={[styles.badgeText, problem && styles.badgeTextProblem]}>
@@ -508,6 +533,8 @@ function StatusBadge({
 }
 
 function InfoLine({ label, value }: { label: string; value: string }) {
+  const { styles } = useStyles();
+
   return (
     <View style={styles.infoLine}>
       <Text style={styles.infoLabel}>{label}</Text>
@@ -527,6 +554,8 @@ function MoneyLine({
   value: number;
   strong?: boolean;
 }) {
+  const { styles } = useStyles();
+
   return (
     <View style={styles.infoLine}>
       <Text style={[styles.infoLabel, strong && styles.strong]}>{label}</Text>
@@ -538,6 +567,8 @@ function MoneyLine({
 }
 
 function TimelineLine({ label, value }: { label: string; value: string }) {
+  const { styles } = useStyles();
+
   return (
     <View style={styles.timelineLine}>
       <Text style={styles.timelineLabel}>{label}</Text>
@@ -546,116 +577,119 @@ function TimelineLine({ label, value }: { label: string; value: string }) {
   );
 }
 
-const styles = StyleSheet.create({
-  badge: {
-    backgroundColor: colors.primarySoft,
-    borderRadius: 999,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-  },
-  badgeProblem: { backgroundColor: colors.warningSoft },
-  badgeText: {
-    color: colors.primaryStrong,
-    fontSize: 9,
-    fontWeight: "900",
-    textTransform: "uppercase",
-  },
-  badgeTextProblem: { color: colors.warning },
-  content: { gap: 14, padding: 16 },
-  filterRow: { gap: 8, paddingRight: 12 },
-  infoLabel: { color: colors.muted, fontSize: 11 },
-  infoLine: {
-    alignItems: "flex-start",
-    flexDirection: "row",
-    gap: 14,
-    justifyContent: "space-between",
-  },
-  infoValue: {
-    color: colors.text,
-    flex: 1,
-    fontSize: 11,
-    fontWeight: "700",
-    textAlign: "right",
-  },
-  issuePanel: { gap: 10 },
-  itemsPanel: {
-    backgroundColor: colors.bg,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    gap: 7,
-    padding: 12,
-  },
-  itemsTitle: {
-    color: colors.text,
-    fontSize: 11,
-    fontWeight: "900",
-    marginBottom: 2,
-  },
-  list: { gap: 10 },
-  metric: {
-    backgroundColor: colors.panel,
-    borderColor: colors.border,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    flexBasis: "47%",
-    flexGrow: 1,
-    padding: 13,
-    ...shadow,
-  },
-  metricLabel: { color: colors.muted, fontSize: 10, marginTop: 3 },
-  metricValue: {
-    color: colors.text,
-    fontSize: 20,
-    fontWeight: "900",
-    marginTop: 8,
-  },
-  metrics: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  moneyPanel: {
-    backgroundColor: colors.bg,
-    borderRadius: radius.md,
-    gap: 7,
-    padding: 12,
-  },
-  orderCard: { gap: 13 },
-  orderSub: { color: colors.muted, fontSize: 10, marginTop: 3 },
-  orderTitle: { color: colors.text, fontSize: 15, fontWeight: "900" },
-  orderTitleWrap: { flex: 1 },
-  orderTop: {
-    alignItems: "flex-start",
-    flexDirection: "row",
-    gap: 10,
-    justifyContent: "space-between",
-  },
-  participants: { gap: 8 },
-  resolutionInput: {
-    backgroundColor: colors.bg,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    color: colors.text,
-    fontSize: 12,
-    minHeight: 76,
-    padding: 12,
-    textAlignVertical: "top",
-  },
-  root: { backgroundColor: colors.bg, flex: 1 },
-  strong: { color: colors.success, fontWeight: "900" },
-  timeline: {
-    borderLeftColor: colors.border,
-    borderLeftWidth: 2,
-    gap: 7,
-    paddingLeft: 11,
-  },
-  timelineLabel: { color: colors.muted, fontSize: 10 },
-  timelineLine: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-  },
-  timelineValue: {
-    color: colors.text,
-    fontSize: 10,
-    fontWeight: "700",
-    textAlign: "right",
-  },
-});
+const useStyles = createThemedStyles(({ colors }) =>
+  StyleSheet.create({
+    badge: {
+      backgroundColor: colors.primarySoft,
+      borderRadius: radius.md,
+      paddingHorizontal: 9,
+      paddingVertical: 5,
+    },
+    badgeProblem: { backgroundColor: colors.warningSoft },
+    badgeText: {
+      color: colors.primaryStrong,
+      fontSize: 9,
+      fontWeight: "900",
+      textTransform: "uppercase",
+    },
+    badgeTextProblem: { color: colors.warning },
+    content: { gap: 14, padding: 16 },
+    filterRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    infoLabel: { color: colors.muted, fontSize: 11 },
+    infoLine: {
+      alignItems: "flex-start",
+      flexDirection: "row",
+      gap: 14,
+      justifyContent: "space-between",
+    },
+    infoValue: {
+      color: colors.text,
+      flex: 1,
+      fontSize: 11,
+      fontWeight: "700",
+      textAlign: "right",
+    },
+    issuePanel: { gap: 10 },
+    itemsPanel: {
+      backgroundColor: colors.bg,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      gap: 7,
+      padding: 12,
+    },
+    itemsTitle: {
+      color: colors.text,
+      fontSize: 11,
+      fontWeight: "900",
+      marginBottom: 2,
+    },
+    list: { gap: 10 },
+    loading: { gap: 10 },
+    metric: {
+      backgroundColor: colors.panel,
+      borderColor: colors.border,
+      borderRadius: radius.lg,
+      borderWidth: 1,
+      flexBasis: "47%",
+      flexGrow: 1,
+      padding: 13,
+      ...shadow,
+    },
+    metricLabel: { color: colors.muted, fontSize: 10, marginTop: 3 },
+    metricValue: {
+      color: colors.text,
+      fontSize: 20,
+      fontWeight: "900",
+      marginTop: 8,
+    },
+    metrics: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+    moneyPanel: {
+      backgroundColor: colors.bg,
+      borderRadius: radius.md,
+      gap: 7,
+      padding: 12,
+    },
+    orderCard: { gap: 13 },
+    orderSub: { color: colors.muted, fontSize: 10, marginTop: 3 },
+    orderTitle: { color: colors.text, fontSize: 15, fontWeight: "900" },
+    orderTitleWrap: { flex: 1 },
+    orderTop: {
+      alignItems: "flex-start",
+      flexDirection: "row",
+      gap: 10,
+      justifyContent: "space-between",
+    },
+    participants: { gap: 8 },
+    resolutionInput: {
+      backgroundColor: colors.bg,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      color: colors.text,
+      fontSize: 12,
+      minHeight: 76,
+      padding: 12,
+      textAlignVertical: "top",
+    },
+    root: { backgroundColor: colors.bg, flex: 1 },
+    strong: { color: colors.success, fontWeight: "900" },
+    timeline: {
+      borderLeftColor: colors.border,
+      borderLeftWidth: 2,
+      gap: 7,
+      paddingLeft: 11,
+    },
+    timelineLabel: { color: colors.muted, fontSize: 10 },
+    timelineLine: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+    },
+    timelineValue: {
+      color: colors.text,
+      fontSize: 10,
+      fontWeight: "700",
+      textAlign: "right",
+    },
+  }),
+);

@@ -37,20 +37,20 @@ export const TEST_CANTEEN = {
   name: "E2E Canteen",
   itemName: "E2E Meal",
   itemPrice: 12_000,
-  latitude: 28.545,
-  longitude: 77.19,
+  latitude: 23.1765,
+  longitude: 80.0211,
   radius: 250,
 } as const;
 
 export const LOCATIONS = {
-  buyer: { latitude: 28.548, longitude: 77.195 },
-  outsideCanteen: { latitude: 28.549, longitude: 77.19 },
+  buyer: { latitude: 23.1795, longitude: 80.0261 },
+  outsideCanteen: { latitude: 23.1805, longitude: 80.0211 },
   canteen: {
     latitude: TEST_CANTEEN.latitude,
     longitude: TEST_CANTEEN.longitude,
   },
-  midway: { latitude: 28.5467, longitude: 77.1928 },
-  nearBuyer: { latitude: 28.54785, longitude: 77.19475 },
+  midway: { latitude: 23.1782, longitude: 80.0239 },
+  nearBuyer: { latitude: 23.17935, longitude: 80.02585 },
 } as const;
 
 function required(name: string): string {

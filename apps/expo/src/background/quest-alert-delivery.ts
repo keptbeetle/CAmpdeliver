@@ -15,7 +15,13 @@ interface AlertDeliveryDependencies {
   now(): number;
 }
 
-function parseLedger(raw: string | null, now: number): Record<string, number> {
+export const questLedgerKey = (userId: string) =>
+  `campdeliver.quest-alerts.v2.${userId}`;
+
+export function parseLedger(
+  raw: string | null,
+  now: number,
+): Record<string, number> {
   if (!raw) return {};
   let value: unknown;
   try {

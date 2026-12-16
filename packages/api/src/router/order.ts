@@ -29,6 +29,7 @@ import {
 
 import type { ExpoPushMessage } from "../services/push-notification";
 import {
+  campusCoverage,
   classifyDeliveryQuestAlert,
   distanceMetres,
 } from "../services/delivery-eligibility";
@@ -426,6 +427,16 @@ export const orderRouter = {
   createOrder: protectedProcedure
     .input(createOrderInputSchema)
     .mutation(async ({ ctx, input }) => {
+      if (
+        campusCoverage(input.deliveryLatitude, input.deliveryLongitude) !==
+        "inside"
+      ) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message:
+            "Delivery is only available on the IIITDMJ campus. Check your drop-off location and try again.",
+        });
+      }
       await requirePaymentSchemaReady();
       await expireStaleOrders();
 

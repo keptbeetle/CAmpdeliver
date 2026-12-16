@@ -1,25 +1,32 @@
+import type { TextInput as NativeTextInput } from "react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Animated,
+  Image,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
-import { colors, radius, shadow } from "~/components/app/theme";
+import { CampusSignup } from "~/components/app/CampusSignup";
+import { BaoThumbnail } from "~/components/app/DeliveryArt";
+import { MotionPressable } from "~/components/app/MotionPressable";
+import { fillPhoto, layout, radius, shadow } from "~/components/app/theme";
+import { Text, TextInput } from "~/components/app/Typography";
 import { AppButton, InlineNotice, LoadingState } from "~/components/app/ui";
+import { createThemedStyles } from "~/providers/AppearanceProvider";
 import { useAuthSession } from "~/providers/AuthSessionProvider";
 import { queryClient, trpc } from "~/utils/api";
 import { supabase } from "~/utils/auth";
+import authPhoto from "../../assets/campus-green-hero.webp";
 
 const EMAIL_OTP_LENGTH = 8;
 
@@ -45,7 +52,12 @@ function normalizeEmail(email: string): string | null {
 }
 
 export default function AuthScreen() {
+  const { styles, colors } = useStyles();
+
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const wide = width >= 880;
+  const reduceMotion = useReducedMotion();
   const { isLoading: checkingSession, session } = useAuthSession();
   const [identifier, setIdentifier] = useState("");
   const [email, setEmail] = useState("");
@@ -54,13 +66,14 @@ export default function AuthScreen() {
   const [name, setName] = useState("");
   const [hostelName, setHostelName] = useState("");
   const [isSignUp, setIsSignUp] = useState(false);
+  const backToSignIn = useCallback(() => setIsSignUp(false), []);
   const [otpCode, setOtpCode] = useState("");
-  const [step, setStep] = useState<1 | 2>(1);
+  const [step, setStep] = useState<0 | 1 | 2>(0);
   const [timer, setTimer] = useState(0);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
 
-  const otpInputRef = useRef<TextInput>(null);
+  const otpInputRef = useRef<NativeTextInput>(null);
   const [signupCompletionInFlight, setSignupCompletionInFlight] =
     useState(false);
   const shakeAnimation = useRef(new Animated.Value(0)).current;
@@ -95,7 +108,7 @@ export default function AuthScreen() {
       }
       if (profileState.data && !profileState.data.hasProfile) {
         setIsSignUp(true);
-        setStep(1);
+        setStep(0);
         void supabase.auth.signOut({ scope: "local" });
       }
     }, [
@@ -145,7 +158,7 @@ export default function AuthScreen() {
 
   const setError = (message: string) => {
     setAuthError(message);
-    triggerShake();
+    if (!reduceMotion) triggerShake();
   };
 
   const handleSignIn = async () => {
@@ -329,6 +342,10 @@ export default function AuthScreen() {
     );
   }
 
+  if (isSignUp && step === 0) {
+    return <CampusSignup onContinue={() => setStep(1)} onBack={backToSignIn} />;
+  }
+
   return (
     <SafeAreaView style={styles.root}>
       <KeyboardAvoidingView
@@ -340,244 +357,284 @@ export default function AuthScreen() {
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.scrollContent}
         >
-          <View style={styles.brandRow}>
-            <View style={styles.logo}>
-              <Feather name="navigation" size={22} color={colors.white} />
-            </View>
-            <View style={styles.brandCopy}>
-              <Text style={styles.brandEyebrow}>CAMPUS DELIVERY</Text>
-              <Text style={styles.title}>CAmpDeliver</Text>
-            </View>
-          </View>
-
-          <View style={styles.heroCopyWrap}>
-            <Text style={styles.heroTitle}>
-              {isSignUp
-                ? "Create your campus delivery account"
-                : "Welcome back"}
-            </Text>
-            <Text style={styles.subtitle}>
-              {isSignUp
-                ? "Verify your official IIITDMJ student email. Your phone number is required for delivery contact, not OTP verification."
-                : "Sign in with your college email or registered phone number."}
-            </Text>
-          </View>
-
-          <Animated.View
-            style={[
-              styles.card,
-              { transform: [{ translateX: shakeAnimation }] },
-            ]}
-          >
-            {isSignUp ? (
-              <View style={styles.stepRow}>
-                <AuthStep active label="Account" number="1" done={step === 2} />
-                <View
-                  style={[styles.stepLine, step === 2 && styles.stepLineDone]}
-                />
-                <AuthStep active={step === 2} label="Email" number="2" />
-              </View>
-            ) : null}
-
-            {!isSignUp ? (
-              <>
-                <Field
-                  label="College email or phone number"
-                  value={identifier}
-                  onChangeText={setIdentifier}
-                  placeholder="rollnumber@iiitdmj.ac.in or 98765 43210"
-                />
-                <Field
-                  label="Password"
-                  value={password}
-                  onChangeText={setPassword}
-                  placeholder="Your password"
-                  secureTextEntry
-                />
-                {authError ? (
-                  <InlineNotice
-                    tone="danger"
-                    icon="alert-circle"
-                    title="Sign in needs attention"
-                    copy={authError}
-                  />
-                ) : null}
-                <AppButton
-                  label="Sign In"
-                  loading={authLoading}
-                  onPress={() => void handleSignIn()}
-                />
-              </>
-            ) : step === 1 ? (
-              <>
-                <Field
-                  label="Name"
-                  value={name}
-                  onChangeText={setName}
-                  placeholder="Your name"
-                  autoCapitalize="words"
-                />
-                <Field
-                  label="Hostel Name"
-                  value={hostelName}
-                  onChangeText={setHostelName}
-                  placeholder="Hostel block"
-                  autoCapitalize="words"
-                />
-                <Field
-                  label="IIITDMJ student email"
-                  value={email}
-                  onChangeText={setEmail}
-                  keyboardType="email-address"
-                  placeholder="rollnumber@iiitdmj.ac.in"
-                />
-                <Field
-                  label="Phone number"
-                  value={phone}
-                  onChangeText={(value) =>
-                    setPhone(value.replace(/[^\d+\-\s()]/g, ""))
-                  }
-                  keyboardType="phone-pad"
-                  placeholder="98765 43210"
-                />
-                <Text style={styles.fieldHint}>
-                  Required for delivery contact. We do not send an OTP to this
-                  number.
-                </Text>
-                <Field
-                  label="Password"
-                  value={password}
-                  onChangeText={setPassword}
-                  placeholder="8–72 characters"
-                  secureTextEntry
-                />
-                <InlineNotice
-                  tone="info"
-                  icon="mail"
-                  title="College email verification"
-                  copy="We will send an 8-digit one-time code to your official college inbox."
-                />
-                {authError ? (
-                  <InlineNotice
-                    tone="danger"
-                    icon="alert-circle"
-                    title="Check your details"
-                    copy={authError}
-                  />
-                ) : null}
-                <AppButton
-                  label="Send Email Verification Code"
-                  loading={authLoading}
-                  onPress={() => void handleSendOtp()}
-                />
-              </>
-            ) : (
-              <>
-                <View style={styles.verifyIntro}>
-                  <View style={styles.verifyIcon}>
-                    <Feather name="mail" size={20} color={colors.primary} />
-                  </View>
-                  <Text style={styles.verifyTitle}>
-                    Verify your college email
-                  </Text>
-                  <Text style={styles.verifyCopy}>
-                    Enter the 8-digit code sent to {email}. Check spam or junk
-                    if it does not appear in your inbox.
-                  </Text>
-                </View>
-                <InlineNotice
-                  tone="success"
-                  icon="check-circle"
-                  title="Verification email sent"
-                  copy="Only this email code is required. Your phone number is not OTP-verified."
-                />
-                <TextInput
-                  ref={otpInputRef}
-                  accessibilityLabel="Enter email verification code"
-                  value={otpCode}
-                  onChangeText={(value) =>
-                    setOtpCode(
-                      value.replace(/\D/g, "").slice(0, EMAIL_OTP_LENGTH),
-                    )
-                  }
-                  keyboardType="number-pad"
-                  textContentType="oneTimeCode"
-                  autoComplete="one-time-code"
-                  placeholder="00000000"
-                  placeholderTextColor={colors.faint}
-                  style={styles.otpInput}
-                />
-                <View style={styles.resendRow}>
-                  <Text style={styles.timerText}>
-                    {timer > 0
-                      ? `New code in ${formatTimer(timer)}`
-                      : "You can request another code."}
-                  </Text>
-                  <Pressable
-                    disabled={timer > 0 || authLoading}
-                    onPress={() => void handleSendOtp()}
-                    style={styles.resendButton}
-                  >
-                    <Text
-                      style={[
-                        styles.resendText,
-                        timer > 0 && styles.disabledText,
-                      ]}
-                    >
-                      Resend
-                    </Text>
-                  </Pressable>
-                </View>
-                {authError ? (
-                  <InlineNotice
-                    tone="danger"
-                    icon="alert-circle"
-                    title="Code not accepted"
-                    copy={authError}
-                  />
-                ) : null}
-                <AppButton
-                  label="Verify Email & Create Account"
-                  loading={authLoading}
-                  disabled={!isValidEmailOtp(otpCode)}
-                  onPress={() => void handleVerifyOtp(otpCode)}
-                />
-                <AppButton
-                  label="Back to details"
-                  icon="arrow-left"
-                  tone="quiet"
-                  onPress={() => {
-                    setStep(1);
-                    setOtpCode("");
-                    setAuthError(null);
-                  }}
-                />
-              </>
-            )}
-
-            <View style={styles.switchRow}>
-              <Text style={styles.switchCopy}>
-                {isSignUp ? "Already have an account?" : "New to CAmpDeliver?"}
-              </Text>
-              <Pressable
-                onPress={() => {
-                  setIsSignUp((value) => !value);
-                  setStep(1);
-                  setOtpCode("");
-                  setAuthError(null);
-                }}
+          <View style={[styles.authLayout, wide && styles.authLayoutWide]}>
+            <View style={[styles.feature, wide && styles.featureWide]}>
+              <View
+                style={[styles.featureCopy, wide && styles.featureCopyWide]}
               >
-                <Text style={styles.switchAction}>
-                  {isSignUp ? "Sign In" : "Create Account"}
+                <View style={styles.brandRow}>
+                  <View style={styles.logo}>
+                    <BaoThumbnail pose="wave" size={34} />
+                  </View>
+                  <Text style={styles.title}>CampDeliver</Text>
+                </View>
+                <Text
+                  style={[
+                    styles.featureHeadline,
+                    wide && styles.featureHeadlineWide,
+                  ]}
+                >
+                  Campus food at your door
                 </Text>
-              </Pressable>
+              </View>
+              <View style={styles.featureImage}>
+                <Image
+                  source={authPhoto}
+                  accessible={false}
+                  resizeMode="contain"
+                  style={fillPhoto}
+                />
+              </View>
             </View>
-          </Animated.View>
+            <View style={[styles.authForm, wide && styles.authFormWide]}>
+              <View style={styles.heroCopyWrap}>
+                <Text accessibilityRole="header" style={styles.heroTitle}>
+                  {isSignUp
+                    ? "Create your campus delivery account"
+                    : "Welcome back"}
+                </Text>
+                <Text style={styles.subtitle}>
+                  {isSignUp
+                    ? "Use your IIITDMJ email to verify your account and add a phone number for deliveries."
+                    : "Sign in with your college email or registered phone number."}
+                </Text>
+              </View>
 
-          <Text style={styles.footerCopy}>
-            Campus-only peer delivery · Your session stays on this device until
-            you sign out.
-          </Text>
+              <Animated.View
+                style={[
+                  styles.card,
+                  reduceMotion
+                    ? undefined
+                    : { transform: [{ translateX: shakeAnimation }] },
+                ]}
+              >
+                {isSignUp ? (
+                  <View style={styles.stepRow}>
+                    <AuthStep
+                      active
+                      label="Account"
+                      number="1"
+                      done={step === 2}
+                    />
+                    <View
+                      style={[
+                        styles.stepLine,
+                        step === 2 && styles.stepLineDone,
+                      ]}
+                    />
+                    <AuthStep active={step === 2} label="Email" number="2" />
+                  </View>
+                ) : null}
+
+                {!isSignUp ? (
+                  <>
+                    <Field
+                      label="College email or phone number"
+                      value={identifier}
+                      onChangeText={setIdentifier}
+                      placeholder="Email or phone number"
+                      autoComplete="username"
+                    />
+                    <Field
+                      label="Password"
+                      value={password}
+                      onChangeText={setPassword}
+                      placeholder="Your password"
+                      secureTextEntry
+                      autoComplete="current-password"
+                    />
+                    {authError ? (
+                      <InlineNotice
+                        tone="danger"
+                        icon="alert-circle"
+                        title="Sign in needs attention"
+                        copy={authError}
+                      />
+                    ) : null}
+                    <AppButton
+                      label="Sign In"
+                      loading={authLoading}
+                      onPress={() => void handleSignIn()}
+                    />
+                  </>
+                ) : step === 1 ? (
+                  <>
+                    <Field
+                      label="Name"
+                      value={name}
+                      onChangeText={setName}
+                      placeholder="Your name"
+                      autoCapitalize="words"
+                    />
+                    <Field
+                      label="Hostel Name"
+                      value={hostelName}
+                      onChangeText={setHostelName}
+                      placeholder="Hostel block"
+                      autoCapitalize="words"
+                    />
+                    <Field
+                      label="IIITDMJ student email"
+                      value={email}
+                      onChangeText={setEmail}
+                      keyboardType="email-address"
+                      placeholder="rollnumber@iiitdmj.ac.in"
+                    />
+                    <Field
+                      label="Phone number"
+                      value={phone}
+                      onChangeText={(value) =>
+                        setPhone(value.replace(/[^\d+\-\s()]/g, ""))
+                      }
+                      keyboardType="phone-pad"
+                      placeholder="98765 43210"
+                    />
+                    <Text style={styles.fieldHint}>
+                      Required for delivery contact. We do not send an OTP to
+                      this number.
+                    </Text>
+                    <Field
+                      label="Password"
+                      value={password}
+                      onChangeText={setPassword}
+                      placeholder="8–72 characters"
+                      secureTextEntry
+                    />
+                    <InlineNotice
+                      tone="info"
+                      icon="mail"
+                      title="College email verification"
+                      copy="We will send an 8-digit one-time code to your official college inbox."
+                    />
+                    {authError ? (
+                      <InlineNotice
+                        tone="danger"
+                        icon="alert-circle"
+                        title="Check your details"
+                        copy={authError}
+                      />
+                    ) : null}
+                    <AppButton
+                      label="Send Email Verification Code"
+                      loading={authLoading}
+                      onPress={() => void handleSendOtp()}
+                    />
+                  </>
+                ) : (
+                  <>
+                    <View style={styles.verifyIntro}>
+                      <View style={styles.verifyIcon}>
+                        <Feather name="mail" size={20} color={colors.primary} />
+                      </View>
+                      <Text style={styles.verifyTitle}>
+                        Verify your college email
+                      </Text>
+                      <Text style={styles.verifyCopy}>
+                        Enter the 8-digit code sent to {email}. Check spam or
+                        junk if it does not appear in your inbox.
+                      </Text>
+                    </View>
+                    <InlineNotice
+                      tone="success"
+                      icon="check-circle"
+                      title="Verification email sent"
+                      copy="Only this email code is required. Your phone number is not OTP-verified."
+                    />
+                    <TextInput
+                      ref={otpInputRef}
+                      accessibilityLabel="Enter email verification code"
+                      value={otpCode}
+                      onChangeText={(value) =>
+                        setOtpCode(
+                          value.replace(/\D/g, "").slice(0, EMAIL_OTP_LENGTH),
+                        )
+                      }
+                      keyboardType="number-pad"
+                      textContentType="oneTimeCode"
+                      autoComplete="one-time-code"
+                      placeholder="00000000"
+                      placeholderTextColor={colors.faint}
+                      style={styles.otpInput}
+                    />
+                    <View style={styles.resendRow}>
+                      <Text style={styles.timerText}>
+                        {timer > 0
+                          ? `New code in ${formatTimer(timer)}`
+                          : "You can request another code."}
+                      </Text>
+                      <MotionPressable
+                        accessibilityRole="button"
+                        disabled={timer > 0 || authLoading}
+                        onPress={() => void handleSendOtp()}
+                        contentStyle={styles.resendButton}
+                      >
+                        <Text
+                          style={[
+                            styles.resendText,
+                            timer > 0 && styles.disabledText,
+                          ]}
+                        >
+                          Resend
+                        </Text>
+                      </MotionPressable>
+                    </View>
+                    {authError ? (
+                      <InlineNotice
+                        tone="danger"
+                        icon="alert-circle"
+                        title="Code not accepted"
+                        copy={authError}
+                      />
+                    ) : null}
+                    <AppButton
+                      label="Verify Email & Create Account"
+                      loading={authLoading}
+                      disabled={!isValidEmailOtp(otpCode)}
+                      onPress={() => void handleVerifyOtp(otpCode)}
+                    />
+                    <AppButton
+                      label="Back to details"
+                      icon="arrow-left"
+                      tone="quiet"
+                      onPress={() => {
+                        setStep(1);
+                        setOtpCode("");
+                        setAuthError(null);
+                      }}
+                    />
+                  </>
+                )}
+
+                <View style={styles.switchRow}>
+                  <Text style={styles.switchCopy}>
+                    {isSignUp
+                      ? "Already have an account?"
+                      : "New to CAmpDeliver?"}
+                  </Text>
+                  <MotionPressable
+                    accessibilityRole="button"
+                    disabled={authLoading}
+                    contentStyle={styles.switchButton}
+                    style={({ pressed }) => [pressed && styles.pressed]}
+                    onPress={() => {
+                      setIsSignUp((value) => !value);
+                      setStep(0);
+                      setOtpCode("");
+                      setAuthError(null);
+                    }}
+                  >
+                    <Text style={styles.switchAction}>
+                      {isSignUp ? "Sign In" : "Create Account"}
+                    </Text>
+                  </MotionPressable>
+                </View>
+              </Animated.View>
+
+              <Text style={styles.footerCopy}>
+                For the IIITDMJ campus community
+              </Text>
+            </View>
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -595,6 +652,8 @@ function AuthStep({
   label: string;
   number: string;
 }) {
+  const { styles, colors } = useStyles();
+
   return (
     <View style={styles.authStep}>
       <View style={[styles.stepDot, active && styles.stepDotActive]}>
@@ -621,6 +680,7 @@ function Field({
   secureTextEntry,
   keyboardType,
   autoCapitalize = "none",
+  autoComplete,
 }: {
   label: string;
   value: string;
@@ -629,7 +689,10 @@ function Field({
   secureTextEntry?: boolean;
   keyboardType?: "default" | "phone-pad" | "email-address";
   autoCapitalize?: "none" | "sentences" | "words" | "characters";
+  autoComplete?: "username" | "current-password";
 }) {
+  const { styles, colors } = useStyles();
+
   const [visible, setVisible] = useState(false);
   const hidden = Boolean(secureTextEntry && !visible);
 
@@ -646,11 +709,13 @@ function Field({
           secureTextEntry={hidden}
           keyboardType={keyboardType}
           autoCapitalize={autoCapitalize}
+          autoComplete={autoComplete}
           autoCorrect={false}
           style={styles.input}
         />
         {secureTextEntry ? (
-          <Pressable
+          <MotionPressable
+            accessibilityRole="button"
             accessibilityLabel={visible ? "Conceal entry" : "Reveal entry"}
             onPress={() => setVisible((current) => !current)}
             style={styles.eyeButton}
@@ -660,183 +725,231 @@ function Field({
               size={17}
               color={colors.muted}
             />
-          </Pressable>
+          </MotionPressable>
         ) : null}
       </View>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  authStep: { alignItems: "center", gap: 5 },
-  brandCopy: { flex: 1 },
-  brandEyebrow: {
-    color: colors.primary,
-    fontSize: 9,
-    fontWeight: "900",
-    letterSpacing: 1,
-  },
-  brandRow: { alignItems: "center", flexDirection: "row", gap: 11 },
-  card: {
-    backgroundColor: colors.panel,
-    borderColor: colors.border,
-    borderRadius: radius.xl,
-    borderWidth: 1,
-    gap: 14,
-    padding: 20,
-    ...shadow,
-  },
-  disabledText: { color: colors.faint },
-  eyeButton: {
-    alignItems: "center",
-    height: 48,
-    justifyContent: "center",
-    position: "absolute",
-    right: 2,
-    top: 0,
-    width: 44,
-  },
-  field: { gap: 7 },
-  fieldHint: {
-    color: colors.faint,
-    fontSize: 11,
-    lineHeight: 16,
-    marginTop: -7,
-  },
-  footerCopy: {
-    color: colors.faint,
-    fontSize: 11,
-    lineHeight: 16,
-    marginTop: 18,
-    textAlign: "center",
-  },
-  heroCopyWrap: { marginBottom: 18, marginTop: 28 },
-  heroTitle: {
-    color: colors.text,
-    fontSize: 25,
-    fontWeight: "900",
-    letterSpacing: -0.4,
-  },
-  input: {
-    color: colors.text,
-    flex: 1,
-    fontSize: 15,
-    minHeight: 48,
-    paddingHorizontal: 14,
-    paddingRight: 46,
-  },
-  inputWrap: {
-    backgroundColor: colors.bgElevated,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    flexDirection: "row",
-    minHeight: 50,
-    position: "relative",
-  },
-  keyboardRoot: { flex: 1 },
-  label: { color: colors.muted, fontSize: 11, fontWeight: "800" },
-  loadingRoot: {
-    backgroundColor: colors.bg,
-    flex: 1,
-    justifyContent: "center",
-    padding: 22,
-  },
-  logo: {
-    alignItems: "center",
-    backgroundColor: colors.primary,
-    borderRadius: radius.lg,
-    height: 50,
-    justifyContent: "center",
-    width: 50,
-  },
-  otpInput: {
-    backgroundColor: colors.bgElevated,
-    borderColor: colors.border,
-    borderRadius: 12,
-    borderWidth: 1,
-    color: colors.text,
-    fontSize: 24,
-    fontWeight: "900",
-    height: 54,
-    letterSpacing: 7,
-    paddingHorizontal: 14,
-    textAlign: "center",
-  },
-  resendButton: { padding: 6 },
-  resendRow: {
-    alignItems: "center",
-    flexDirection: "row",
-    justifyContent: "space-between",
-  },
-  resendText: { color: colors.primary, fontSize: 12, fontWeight: "900" },
-  root: { backgroundColor: colors.bg, flex: 1 },
-  scrollContent: { flexGrow: 1, justifyContent: "center", padding: 22 },
-  stepDot: {
-    alignItems: "center",
-    backgroundColor: colors.panelStrong,
-    borderColor: colors.border,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    height: 28,
-    justifyContent: "center",
-    width: 28,
-  },
-  stepDotActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  stepLabel: { color: colors.faint, fontSize: 10, fontWeight: "800" },
-  stepLabelActive: { color: colors.primaryStrong },
-  stepLine: {
-    backgroundColor: colors.border,
-    flex: 1,
-    height: 2,
-    marginBottom: 18,
-    marginHorizontal: 8,
-  },
-  stepLineDone: { backgroundColor: colors.success },
-  stepNumber: { color: colors.muted, fontSize: 11, fontWeight: "900" },
-  stepNumberActive: { color: colors.white },
-  stepRow: {
-    alignItems: "center",
-    flexDirection: "row",
-    justifyContent: "center",
-    marginBottom: 3,
-  },
-  subtitle: {
-    color: colors.muted,
-    fontSize: 13,
-    lineHeight: 19,
-    marginTop: 5,
-  },
-  switchAction: { color: colors.primary, fontSize: 13, fontWeight: "900" },
-  switchCopy: { color: colors.muted, fontSize: 13 },
-  switchRow: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 8,
-    justifyContent: "center",
-    marginTop: 2,
-  },
-  timerText: { color: colors.muted, fontSize: 12 },
-  title: { color: colors.text, fontSize: 22, fontWeight: "900" },
-  verifyCopy: {
-    color: colors.muted,
-    fontSize: 12,
-    lineHeight: 18,
-    marginTop: 4,
-    textAlign: "center",
-  },
-  verifyIcon: {
-    alignItems: "center",
-    backgroundColor: colors.primarySoft,
-    borderRadius: radius.md,
-    height: 42,
-    justifyContent: "center",
-    marginBottom: 9,
-    width: 42,
-  },
-  verifyIntro: { alignItems: "center" },
-  verifyTitle: { color: colors.text, fontSize: 16, fontWeight: "900" },
-});
+const useStyles = createThemedStyles(({ colors, palette }) =>
+  StyleSheet.create({
+    authStep: { alignItems: "center", gap: 5 },
+    authForm: { flexShrink: 1, minWidth: 0 },
+    authFormWide: { alignSelf: "center", flex: 1, maxWidth: 470 },
+    authLayout: { alignSelf: "center", gap: 20, maxWidth: 500, width: "100%" },
+    authLayoutWide: {
+      flexDirection: "row",
+      gap: 48,
+      maxWidth: layout.storefront,
+    },
+    brandRow: { alignItems: "center", flexDirection: "row", gap: 11 },
+    card: {
+      backgroundColor: colors.panel,
+      borderColor: colors.border,
+      borderRadius: radius.xl,
+      borderWidth: 1,
+      gap: 14,
+      padding: 20,
+      ...shadow,
+    },
+    disabledText: { color: colors.faint },
+    eyeButton: {
+      alignItems: "center",
+      height: 48,
+      justifyContent: "center",
+      position: "absolute",
+      right: 2,
+      top: 0,
+      width: 48,
+    },
+    field: { gap: 7 },
+    feature: {
+      backgroundColor: palette.hero,
+      borderColor: colors.border,
+      borderRadius: radius.xl,
+      borderWidth: 1,
+      flexDirection: "row",
+      overflow: "hidden",
+    },
+    featureWide: { flex: 1.2, flexDirection: "column", minHeight: 560 },
+    featureCopy: { flex: 5, gap: 14, padding: 16 },
+    featureCopyWide: {
+      flexGrow: 0,
+      flexShrink: 0,
+      flexBasis: "auto",
+      padding: 32,
+    },
+    featureHeadline: {
+      color: colors.text,
+      fontSize: 22,
+      fontWeight: "900",
+      letterSpacing: -0.45,
+    },
+    featureHeadlineWide: { fontSize: 40, letterSpacing: -1.4 },
+    featureImage: { flex: 4, margin: 10, minHeight: 116, minWidth: 0 },
+    fieldHint: {
+      color: colors.muted,
+      fontSize: 12,
+      lineHeight: 18,
+      marginTop: -7,
+    },
+    footerCopy: {
+      color: colors.faint,
+      fontSize: 11,
+      lineHeight: 16,
+      marginTop: 18,
+      textAlign: "center",
+    },
+    heroCopyWrap: { marginBottom: 18 },
+    heroTitle: {
+      color: colors.text,
+      fontSize: 30,
+      fontWeight: "900",
+      letterSpacing: -0.4,
+    },
+    input: {
+      color: colors.text,
+      flex: 1,
+      fontSize: 16,
+      minHeight: 48,
+      paddingHorizontal: 14,
+      paddingRight: 46,
+    },
+    inputWrap: {
+      backgroundColor: colors.bgElevated,
+      borderColor: colors.borderStrong,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      flexDirection: "row",
+      minHeight: 50,
+      position: "relative",
+    },
+    keyboardRoot: { flex: 1 },
+    label: { color: colors.text, fontSize: 13, fontWeight: "700" },
+    loadingRoot: {
+      backgroundColor: colors.bg,
+      flex: 1,
+      justifyContent: "center",
+      padding: 22,
+    },
+    logo: {
+      alignItems: "center",
+      backgroundColor: colors.action,
+      borderRadius: radius.lg,
+      height: 34,
+      justifyContent: "center",
+      width: 34,
+    },
+    otpInput: {
+      backgroundColor: colors.bgElevated,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      color: colors.text,
+      fontSize: 24,
+      fontWeight: "900",
+      height: 54,
+      letterSpacing: 7,
+      paddingHorizontal: 14,
+      textAlign: "center",
+    },
+    resendButton: {
+      paddingHorizontal: 6,
+      minHeight: 48,
+      justifyContent: "center",
+    },
+    resendRow: {
+      alignItems: "center",
+      flexDirection: "row",
+      justifyContent: "space-between",
+    },
+    resendText: { color: colors.primary, fontSize: 12, fontWeight: "900" },
+    root: { backgroundColor: colors.bg, flex: 1 },
+    pressed: { opacity: 0.74 },
+    scrollContent: {
+      flexGrow: 1,
+      justifyContent: "center",
+      padding: layout.gutter,
+      paddingVertical: 24,
+    },
+    stepDot: {
+      alignItems: "center",
+      backgroundColor: colors.panelStrong,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      height: 28,
+      justifyContent: "center",
+      width: 28,
+    },
+    stepDotActive: {
+      backgroundColor: colors.action,
+      borderColor: colors.primary,
+    },
+    stepLabel: { color: colors.faint, fontSize: 10, fontWeight: "800" },
+    stepLabelActive: { color: colors.primaryStrong },
+    stepLine: {
+      backgroundColor: colors.border,
+      flex: 1,
+      height: 2,
+      marginBottom: 18,
+      marginHorizontal: 8,
+    },
+    stepLineDone: { backgroundColor: colors.success },
+    stepNumber: { color: colors.muted, fontSize: 11, fontWeight: "900" },
+    stepNumberActive: { color: colors.white },
+    stepRow: {
+      alignItems: "center",
+      flexDirection: "row",
+      justifyContent: "center",
+      marginBottom: 3,
+    },
+    subtitle: {
+      color: colors.muted,
+      fontSize: 13,
+      lineHeight: 19,
+      marginTop: 5,
+    },
+    switchAction: { color: colors.primary, fontSize: 13, fontWeight: "900" },
+    switchButton: {
+      justifyContent: "center",
+      minHeight: 48,
+      paddingHorizontal: 4,
+    },
+    switchCopy: { color: colors.muted, fontSize: 13 },
+    switchRow: {
+      alignItems: "center",
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 4,
+      justifyContent: "center",
+      marginTop: 2,
+    },
+    timerText: { color: colors.muted, fontSize: 12 },
+    title: {
+      color: colors.primaryStrong,
+      fontSize: 17,
+      fontWeight: "900",
+      letterSpacing: -0.45,
+    },
+    verifyCopy: {
+      color: colors.muted,
+      fontSize: 12,
+      lineHeight: 18,
+      marginTop: 4,
+      textAlign: "center",
+    },
+    verifyIcon: {
+      alignItems: "center",
+      backgroundColor: colors.primarySoft,
+      borderRadius: radius.md,
+      height: 42,
+      justifyContent: "center",
+      marginBottom: 9,
+      width: 42,
+    },
+    verifyIntro: { alignItems: "center" },
+    verifyTitle: { color: colors.text, fontSize: 16, fontWeight: "900" },
+  }),
+);

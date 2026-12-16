@@ -27,7 +27,7 @@ export async function ensureAndroidNotificationChannel() {
     name: "Order updates",
     importance: Notifications.AndroidImportance.HIGH,
     vibrationPattern: [0, 250, 250, 250],
-    lightColor: "#2E7B80",
+    lightColor: "#2459B6",
   });
 }
 

@@ -7,7 +7,6 @@ import {
   ScrollView,
   StyleSheet,
   Switch,
-  Text,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -15,15 +14,19 @@ import { Redirect, useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import type { Diet } from "~/components/app/Diet";
 import type { RouterOutputs } from "~/utils/api";
 import {
   AdminEntityCard,
   AdminField,
+  AdminListSkeleton,
   AdminScreenHeader,
   AdminSectionTitle,
   AdminSwitchRow,
 } from "~/components/admin/AdminControls";
-import { colors, formatCurrency, radius, shadow } from "~/components/app/theme";
+import { DietTag, DishTypePicker } from "~/components/app/Diet";
+import { formatCurrency, radius, shadow } from "~/components/app/theme";
+import { Text } from "~/components/app/Typography";
 import {
   AppButton,
   EmptyState,
@@ -32,6 +35,7 @@ import {
   SectionCard,
 } from "~/components/app/ui";
 import { AdminLocationPicker } from "~/components/maps/AdminLocationPicker";
+import { createThemedStyles } from "~/providers/AppearanceProvider";
 import { trpc } from "~/utils/api";
 import { confirmAppAction, showAppAlert } from "~/utils/dialog";
 
@@ -63,10 +67,14 @@ function errorMessage(error: unknown) {
 }
 
 export default function ManageCanteensScreen() {
+  const { styles, colors } = useStyles();
+
   const router = useRouter();
   const queryClient = useQueryClient();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState(NEW_CANTEEN);
+  const [newDiet, setNewDiet] = useState<Diet | null>(null);
+  const [editDiet, setEditDiet] = useState<Diet | null>(null);
   const [newMenuName, setNewMenuName] = useState("");
   const [newMenuPrice, setNewMenuPrice] = useState("");
   const [editingMenuId, setEditingMenuId] = useState<string | null>(null);
@@ -126,11 +134,17 @@ export default function ManageCanteensScreen() {
     setSelectedId(null);
     setDraft(NEW_CANTEEN);
     setEditingMenuId(null);
+    setNewDiet(null);
     setNewMenuName("");
     setNewMenuPrice("");
   };
 
   const selectCanteen = (canteen: Canteen) => {
+    if (selectedId !== canteen.id) {
+      setNewMenuName("");
+      setNewMenuPrice("");
+      setNewDiet(null);
+    }
     setSelectedId(canteen.id);
     setDraft({
       name: canteen.name,
@@ -235,14 +249,23 @@ export default function ManageCanteensScreen() {
       return;
     }
 
+    if (!newDiet) {
+      showAppAlert(
+        "Choose a dish type",
+        "Select Veg or Non-veg before adding this item.",
+      );
+      return;
+    }
     setBusyKey("menu-create");
     try {
       await createMenu.mutateAsync({
+        diet: newDiet,
         canteenId: selectedId,
         name,
         price: Math.round(rupees * 100),
         isAvailable: true,
       });
+      setNewDiet(null);
       setNewMenuName("");
       setNewMenuPrice("");
       await refreshMenu();
@@ -268,6 +291,7 @@ export default function ManageCanteensScreen() {
 
   const beginEditMenu = (item: MenuItem) => {
     setEditingMenuId(item.id);
+    setEditDiet(item.diet ?? null);
     setEditMenuName(item.name);
     setEditMenuPrice((item.price / 100).toFixed(2));
   };
@@ -284,10 +308,18 @@ export default function ManageCanteensScreen() {
       return;
     }
 
+    if (!editDiet) {
+      showAppAlert(
+        "Choose a dish type",
+        "Select Veg or Non-veg before saving this item.",
+      );
+      return;
+    }
     setBusyKey(`menu-edit-${item.id}`);
     try {
       await updateMenu.mutateAsync({
         id: item.id,
+        diet: editDiet,
         name,
         price: Math.round(rupees * 100),
       });
@@ -404,7 +436,7 @@ export default function ManageCanteensScreen() {
             />
 
             {canteensQuery.isLoading ? (
-              <LoadingState title="Loading canteens" />
+              <AdminListSkeleton label="Loading canteens" />
             ) : canteensQuery.isError ? (
               <EmptyState
                 icon="wifi-off"
@@ -538,7 +570,7 @@ export default function ManageCanteensScreen() {
               <AdminSectionTitle
                 icon="list"
                 title="Menu items"
-                copy="Prices are stored in paise; availability changes affect buyer ordering immediately."
+                copy="Choose a dish type for every item. A menu earns the Pure veg label only when every dish is marked Veg, including sold-out items."
               />
 
               <View style={styles.formGap}>
@@ -560,6 +592,12 @@ export default function ManageCanteensScreen() {
                     inputMode="decimal"
                     editable={!busyKey}
                   />
+                  <Text style={styles.menuName}>Dish type (required)</Text>
+                  <DishTypePicker
+                    value={newDiet}
+                    onChange={setNewDiet}
+                    disabled={!!busyKey}
+                  />
                   <AppButton
                     label="Add menu item"
                     icon="plus"
@@ -571,7 +609,7 @@ export default function ManageCanteensScreen() {
                 </View>
 
                 {menuQuery.isLoading ? (
-                  <LoadingState title="Loading menu" />
+                  <AdminListSkeleton label="Loading menu" />
                 ) : menuQuery.isError ? (
                   <InlineNotice
                     tone="danger"
@@ -607,6 +645,14 @@ export default function ManageCanteensScreen() {
                                 keyboardType="decimal-pad"
                                 inputMode="decimal"
                                 editable={!busyKey}
+                              />
+                              <Text style={styles.menuName}>
+                                Dish type (required)
+                              </Text>
+                              <DishTypePicker
+                                value={editDiet}
+                                onChange={setEditDiet}
+                                disabled={!!busyKey}
                               />
                               <View style={styles.inlineActions}>
                                 <Pressable
@@ -648,6 +694,7 @@ export default function ManageCanteensScreen() {
                                   <Text style={styles.menuName}>
                                     {item.name}
                                   </Text>
+                                  <DietTag value={item.diet} />
                                   <Text style={styles.menuPrice}>
                                     {formatCurrency(item.price)}
                                   </Text>
@@ -735,181 +782,183 @@ export default function ManageCanteensScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  actionFlex: {
-    flex: 0.75,
-  },
-  actionFlexWide: {
-    flex: 1.25,
-  },
-  actionRow: {
-    flexDirection: "row",
-    gap: 10,
-  },
-  addIcon: {
-    alignItems: "center",
-    backgroundColor: colors.primary,
-    borderRadius: 13,
-    height: 40,
-    justifyContent: "center",
-    width: 40,
-  },
-  availabilityHelper: {
-    color: colors.muted,
-    fontSize: 10,
-    marginTop: 2,
-  },
-  availabilityLabel: {
-    color: colors.text,
-    fontSize: 12,
-    fontWeight: "800",
-  },
-  availabilityRow: {
-    alignItems: "center",
-    borderTopColor: colors.border,
-    borderTopWidth: 1,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginTop: 12,
-    paddingTop: 10,
-  },
-  centerState: {
-    flex: 1,
-    justifyContent: "center",
-    padding: 18,
-  },
-  content: {
-    gap: 14,
-    padding: 16,
-    paddingBottom: 42,
-  },
-  coordinateField: {
-    flex: 1,
-  },
-  coordinateRow: {
-    flexDirection: "row",
-    gap: 10,
-  },
-  entityList: {
-    gap: 9,
-    marginTop: 14,
-  },
-  flex: {
-    flex: 1,
-  },
-  formGap: {
-    gap: 14,
-    marginTop: 16,
-  },
-  formGapSmall: {
-    gap: 10,
-  },
-  inlineActions: {
-    flexDirection: "row",
-    gap: 8,
-    justifyContent: "flex-end",
-  },
-  menuAddCard: {
-    backgroundColor: colors.bgElevated,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    gap: 11,
-    padding: 13,
-  },
-  menuAddTitle: {
-    color: colors.text,
-    fontSize: 13,
-    fontWeight: "900",
-  },
-  menuCard: {
-    backgroundColor: colors.panel,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    padding: 13,
-    ...shadow,
-  },
-  menuCopy: {
-    flex: 1,
-    minWidth: 0,
-  },
-  menuIconActions: {
-    flexDirection: "row",
-    gap: 7,
-  },
-  menuIconButton: {
-    alignItems: "center",
-    backgroundColor: colors.primarySoft,
-    borderRadius: 10,
-    height: 34,
-    justifyContent: "center",
-    width: 34,
-  },
-  menuIconButtonDanger: {
-    alignItems: "center",
-    backgroundColor: colors.dangerSoft,
-    borderRadius: 10,
-    height: 34,
-    justifyContent: "center",
-    width: 34,
-  },
-  menuList: {
-    gap: 9,
-  },
-  menuName: {
-    color: colors.text,
-    fontSize: 14,
-    fontWeight: "900",
-  },
-  menuPrice: {
-    color: colors.primaryStrong,
-    fontSize: 12,
-    fontWeight: "800",
-    marginTop: 3,
-  },
-  menuTopRow: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 10,
-  },
-  pressed: {
-    opacity: 0.8,
-  },
-  root: {
-    backgroundColor: colors.bg,
-    flex: 1,
-  },
-  sectionGap: {
-    gap: 0,
-  },
-  smallButton: {
-    alignItems: "center",
-    borderColor: colors.border,
-    borderRadius: 10,
-    borderWidth: 1,
-    justifyContent: "center",
-    minHeight: 38,
-    paddingHorizontal: 13,
-  },
-  smallButtonPrimary: {
-    alignItems: "center",
-    backgroundColor: colors.primary,
-    borderRadius: 10,
-    flexDirection: "row",
-    gap: 6,
-    justifyContent: "center",
-    minHeight: 38,
-    paddingHorizontal: 13,
-  },
-  smallButtonPrimaryText: {
-    color: colors.white,
-    fontSize: 11,
-    fontWeight: "900",
-  },
-  smallButtonText: {
-    color: colors.muted,
-    fontSize: 11,
-    fontWeight: "800",
-  },
-});
+const useStyles = createThemedStyles(({ colors }) =>
+  StyleSheet.create({
+    actionFlex: {
+      flex: 0.75,
+    },
+    actionFlexWide: {
+      flex: 1.25,
+    },
+    actionRow: {
+      flexDirection: "row",
+      gap: 10,
+    },
+    addIcon: {
+      alignItems: "center",
+      backgroundColor: colors.action,
+      borderRadius: radius.md,
+      height: 48,
+      justifyContent: "center",
+      width: 48,
+    },
+    availabilityHelper: {
+      color: colors.muted,
+      fontSize: 10,
+      marginTop: 2,
+    },
+    availabilityLabel: {
+      color: colors.text,
+      fontSize: 12,
+      fontWeight: "800",
+    },
+    availabilityRow: {
+      alignItems: "center",
+      borderTopColor: colors.border,
+      borderTopWidth: 1,
+      flexDirection: "row",
+      justifyContent: "space-between",
+      marginTop: 12,
+      paddingTop: 10,
+    },
+    centerState: {
+      flex: 1,
+      justifyContent: "center",
+      padding: 18,
+    },
+    content: {
+      gap: 14,
+      padding: 16,
+      paddingBottom: 42,
+    },
+    coordinateField: {
+      flex: 1,
+    },
+    coordinateRow: {
+      flexDirection: "row",
+      gap: 10,
+    },
+    entityList: {
+      gap: 9,
+      marginTop: 14,
+    },
+    flex: {
+      flex: 1,
+    },
+    formGap: {
+      gap: 14,
+      marginTop: 16,
+    },
+    formGapSmall: {
+      gap: 10,
+    },
+    inlineActions: {
+      flexDirection: "row",
+      gap: 8,
+      justifyContent: "flex-end",
+    },
+    menuAddCard: {
+      backgroundColor: colors.bgElevated,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      gap: 11,
+      padding: 13,
+    },
+    menuAddTitle: {
+      color: colors.text,
+      fontSize: 13,
+      fontWeight: "900",
+    },
+    menuCard: {
+      backgroundColor: colors.panel,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      padding: 13,
+      ...shadow,
+    },
+    menuCopy: {
+      flex: 1,
+      minWidth: 0,
+    },
+    menuIconActions: {
+      flexDirection: "row",
+      gap: 7,
+    },
+    menuIconButton: {
+      alignItems: "center",
+      backgroundColor: colors.primarySoft,
+      borderRadius: radius.md,
+      height: 34,
+      justifyContent: "center",
+      width: 34,
+    },
+    menuIconButtonDanger: {
+      alignItems: "center",
+      backgroundColor: colors.dangerSoft,
+      borderRadius: radius.md,
+      height: 34,
+      justifyContent: "center",
+      width: 34,
+    },
+    menuList: {
+      gap: 9,
+    },
+    menuName: {
+      color: colors.text,
+      fontSize: 14,
+      fontWeight: "900",
+    },
+    menuPrice: {
+      color: colors.primaryStrong,
+      fontSize: 12,
+      fontWeight: "800",
+      marginTop: 3,
+    },
+    menuTopRow: {
+      alignItems: "center",
+      flexDirection: "row",
+      gap: 10,
+    },
+    pressed: {
+      opacity: 0.8,
+    },
+    root: {
+      backgroundColor: colors.bg,
+      flex: 1,
+    },
+    sectionGap: {
+      gap: 0,
+    },
+    smallButton: {
+      alignItems: "center",
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      justifyContent: "center",
+      minHeight: 48,
+      paddingHorizontal: 13,
+    },
+    smallButtonPrimary: {
+      alignItems: "center",
+      backgroundColor: colors.action,
+      borderRadius: radius.md,
+      flexDirection: "row",
+      gap: 6,
+      justifyContent: "center",
+      minHeight: 48,
+      paddingHorizontal: 13,
+    },
+    smallButtonPrimaryText: {
+      color: colors.white,
+      fontSize: 11,
+      fontWeight: "900",
+    },
+    smallButtonText: {
+      color: colors.muted,
+      fontSize: 11,
+      fontWeight: "800",
+    },
+  }),
+);

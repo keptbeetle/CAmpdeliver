@@ -1,12 +1,19 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
-  Pressable,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
+import Animated, {
+  cancelAnimation,
+  Easing,
+  ReduceMotion,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 import {
   SafeAreaView,
   useSafeAreaInsets,
@@ -16,22 +23,25 @@ import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { RouterOutputs } from "~/utils/api";
+import { MotionValue } from "~/components/app/cart-motion";
+import { OrderScene, useSceneWidth } from "~/components/app/DeliveryArt";
+import { MotionPressable } from "~/components/app/MotionPressable";
+import { useSkeletonPulse } from "~/components/app/skeleton";
 import {
-  colors,
   formatCurrency,
+  layout,
   radius,
-  shadow,
   shortId,
   statusLabels,
-  statusTone,
 } from "~/components/app/theme";
+import { Text, TextInput } from "~/components/app/Typography";
 import {
   AppButton,
   EmptyState,
   InlineNotice,
-  LoadingState,
   MotionView,
 } from "~/components/app/ui";
+import { createThemedStyles } from "~/providers/AppearanceProvider";
 import { trpc } from "~/utils/api";
 import { confirmAppAction, showAppAlert } from "~/utils/dialog";
 
@@ -49,41 +59,37 @@ type ActionKey =
   | "reportIssue"
   | null;
 
-const steps = [
-  { key: "BROADCASTED", label: "Broadcast", icon: "radio" },
-  { key: "ACCEPTED", label: "Accepted", icon: "user-check" },
-  { key: "ITEM_AVAILABLE", label: "Available", icon: "shopping-bag" },
-  { key: "PURCHASED", label: "Purchased", icon: "check-square" },
-  { key: "ON_THE_WAY", label: "On route", icon: "navigation" },
-  { key: "PAYMENT_DUE", label: "Payment", icon: "credit-card" },
-  { key: "DELIVERED", label: "Done", icon: "check-circle" },
+const milestones = [
+  { label: "Placed", short: "Placed", icon: "shopping-bag" },
+  { label: "Accepted", short: "Taken", icon: "user-check" },
+  { label: "En route", short: "En route", icon: "navigation" },
+  { label: "Handover", short: "Meet", icon: "key" },
+  { label: "Delivered", short: "Done", icon: "check-circle" },
 ] as const;
 
-function getStepIndex(status: string) {
+function getMilestone(status: string) {
   switch (status) {
-    case "BROADCASTED":
-      return 0;
     case "ACCEPTED":
-      return 1;
     case "ITEM_AVAILABLE":
     case "PREPARING":
-      return 2;
     case "PURCHASED":
-      return 3;
+      return 1;
     case "ON_THE_WAY":
+      return 2;
     case "NEAR_YOU":
-      return 4;
     case "PAYMENT_DUE":
-      return 5;
+      return 3;
     case "DELIVERED":
     case "COMPLETED":
-      return 6;
+      return 4;
     default:
       return 0;
   }
 }
 
 export default function OrderStatusScreen() {
+  const { styles, palette } = useStyles();
+
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -98,6 +104,7 @@ export default function OrderStatusScreen() {
     data: orders,
     isLoading,
     isError,
+    isFetching,
     refetch,
   } = useQuery({
     ...trpc.order.myOrders.queryOptions(),
@@ -165,47 +172,34 @@ export default function OrderStatusScreen() {
     }
   };
 
-  if (isLoading) {
-    return (
-      <SafeAreaView style={styles.root}>
-        <View style={styles.centerState}>
-          <LoadingState
-            title="Loading order"
-            copy="Syncing delivery and handover state."
-          />
-        </View>
-      </SafeAreaView>
-    );
-  }
-
-  if (isError) {
-    return (
-      <SafeAreaView style={styles.root}>
-        <View style={styles.centerState}>
-          <EmptyState
-            icon="wifi-off"
-            title="Order could not be refreshed"
-            copy="Check your connection and try again."
-            actionLabel="Retry"
-            onAction={() => void refetch()}
-          />
-        </View>
-      </SafeAreaView>
-    );
-  }
+  const goBack = () =>
+    router.canGoBack() ? router.back() : router.replace("/history_tab");
 
   if (!order) {
     return (
-      <SafeAreaView style={styles.root}>
-        <View style={styles.centerState}>
-          <EmptyState
-            icon="package"
-            title="Order not found"
-            copy="This order is not in your buyer or deliverer history."
-            actionLabel="Back to orders"
-            onAction={() => router.replace("/history_tab" as never)}
-          />
-        </View>
+      <SafeAreaView style={styles.root} edges={["top"]}>
+        <TrackingHeader onBack={goBack} />
+        <ScrollView contentContainerStyle={styles.content}>
+          {isLoading ? (
+            <TrackingSkeleton />
+          ) : isError ? (
+            <EmptyState
+              icon="wifi-off"
+              title="Order could not be loaded"
+              copy="Check your connection and try again."
+              actionLabel="Retry"
+              onAction={() => void refetch()}
+            />
+          ) : (
+            <EmptyState
+              icon="package"
+              title="Order not found"
+              copy="This order is not in your order history."
+              actionLabel="Back to orders"
+              onAction={() => router.replace("/history_tab")}
+            />
+          )}
+        </ScrollView>
       </SafeAreaView>
     );
   }
@@ -215,6 +209,7 @@ export default function OrderStatusScreen() {
   const isDirectPod = order.paymentModel === "DIRECT_PAY_ON_DELIVERY";
   const databaseReady = paymentConfig?.databaseReady === true;
   const totalDue = order.foodPrice + order.deliveryFee;
+  const paid = order.status === "DELIVERED";
   const isTerminal = ["DELIVERED", "COMPLETED", "CANCELLED", "FAILED"].includes(
     order.status,
   );
@@ -232,12 +227,11 @@ export default function OrderStatusScreen() {
     ) &&
     order.paymentReceivedAt === null &&
     (!order.paymentIssueAt || Boolean(order.paymentIssueResolvedAt));
-  const currentStep = getStepIndex(order.status);
-  const tone = statusTone(order.status);
 
   const confirmBuyerCancel = () =>
     confirmAppAction({
       title: "Cancel this order?",
+      illustration: "cancelled",
       message:
         "Cancellation is available only before the deliverer pays the canteen.",
       cancelLabel: "Keep order",
@@ -254,6 +248,7 @@ export default function OrderStatusScreen() {
   const confirmDelivererCancel = () =>
     confirmAppAction({
       title: "End this delivery?",
+      illustration: "cancelled",
       message:
         "Use this only before canteen purchase, for example when the requested items are unavailable.",
       cancelLabel: "Keep delivery",
@@ -270,6 +265,7 @@ export default function OrderStatusScreen() {
   const confirmPurchase = () =>
     confirmAppAction({
       title: "Confirm canteen purchase",
+      illustration: "pickup",
       message:
         "Confirm that you paid " +
         formatCurrency(order.foodPrice) +
@@ -298,6 +294,7 @@ export default function OrderStatusScreen() {
   const confirmPaymentReceived = () =>
     confirmAppAction({
       title: "Confirm payment received?",
+      illustration: "pay",
       message:
         "Confirm that you received " +
         formatCurrency(totalDue) +
@@ -341,29 +338,12 @@ export default function OrderStatusScreen() {
 
   return (
     <SafeAreaView style={styles.root} edges={["top"]}>
-      <View style={styles.header}>
-        <Pressable
-          accessibilityLabel="Go back"
-          onPress={() => router.back()}
-          style={({ pressed }) => [
-            styles.iconButton,
-            pressed && styles.pressed,
-          ]}
-        >
-          <Feather name="arrow-left" size={20} color={colors.text} />
-        </Pressable>
-        <View style={styles.headerCopy}>
-          <Text style={styles.headerTitle}>Order #{shortId(order.id)}</Text>
-          <Text numberOfLines={1} style={styles.headerSubtitle}>
-            {order.canteenName}
-          </Text>
-        </View>
-        <View style={styles.rolePill}>
-          <Text style={styles.roleText}>
-            {isDeliverer ? "Deliverer" : "Buyer"}
-          </Text>
-        </View>
-      </View>
+      <TrackingHeader
+        onBack={goBack}
+        title={"Order #" + shortId(order.id)}
+        canteenName={order.canteenName}
+        role={isDeliverer ? "Deliverer" : isBuyer ? "Buyer" : undefined}
+      />
 
       <ScrollView
         contentContainerStyle={[
@@ -373,72 +353,79 @@ export default function OrderStatusScreen() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <MotionView style={styles.statusCard}>
-          <View style={styles.statusTop}>
-            <View
-              style={[
-                styles.statusBadge,
-                {
-                  backgroundColor: tone.backgroundColor,
-                  borderColor: tone.borderColor,
-                },
-              ]}
-            >
-              <View
-                style={[styles.statusDot, { backgroundColor: tone.color }]}
-              />
-              <Text style={[styles.statusLabel, { color: tone.color }]}>
-                {statusLabels[order.status] ?? order.status}
-              </Text>
-            </View>
-            <Text testID="order-status" style={styles.rawStatus}>
-              {order.status}
-            </Text>
+        <TrackingCard
+          order={order}
+          isDeliverer={isDeliverer}
+          showMilestones={
+            isDirectPod &&
+            order.status !== "CANCELLED" &&
+            order.status !== "FAILED"
+          }
+        />
+
+        {isError ? (
+          <View style={styles.actionCard}>
+            <InlineNotice
+              tone="warning"
+              icon="wifi-off"
+              title="Live updates are delayed"
+              copy="You’re seeing the last confirmed status."
+            />
+            <AppButton
+              compact
+              tone="quiet"
+              label="Retry update"
+              loading={isFetching}
+              onPress={() => void refetch()}
+            />
           </View>
+        ) : null}
 
-          <Text style={styles.statusTitle}>{headline(order, isDeliverer)}</Text>
-          <Text style={styles.statusCopy}>
-            {statusCopy(order, isDeliverer)}
-          </Text>
-
-          {!isTerminal && isDirectPod ? (
-            <View style={styles.timeline}>
-              {steps.map((step, index) => {
-                const done = currentStep > index;
-                const current = currentStep === index;
-                return (
-                  <View key={step.key} style={styles.step}>
-                    {index < steps.length - 1 ? (
-                      <View
-                        style={[styles.stepLine, done && styles.stepLineActive]}
-                      />
-                    ) : null}
-                    <View
-                      style={[
-                        styles.stepNode,
-                        (done || current) && styles.stepNodeActive,
-                      ]}
-                    >
-                      <Feather
-                        name={done ? "check" : step.icon}
-                        size={13}
-                        color={done || current ? colors.white : colors.faint}
-                      />
-                    </View>
-                    <Text
-                      style={[
-                        styles.stepLabel,
-                        (done || current) && styles.stepLabelActive,
-                      ]}
-                    >
-                      {step.label}
-                    </Text>
-                  </View>
-                );
-              })}
+        {!isTerminal && order.delivererId ? (
+          <MotionView style={styles.toolsCard}>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>
+              Follow the delivery
+            </Text>
+            <View style={styles.toolRow}>
+              <ToolButton
+                icon="map"
+                label="Live map"
+                onPress={() =>
+                  router.push(("/order/" + order.id + "/tracker") as never)
+                }
+              />
+              <ToolButton
+                icon="message-square"
+                label="Order chat"
+                onPress={() =>
+                  router.push(("/order/" + order.id + "/chat") as never)
+                }
+              />
             </View>
-          ) : null}
-        </MotionView>
+          </MotionView>
+        ) : null}
+
+        {isBuyer && isDirectPod && order.otp && order.status === "NEAR_YOU" ? (
+          <MotionView style={styles.otpCard}>
+            <View style={styles.otpIcon}>
+              <Feather
+                name="key"
+                size={19}
+                color={palette.primary}
+                aria-hidden
+              />
+            </View>
+            <Text style={styles.otpEyebrow}>HANDOVER CODE</Text>
+            <Text testID="delivery-otp" style={styles.otpValue}>
+              {order.otp}
+            </Text>
+            <Text style={styles.otpCopy}>
+              Share this code only while physically receiving the food. After
+              OTP verification, pay {formatCurrency(totalDue)} directly to your
+              deliverer.
+            </Text>
+          </MotionView>
+        ) : null}
 
         {!isDirectPod ? (
           <InlineNotice
@@ -448,7 +435,7 @@ export default function OrderStatusScreen() {
           />
         ) : null}
 
-        {!databaseReady ? (
+        {paymentConfig?.databaseReady === false ? (
           <InlineNotice
             icon="database"
             tone="warning"
@@ -457,29 +444,43 @@ export default function OrderStatusScreen() {
           />
         ) : null}
 
-        {isDirectPod ? (
+        {isDirectPod && order.status !== "CANCELLED" ? (
           <MotionView style={styles.paymentCard}>
             <View style={styles.sectionHeading}>
               <View style={styles.sectionIcon}>
-                <Feather name="shield" size={16} color={colors.primary} />
+                <Feather
+                  name="shield"
+                  size={16}
+                  color={palette.primary}
+                  aria-hidden
+                />
               </View>
               <View style={styles.sectionHeadingCopy}>
-                <Text style={styles.sectionEyebrow}>PAY ON DELIVERY</Text>
-                <Text style={styles.sectionTitle}>Direct buyer payment</Text>
+                <Text style={styles.sectionTitle}>
+                  {paid
+                    ? "Paid at handover"
+                    : isTerminal
+                      ? "Payment summary"
+                      : isDeliverer
+                        ? "Collect at handover"
+                        : "Pay at handover"}
+                </Text>
               </View>
             </View>
 
             <SummaryLine
-              label="Food reimbursement"
+              label="Food subtotal"
               value={formatCurrency(order.foodPrice)}
             />
             <SummaryLine
-              label="Delivery earning"
+              label="Delivery fee"
               value={formatCurrency(order.deliveryFee)}
             />
             <View style={styles.summaryDivider} />
             <SummaryLine
-              label="Buyer pays deliverer"
+              label={
+                paid ? "Total paid" : isTerminal ? "Order total" : "Total due"
+              }
               value={formatCurrency(totalDue)}
               strong
             />
@@ -499,7 +500,7 @@ export default function OrderStatusScreen() {
                     : "OTP is verified. Pay the full amount directly to your deliverer. CAmpDeliver does not receive or verify this payment."
                 }
               />
-            ) : order.status === "DELIVERED" ? (
+            ) : paid ? (
               <InlineNotice
                 icon="check-circle"
                 tone="success"
@@ -510,7 +511,7 @@ export default function OrderStatusScreen() {
                   "."
                 }
               />
-            ) : (
+            ) : isTerminal ? null : (
               <InlineNotice
                 icon="info"
                 title="No payment needed in the app"
@@ -539,28 +540,6 @@ export default function OrderStatusScreen() {
           </MotionView>
         ) : null}
 
-        {!isTerminal && order.delivererId ? (
-          <MotionView style={styles.toolsCard}>
-            <Text style={styles.sectionEyebrow}>LIVE TOOLS</Text>
-            <View style={styles.toolRow}>
-              <ToolButton
-                icon="map"
-                label="Live map"
-                onPress={() =>
-                  router.push(("/order/" + order.id + "/tracker") as never)
-                }
-              />
-              <ToolButton
-                icon="message-square"
-                label="Order chat"
-                onPress={() =>
-                  router.push(("/order/" + order.id + "/chat") as never)
-                }
-              />
-            </View>
-          </MotionView>
-        ) : null}
-
         {databaseReady && isDirectPod && isBuyer && canCancelBeforePurchase ? (
           <MotionView style={styles.actionCard}>
             <InlineNotice
@@ -579,43 +558,12 @@ export default function OrderStatusScreen() {
           </MotionView>
         ) : null}
 
-        {canReportPostPurchaseIssue ? (
-          <MotionView style={styles.actionCard}>
-            <InlineNotice
-              icon="alert-triangle"
-              tone="warning"
-              title={
-                order.status === "PAYMENT_DUE"
-                  ? "Problem with payment or handover?"
-                  : "Problem after canteen purchase?"
-              }
-              copy="Report a delivery or handover problem for admin review. This is the exception path after the deliverer has spent real money."
-            />
-            <TextInput
-              value={issueReason}
-              onChangeText={setIssueReason}
-              editable={activeAction === null}
-              placeholder="Describe the delivery, handover, or payment problem"
-              placeholderTextColor={colors.faint}
-              multiline
-              maxLength={300}
-              style={styles.issueInput}
-            />
-            <AppButton
-              label="Report handover issue"
-              icon="alert-triangle"
-              tone="warning"
-              loading={activeAction === "reportIssue"}
-              disabled={activeAction !== null || issueReason.trim().length < 3}
-              onPress={submitIssue}
-            />
-          </MotionView>
-        ) : null}
-
         {databaseReady && isDirectPod && isDeliverer && !isTerminal ? (
           <MotionView style={styles.actionCard}>
             <Text style={styles.sectionEyebrow}>YOUR NEXT ACTION</Text>
-            <Text style={styles.sectionTitle}>Deliverer controls</Text>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>
+              Deliverer controls
+            </Text>
 
             {order.status === "ACCEPTED" ? (
               <>
@@ -766,7 +714,7 @@ export default function OrderStatusScreen() {
                     maxLength={4}
                     accessibilityLabel="Delivery OTP"
                     placeholder="0000"
-                    placeholderTextColor={colors.faint}
+                    placeholderTextColor={palette.muted}
                     style={styles.otpInput}
                   />
                   <View style={styles.verifyAction}>
@@ -798,39 +746,43 @@ export default function OrderStatusScreen() {
           </MotionView>
         ) : null}
 
-        {isBuyer && isDirectPod && order.otp && order.status === "NEAR_YOU" ? (
-          <MotionView style={styles.otpCard}>
-            <View style={styles.otpIcon}>
-              <Feather name="key" size={19} color={colors.primary} />
-            </View>
-            <Text style={styles.otpEyebrow}>HANDOVER CODE</Text>
-            <Text testID="delivery-otp" style={styles.otpValue}>
-              {order.otp}
-            </Text>
-            <Text style={styles.otpCopy}>
-              Share this code only while physically receiving the food. After
-              OTP verification, pay {formatCurrency(totalDue)} directly to your
-              deliverer.
-            </Text>
+        {canReportPostPurchaseIssue ? (
+          <MotionView style={styles.actionCard}>
+            <InlineNotice
+              icon="alert-triangle"
+              tone="warning"
+              title={
+                order.status === "PAYMENT_DUE"
+                  ? "Problem with payment or handover?"
+                  : "Problem after canteen purchase?"
+              }
+              copy="Report a delivery or handover problem for admin review. This is the exception path after the deliverer has spent real money."
+            />
+            <TextInput
+              value={issueReason}
+              onChangeText={setIssueReason}
+              editable={activeAction === null}
+              accessibilityLabel="Describe the delivery, handover, or payment problem"
+              placeholder="Describe the delivery, handover, or payment problem"
+              placeholderTextColor={palette.muted}
+              multiline
+              maxLength={300}
+              style={styles.issueInput}
+            />
+            <AppButton
+              label="Report handover issue"
+              icon="alert-triangle"
+              tone="warning"
+              loading={activeAction === "reportIssue"}
+              disabled={activeAction !== null || issueReason.trim().length < 3}
+              onPress={submitIssue}
+            />
           </MotionView>
-        ) : null}
-
-        {order.status === "CANCELLED" ? (
-          <InlineNotice
-            tone="warning"
-            icon="slash"
-            title="Order cancelled"
-            copy={
-              order.cancellationReason ??
-              "This order ended before canteen purchase."
-            }
-          />
         ) : null}
 
         <MotionView style={styles.summaryCard}>
           <Text style={styles.sectionEyebrow}>ORDER DETAILS</Text>
           <SummaryLine label="Canteen" value={order.canteenName} />
-          <SummaryLine label="Drop-off" value={order.deliveryLocationName} />
           <SummaryLine label="Food" value={formatCurrency(order.foodPrice)} />
           <SummaryLine
             label="Delivery fee"
@@ -842,7 +794,11 @@ export default function OrderStatusScreen() {
           />
           <View style={styles.summaryDivider} />
           <SummaryLine
-            label={isDirectPod ? "Pay on Delivery total" : "Historical total"}
+            label={
+              isDirectPod && order.status !== "CANCELLED"
+                ? "Pay on Delivery total"
+                : "Original order total"
+            }
             value={formatCurrency(
               isDirectPod
                 ? totalDue
@@ -856,6 +812,300 @@ export default function OrderStatusScreen() {
   );
 }
 
+function TrackingHeader({
+  onBack,
+  title = "Track order",
+  canteenName,
+  role,
+}: {
+  onBack: () => void;
+  title?: string;
+  canteenName?: string;
+  role?: "Buyer" | "Deliverer";
+}) {
+  const { styles, palette } = useStyles();
+
+  return (
+    <View style={styles.headerSurface}>
+      <View style={styles.header}>
+        <MotionPressable
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          onPress={onBack}
+          style={({ pressed }) => pressed && styles.pressed}
+          contentStyle={styles.iconButton}
+        >
+          <Feather
+            name="arrow-left"
+            size={21}
+            color={palette.ink}
+            aria-hidden
+          />
+        </MotionPressable>
+        <View style={styles.headerCopy}>
+          <Text style={styles.headerTitle}>{title}</Text>
+          {canteenName ? (
+            <Text style={styles.headerSubtitle}>{canteenName}</Text>
+          ) : null}
+        </View>
+        {role ? (
+          <View style={styles.rolePill}>
+            <Text style={styles.roleText}>{role}</Text>
+          </View>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+function TrackingCard({
+  order,
+  isDeliverer,
+  showMilestones,
+}: {
+  order: Order;
+  isDeliverer: boolean;
+  showMilestones: boolean;
+}) {
+  const { colors, palette, styles } = useStyles();
+
+  const current = getMilestone(order.status);
+  const completed =
+    order.status === "DELIVERED" || order.status === "COMPLETED";
+  const needsAttention =
+    order.status === "FAILED" || order.status === "PAYMENT_DUE";
+  const cancelled = order.status === "CANCELLED";
+  const statusColor = cancelled
+    ? colors.danger
+    : needsAttention
+      ? colors.warning
+      : palette.primary;
+  const statusSurface = cancelled
+    ? colors.dangerSoft
+    : needsAttention
+      ? colors.warningSoft
+      : palette.surface;
+  const statusIcon = cancelled
+    ? "slash"
+    : order.status === "FAILED"
+      ? "alert-triangle"
+      : completed
+        ? "check-circle"
+        : order.status === "NEAR_YOU"
+          ? "map-pin"
+          : milestones[current].icon;
+
+  return (
+    <View style={styles.statusCard}>
+      <View style={styles.statusIntro}>
+        <View style={styles.statusTop}>
+          <View
+            style={[styles.statusBadge, { backgroundColor: statusSurface }]}
+          >
+            <Feather
+              name={statusIcon}
+              size={15}
+              color={statusColor}
+              aria-hidden
+            />
+            <Text style={[styles.statusLabel, { color: statusColor }]}>
+              {statusLabels[order.status] ?? order.status}
+            </Text>
+          </View>
+          {showMilestones ? (
+            <Text style={styles.progressCaption}>
+              Step {current + 1} of {milestones.length}
+            </Text>
+          ) : null}
+          <Text testID="order-status" style={styles.rawStatus} aria-hidden>
+            {order.status}
+          </Text>
+        </View>
+
+        <View accessibilityLiveRegion="polite" aria-live="polite">
+          <MotionValue
+            value={headline(order, isDeliverer)}
+            style={styles.statusTitle}
+            accessibilityRole="header"
+          />
+        </View>
+        <Text style={styles.statusCopy}>{statusCopy(order, isDeliverer)}</Text>
+      </View>
+      <OrderScene status={order.status} />
+      <View style={styles.journey}>
+        {showMilestones ? (
+          <TrackingTimeline current={current} completed={completed} />
+        ) : null}
+
+        {order.deliveryLocationName ? (
+          <View style={styles.dropOff}>
+            <Feather
+              name="map-pin"
+              size={17}
+              color={palette.primary}
+              aria-hidden
+            />
+            <View style={styles.dropOffCopy}>
+              <Text style={styles.dropOffLabel}>Drop-off</Text>
+              <Text style={styles.dropOffName}>
+                {order.deliveryLocationName}
+              </Text>
+            </View>
+          </View>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+function TrackingTimeline({
+  current,
+  completed,
+}: {
+  current: number;
+  completed: boolean;
+}) {
+  const { styles, palette } = useStyles();
+
+  const reduceMotion = useReducedMotion();
+  const { width, fontScale } = useWindowDimensions();
+  const compact = width / fontScale < 360;
+  const percent = (current / (milestones.length - 1)) * 100;
+  const progress = useSharedValue(percent);
+  const fill = useAnimatedStyle(() => ({
+    transform: [{ scaleX: progress.get() / 100 }],
+  }));
+
+  useEffect(() => {
+    progress.set(
+      reduceMotion
+        ? percent
+        : withTiming(percent, {
+            duration: 430,
+            easing: Easing.out(Easing.cubic),
+            reduceMotion: ReduceMotion.System,
+          }),
+    );
+    return () => cancelAnimation(progress);
+  }, [percent, progress, reduceMotion]);
+
+  return (
+    <View
+      accessibilityRole="progressbar"
+      accessibilityLabel="Delivery progress"
+      accessibilityValue={{
+        min: 1,
+        now: current + 1,
+        max: milestones.length,
+        text: milestones[current]?.label,
+      }}
+      style={styles.timeline}
+    >
+      <View style={styles.timelineTrack} aria-hidden>
+        <Animated.View
+          testID="delivery-progress-fill"
+          style={[styles.timelineFill, fill]}
+        />
+      </View>
+      {milestones.map((step, index) => {
+        const done = index < current || completed;
+        const active = index === current && !completed;
+        return (
+          <View key={step.label} style={styles.step} aria-hidden>
+            <View
+              style={[
+                styles.stepNode,
+                done && styles.stepDone,
+                active && styles.stepCurrent,
+              ]}
+            >
+              <Feather
+                name={done ? "check" : step.icon}
+                size={15}
+                color={
+                  done
+                    ? palette.onAction
+                    : active
+                      ? palette.primary
+                      : palette.muted
+                }
+                aria-hidden
+              />
+            </View>
+            <Text
+              style={[
+                styles.stepLabel,
+                (done || active) && styles.stepLabelActive,
+              ]}
+            >
+              {compact ? step.short : step.label}
+            </Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function TrackingSkeleton() {
+  const { styles } = useStyles();
+
+  const pulse = useSkeletonPulse();
+  const sceneWidth = useSceneWidth();
+
+  return (
+    <View
+      accessibilityRole="progressbar"
+      accessibilityLabel="Loading order tracking"
+      accessibilityState={{ busy: true }}
+      style={styles.loadingSections}
+    >
+      <View style={styles.statusCard}>
+        <Animated.View style={[styles.skeletonHead, pulse]}>
+          <View style={[styles.skeleton, styles.skeletonBadge]} />
+          <View style={[styles.skeleton, styles.skeletonStepCount]} />
+          <View style={[styles.skeleton, styles.skeletonHeadline]} />
+          <View style={[styles.skeleton, styles.skeletonCopy]} />
+        </Animated.View>
+        <Animated.View
+          style={[styles.skeleton, { height: sceneWidth * 0.82 }, pulse]}
+        />
+        <View style={styles.journey}>
+          <Animated.View style={[styles.timeline, pulse]}>
+            <View style={[styles.timelineTrack, styles.skeleton]} />
+            {milestones.map((step) => (
+              <View key={step.label} style={styles.step}>
+                <View
+                  style={[
+                    styles.stepNode,
+                    styles.skeleton,
+                    styles.skeletonNode,
+                  ]}
+                />
+                <View style={[styles.skeleton, styles.skeletonLabel]} />
+              </View>
+            ))}
+          </Animated.View>
+          <Animated.View style={[styles.dropOff, pulse]}>
+            <View style={[styles.skeleton, styles.skeletonDropOff]} />
+          </Animated.View>
+        </View>
+      </View>
+      <View style={styles.paymentCard}>
+        <Animated.View style={[styles.skeletonDetails, pulse]}>
+          <View style={[styles.skeleton, styles.skeletonDetailTitle]} />
+          {[0, 1, 2].map((row) => (
+            <View key={row} style={styles.summaryLine}>
+              <View style={[styles.skeleton, styles.skeletonDetailLabel]} />
+              <View style={[styles.skeleton, styles.skeletonDetailValue]} />
+            </View>
+          ))}
+        </Animated.View>
+      </View>
+    </View>
+  );
+}
+
 function ToolButton({
   icon,
   label,
@@ -865,18 +1115,21 @@ function ToolButton({
   label: string;
   onPress: () => void;
 }) {
+  const { styles, palette } = useStyles();
+
   return (
-    <Pressable
+    <MotionPressable
       accessibilityRole="button"
+      accessibilityLabel={label}
       onPress={onPress}
-      style={({ pressed }) => [styles.toolButton, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.toolWrap, pressed && styles.pressed]}
+      contentStyle={styles.toolButton}
     >
       <View style={styles.toolIcon}>
-        <Feather name={icon} size={17} color={colors.primary} />
+        <Feather name={icon} size={17} color={palette.primary} aria-hidden />
       </View>
       <Text style={styles.toolLabel}>{label}</Text>
-      <Feather name="chevron-right" size={16} color={colors.faint} />
-    </Pressable>
+    </MotionPressable>
   );
 }
 
@@ -889,8 +1142,10 @@ function SummaryLine({
   value: string;
   strong?: boolean;
 }) {
+  const { styles } = useStyles();
+
   return (
-    <View style={styles.summaryLine}>
+    <View style={[styles.summaryLine, strong && styles.summaryTotal]}>
       <Text style={[styles.summaryLabel, strong && styles.summaryStrong]}>
         {label}
       </Text>
@@ -906,18 +1161,14 @@ function headline(order: Order, isDeliverer: boolean) {
     case "BROADCASTED":
       return "Finding a nearby deliverer";
     case "ACCEPTED":
-      return isDeliverer
-        ? "Check the canteen"
-        : "A deliverer accepted your order";
+      return isDeliverer ? "Check the canteen" : "Deliverer found";
     case "ITEM_AVAILABLE":
     case "PREPARING":
       return isDeliverer
         ? "Purchase the food at the canteen"
-        : "Your deliverer is preparing to purchase";
+        : "Your items are available";
     case "PURCHASED":
-      return isDeliverer
-        ? "Purchase confirmed"
-        : "Your order has been purchased";
+      return isDeliverer ? "Purchase confirmed" : "Canteen purchase complete";
     case "ON_THE_WAY":
       return isDeliverer ? "Deliver to the buyer" : "Your order is on the way";
     case "NEAR_YOU":
@@ -943,7 +1194,7 @@ function headline(order: Order, isDeliverer: boolean) {
 function statusCopy(order: Order, isDeliverer: boolean) {
   switch (order.status) {
     case "BROADCASTED":
-      return "Eligible students near the canteen can see and accept this delivery quest.";
+      return "We’re looking for a student near the canteen to bring you your food.";
     case "ACCEPTED":
       return isDeliverer
         ? "Check whether the canteen can fulfil the requested items."
@@ -954,9 +1205,11 @@ function statusCopy(order: Order, isDeliverer: boolean) {
         ? "Pay the canteen from your own money, then confirm the purchase."
         : "No payment is due yet. You will pay the deliverer only at handover after OTP verification.";
     case "PURCHASED":
-      return "The canteen purchase is confirmed, so normal cancellation is no longer available.";
+      return "Your deliverer has paid the canteen. You can no longer cancel this order.";
     case "ON_THE_WAY":
-      return "Live map and chat remain available while the delivery is active.";
+      return isDeliverer
+        ? "Head to the drop-off point. Use the live map or message the buyer if you need directions."
+        : "Follow the live map or message your deliverer if they need directions.";
     case "NEAR_YOU":
       return "The handover OTP must be verified before buyer payment becomes due.";
     case "PAYMENT_DUE":
@@ -965,318 +1218,351 @@ function statusCopy(order: Order, isDeliverer: boolean) {
         : "Pay the full order amount directly to the deliverer. CAmpDeliver does not handle this payment.";
     case "DELIVERED":
     case "COMPLETED":
-      return "OTP and direct payment confirmation are complete.";
+      return order.paymentModel === "DIRECT_PAY_ON_DELIVERY"
+        ? "Your handover and payment are confirmed."
+        : "Your campus delivery is complete.";
     case "CANCELLED":
       return order.cancellationReason ?? "This order ended before delivery.";
     case "FAILED":
-      return "An exceptional failure needs admin review.";
+      return "An admin needs to check what happened with this delivery.";
     default:
-      return "The latest order state is syncing from the backend.";
+      return "Check back for the next delivery update.";
   }
 }
 
-const styles = StyleSheet.create({
-  actionCard: {
-    backgroundColor: colors.panel,
-    borderColor: colors.border,
-    borderRadius: radius.xl,
-    borderWidth: 1,
-    gap: 12,
-    padding: 16,
-    ...shadow,
-  },
-  centerState: {
-    flex: 1,
-    justifyContent: "center",
-    padding: 22,
-  },
-  content: {
-    gap: 14,
-    padding: 18,
-  },
-  header: {
-    alignItems: "center",
-    borderBottomColor: colors.border,
-    borderBottomWidth: 1,
-    flexDirection: "row",
-    gap: 12,
-    minHeight: 64,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-  },
-  headerCopy: { flex: 1 },
-  headerSubtitle: { color: colors.muted, fontSize: 11, marginTop: 2 },
-  headerTitle: { color: colors.text, fontSize: 18, fontWeight: "900" },
-  iconButton: {
-    alignItems: "center",
-    backgroundColor: colors.panel,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    height: 42,
-    justifyContent: "center",
-    width: 42,
-  },
-  issueBox: {
-    backgroundColor: colors.warningSoft,
-    borderColor: "#FAD8B8",
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    gap: 10,
-    padding: 12,
-  },
-  issueInput: {
-    backgroundColor: colors.panel,
-    borderColor: colors.borderStrong,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    color: colors.text,
-    fontSize: 12,
-    minHeight: 78,
-    padding: 12,
-    textAlignVertical: "top",
-  },
-  issueLabel: {
-    color: colors.text,
-    fontSize: 12,
-    fontWeight: "800",
-  },
-  otpCard: {
-    alignItems: "center",
-    backgroundColor: colors.panel,
-    borderColor: "#BAD9D7",
-    borderRadius: radius.xl,
-    borderWidth: 1,
-    padding: 20,
-    ...shadow,
-  },
-  otpCopy: {
-    color: colors.muted,
-    fontSize: 12,
-    lineHeight: 18,
-    marginTop: 8,
-    maxWidth: 330,
-    textAlign: "center",
-  },
-  otpEyebrow: {
-    color: colors.primary,
-    fontSize: 9,
-    fontWeight: "900",
-    letterSpacing: 0.9,
-    marginTop: 10,
-  },
-  otpIcon: {
-    alignItems: "center",
-    backgroundColor: colors.primarySoft,
-    borderRadius: 16,
-    height: 44,
-    justifyContent: "center",
-    width: 44,
-  },
-  otpInput: {
-    backgroundColor: colors.bgElevated,
-    borderColor: colors.borderStrong,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    color: colors.text,
-    flex: 1,
-    fontSize: 23,
-    fontWeight: "900",
-    height: 52,
-    letterSpacing: 8,
-    paddingHorizontal: 14,
-    textAlign: "center",
-  },
-  otpInputRow: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 10,
-  },
-  otpValue: {
-    color: colors.text,
-    fontSize: 34,
-    fontWeight: "900",
-    letterSpacing: 7,
-    marginTop: 6,
-  },
-  paymentCard: {
-    backgroundColor: colors.panel,
-    borderColor: colors.border,
-    borderRadius: radius.xl,
-    borderWidth: 1,
-    gap: 12,
-    padding: 16,
-    ...shadow,
-  },
-  pressed: { opacity: 0.76, transform: [{ scale: 0.99 }] },
-  rawStatus: { color: colors.faint, fontSize: 9, fontWeight: "800" },
-  rolePill: {
-    backgroundColor: colors.primarySoft,
-    borderColor: "#BAD9D7",
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  roleText: {
-    color: colors.primaryStrong,
-    fontSize: 10,
-    fontWeight: "900",
-  },
-  root: { backgroundColor: colors.bg, flex: 1 },
-  sectionEyebrow: {
-    color: colors.primary,
-    fontSize: 9,
-    fontWeight: "900",
-    letterSpacing: 0.8,
-    textTransform: "uppercase",
-  },
-  sectionHeading: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 10,
-  },
-  sectionHeadingCopy: { flex: 1 },
-  sectionIcon: {
-    alignItems: "center",
-    backgroundColor: colors.primarySoft,
-    borderRadius: 12,
-    height: 38,
-    justifyContent: "center",
-    width: 38,
-  },
-  sectionTitle: {
-    color: colors.text,
-    fontSize: 16,
-    fontWeight: "900",
-    marginTop: 2,
-  },
-  statusBadge: {
-    alignItems: "center",
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    flexDirection: "row",
-    gap: 6,
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-  },
-  statusCard: {
-    backgroundColor: colors.panel,
-    borderColor: colors.border,
-    borderRadius: radius.xl,
-    borderWidth: 1,
-    gap: 10,
-    padding: 16,
-    ...shadow,
-  },
-  statusCopy: {
-    color: colors.muted,
-    fontSize: 12,
-    lineHeight: 18,
-  },
-  statusDot: { borderRadius: 4, height: 7, width: 7 },
-  statusLabel: { fontSize: 10, fontWeight: "900" },
-  statusTitle: {
-    color: colors.text,
-    fontSize: 19,
-    fontWeight: "900",
-  },
-  statusTop: {
-    alignItems: "center",
-    flexDirection: "row",
-    justifyContent: "space-between",
-  },
-  step: { alignItems: "center", flex: 1, position: "relative" },
-  stepLabel: {
-    color: colors.faint,
-    fontSize: 8,
-    fontWeight: "700",
-    marginTop: 7,
-    textAlign: "center",
-  },
-  stepLabelActive: { color: colors.primaryStrong },
-  stepLine: {
-    backgroundColor: colors.border,
-    height: 2,
-    left: "58%",
-    position: "absolute",
-    top: 15,
-    width: "84%",
-  },
-  stepLineActive: { backgroundColor: colors.primary },
-  stepNode: {
-    alignItems: "center",
-    backgroundColor: colors.panelStrong,
-    borderColor: colors.border,
-    borderRadius: 16,
-    borderWidth: 1,
-    height: 31,
-    justifyContent: "center",
-    width: 31,
-    zIndex: 2,
-  },
-  stepNodeActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  summaryCard: {
-    backgroundColor: colors.panel,
-    borderColor: colors.border,
-    borderRadius: radius.xl,
-    borderWidth: 1,
-    gap: 10,
-    padding: 16,
-    ...shadow,
-  },
-  summaryDivider: { backgroundColor: colors.border, height: 1 },
-  summaryLabel: { color: colors.muted, flex: 1, fontSize: 12 },
-  summaryLine: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 16,
-  },
-  summaryStrong: { color: colors.text, fontWeight: "900" },
-  summaryValue: {
-    color: colors.text,
-    fontSize: 12,
-    fontWeight: "700",
-    textAlign: "right",
-  },
-  timeline: { flexDirection: "row", marginTop: 6 },
-  toolButton: {
-    alignItems: "center",
-    backgroundColor: colors.bgElevated,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    flex: 1,
-    flexDirection: "row",
-    gap: 8,
-    minHeight: 48,
-    paddingHorizontal: 10,
-  },
-  toolIcon: {
-    alignItems: "center",
-    backgroundColor: colors.primarySoft,
-    borderRadius: 10,
-    height: 32,
-    justifyContent: "center",
-    width: 32,
-  },
-  toolLabel: {
-    color: colors.text,
-    flex: 1,
-    fontSize: 11,
-    fontWeight: "800",
-  },
-  toolRow: { flexDirection: "row", gap: 10 },
-  toolsCard: {
-    backgroundColor: colors.panel,
-    borderColor: colors.border,
-    borderRadius: radius.xl,
-    borderWidth: 1,
-    gap: 10,
-    padding: 14,
-  },
-  verifyAction: { minWidth: 104 },
-});
+const useStyles = createThemedStyles(({ palette }) =>
+  StyleSheet.create({
+    actionCard: {
+      borderColor: palette.line,
+      borderWidth: 1,
+      backgroundColor: palette.surface,
+      borderRadius: radius.xl,
+      gap: 12,
+      padding: 14,
+    },
+    content: {
+      alignSelf: "center",
+      gap: 13,
+      maxWidth: layout.detail,
+      paddingHorizontal: layout.gutter,
+      paddingBottom: layout.gutter,
+      width: "100%",
+    },
+    dropOff: {
+      alignItems: "center",
+      backgroundColor: palette.surface,
+      borderRadius: radius.md,
+      flexDirection: "row",
+      gap: 9,
+      minHeight: 49,
+      paddingHorizontal: 11,
+      paddingVertical: 8,
+    },
+    dropOffCopy: { flex: 1, gap: 2, minWidth: 0 },
+    dropOffLabel: { color: palette.muted, fontSize: 11, fontWeight: "600" },
+    dropOffName: { color: palette.ink, fontSize: 13, fontWeight: "800" },
+    header: {
+      alignItems: "center",
+      alignSelf: "center",
+      flexDirection: "row",
+      gap: 12,
+      maxWidth: layout.detail,
+      minHeight: 68,
+      paddingHorizontal: layout.gutter,
+      paddingVertical: 8,
+      width: "100%",
+    },
+    headerCopy: { flex: 1, gap: 2, minWidth: 0 },
+    headerSubtitle: { color: palette.muted, fontSize: 13 },
+    headerSurface: { borderBottomColor: palette.line, borderBottomWidth: 1 },
+    headerTitle: {
+      color: palette.ink,
+      fontSize: 20,
+      fontWeight: "900",
+      letterSpacing: -0.4,
+    },
+    iconButton: {
+      backgroundColor: palette.soft,
+      borderRadius: radius.lg,
+      alignItems: "center",
+      height: 48,
+      justifyContent: "center",
+      width: 48,
+    },
+    issueInput: {
+      backgroundColor: palette.surface,
+      borderColor: palette.inputBorder,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      color: palette.ink,
+      fontSize: 15,
+      minHeight: 78,
+      padding: 12,
+      textAlignVertical: "top",
+    },
+    loadingSections: { gap: 13 },
+    otpCard: {
+      alignItems: "center",
+      backgroundColor: palette.soft,
+      borderColor: palette.line,
+      borderRadius: radius.lg,
+      borderWidth: 1,
+      padding: 17,
+    },
+    otpCopy: {
+      color: palette.muted,
+      fontSize: 13,
+      lineHeight: 19,
+      marginTop: 7,
+      maxWidth: 385,
+      textAlign: "center",
+    },
+    otpEyebrow: {
+      color: palette.primary,
+      fontSize: 11,
+      fontWeight: "800",
+      letterSpacing: 0.65,
+      marginTop: 8,
+    },
+    otpIcon: {
+      alignItems: "center",
+      backgroundColor: palette.surface,
+      borderRadius: radius.md,
+      height: 40,
+      justifyContent: "center",
+      width: 40,
+    },
+    otpInput: {
+      backgroundColor: palette.background,
+      borderColor: palette.inputBorder,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      color: palette.ink,
+      flex: 1,
+      fontSize: 23,
+      fontWeight: "900",
+      height: 52,
+      letterSpacing: 8,
+      paddingHorizontal: 14,
+      textAlign: "center",
+    },
+    otpInputRow: { alignItems: "center", flexDirection: "row", gap: 10 },
+    otpValue: {
+      color: palette.ink,
+      fontSize: 35,
+      fontVariant: ["tabular-nums"],
+      fontWeight: "900",
+      letterSpacing: 7,
+      marginTop: 4,
+    },
+    paymentCard: {
+      borderColor: palette.line,
+      borderWidth: 1,
+      backgroundColor: palette.surface,
+      borderRadius: radius.xl,
+      gap: 10,
+      padding: 14,
+    },
+    pressed: { opacity: 0.8 },
+    progressCaption: { color: palette.muted, fontSize: 12, fontWeight: "700" },
+    rawStatus: { display: "none" },
+    rolePill: {
+      backgroundColor: palette.selected,
+      borderRadius: radius.md,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+    },
+    roleText: { color: palette.primary, fontSize: 12, fontWeight: "800" },
+    root: { backgroundColor: palette.background, flex: 1 },
+    sectionEyebrow: {
+      color: palette.primary,
+      fontSize: 11,
+      fontWeight: "800",
+      letterSpacing: 0.65,
+    },
+    sectionHeading: { alignItems: "center", flexDirection: "row", gap: 10 },
+    sectionHeadingCopy: { flex: 1 },
+    sectionIcon: {
+      alignItems: "center",
+      backgroundColor: palette.soft,
+      borderRadius: radius.sm,
+      height: 34,
+      justifyContent: "center",
+      width: 34,
+    },
+    sectionTitle: {
+      color: palette.ink,
+      fontSize: 17,
+      fontWeight: "800",
+      letterSpacing: -0.25,
+    },
+    skeleton: { backgroundColor: palette.heroAccent, borderRadius: radius.sm },
+    skeletonBadge: { height: 28, width: "53%" },
+    skeletonCopy: { height: 15, width: "76%" },
+    skeletonDetailLabel: { height: 13, width: "35%" },
+    skeletonDetailTitle: { height: 20, marginBottom: 4, width: "55%" },
+    skeletonDetailValue: { height: 13, width: 60 },
+    skeletonDetails: { gap: 12 },
+    skeletonDropOff: { height: 16, width: "68%" },
+    skeletonHead: {
+      padding: 16,
+      alignItems: "center",
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 10,
+      justifyContent: "space-between",
+    },
+    skeletonHeadline: { height: 29, width: "92%" },
+    skeletonLabel: { height: 9, marginTop: 6, width: "65%" },
+    skeletonNode: { borderRadius: radius.circle, borderWidth: 0 },
+    skeletonStepCount: { height: 12, width: "20%" },
+    statusBadge: {
+      alignItems: "center",
+      borderRadius: radius.md,
+      flexDirection: "row",
+      gap: 6,
+      maxWidth: "100%",
+      paddingHorizontal: 9,
+      paddingVertical: 6,
+    },
+    statusCard: {
+      marginTop: 12,
+      backgroundColor: palette.sky,
+      overflow: "hidden",
+      borderRadius: radius.xl,
+    },
+    statusIntro: {
+      paddingBottom: 6,
+      paddingHorizontal: layout.gutter,
+      paddingTop: 16,
+      gap: 8,
+    },
+    journey: {
+      borderRadius: radius.lg,
+      backgroundColor: palette.ground,
+      gap: 12,
+      padding: 12,
+      paddingTop: 6,
+    },
+
+    statusCopy: { color: palette.ink, fontSize: 14, lineHeight: 21 },
+    statusLabel: { flexShrink: 1, fontSize: 12, fontWeight: "800" },
+    statusTitle: {
+      color: palette.ink,
+      fontSize: 25,
+      fontWeight: "900",
+      letterSpacing: -0.7,
+    },
+    statusTop: {
+      alignItems: "center",
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 7,
+      justifyContent: "space-between",
+    },
+    step: { alignItems: "center", flex: 1, minWidth: 0, paddingHorizontal: 2 },
+    stepCurrent: {
+      backgroundColor: palette.currentStep,
+      borderColor: palette.primary,
+      borderWidth: 2,
+    },
+    stepDone: { backgroundColor: palette.action, borderColor: palette.primary },
+    stepLabel: {
+      color: palette.muted,
+      fontSize: 11,
+      fontWeight: "700",
+      marginTop: 6,
+      textAlign: "center",
+    },
+    stepLabelActive: { color: palette.primary, fontWeight: "800" },
+    stepNode: {
+      alignItems: "center",
+      backgroundColor: palette.soft,
+      borderColor: palette.heroAccent,
+      borderRadius: radius.circle,
+      borderWidth: 1,
+      height: 33,
+      justifyContent: "center",
+      width: 33,
+    },
+    summaryCard: {
+      borderColor: palette.line,
+      borderWidth: 1,
+      backgroundColor: palette.surface,
+      borderRadius: radius.xl,
+      gap: 10,
+      padding: 14,
+    },
+    summaryDivider: { backgroundColor: palette.line, height: 1 },
+    summaryLabel: { color: palette.muted, flex: 1, fontSize: 13 },
+    summaryLine: {
+      alignItems: "center",
+      flexDirection: "row",
+      gap: 12,
+      justifyContent: "space-between",
+    },
+    summaryStrong: { color: palette.primary, fontWeight: "900" },
+    summaryTotal: {
+      backgroundColor: palette.soft,
+      borderRadius: radius.sm,
+      minHeight: 42,
+      padding: 9,
+    },
+    summaryValue: {
+      color: palette.ink,
+      flexShrink: 1,
+      fontSize: 13,
+      fontWeight: "800",
+      textAlign: "right",
+    },
+    timeline: { flexDirection: "row", minHeight: 54, marginTop: 3 },
+    timelineFill: {
+      transformOrigin: "left center",
+      backgroundColor: palette.action,
+      borderRadius: radius.md,
+      height: "100%",
+    },
+    timelineTrack: {
+      backgroundColor: palette.heroAccent,
+      borderRadius: radius.md,
+      height: 4,
+      left: "10%",
+      overflow: "hidden",
+      position: "absolute",
+      right: "10%",
+      top: 15,
+    },
+    toolButton: {
+      alignItems: "center",
+      backgroundColor: palette.background,
+      borderColor: palette.line,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      flexDirection: "row",
+      gap: 7,
+      minHeight: 48,
+      paddingHorizontal: 7,
+      paddingVertical: 6,
+    },
+    toolIcon: {
+      alignItems: "center",
+      backgroundColor: palette.soft,
+      borderRadius: radius.sm,
+      height: 31,
+      justifyContent: "center",
+      width: 31,
+    },
+    toolLabel: { color: palette.ink, flex: 1, fontSize: 13, fontWeight: "800" },
+    toolRow: { flexDirection: "row", gap: 8 },
+    toolWrap: { flex: 1, minWidth: 0 },
+    toolsCard: {
+      borderColor: palette.line,
+      borderWidth: 1,
+      backgroundColor: palette.surface,
+      borderRadius: radius.xl,
+      gap: 9,
+      padding: 14,
+    },
+    verifyAction: { minWidth: 104 },
+  }),
+);

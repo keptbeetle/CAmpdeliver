@@ -18,7 +18,9 @@ export interface LocationService {
   hasForegroundPermission(): Promise<boolean>;
   getCurrentPosition(options?: {
     highAccuracy?: boolean;
-  }): Promise<AppCoordinates>;
+    requireFreshFix?: boolean;
+    signal?: AbortSignal;
+  }): Promise<AppCoordinates & { accuracy?: number | null }>;
   watchPosition(
     options: WatchLocationOptions,
     callback: (coordinates: AppCoordinates) => void,

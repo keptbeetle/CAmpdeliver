@@ -1,46 +1,152 @@
-export const colors = {
-  bg: "#F4F9FF",
-  bgElevated: "#F8FBFF",
-  panel: "#FFFFFF",
-  panelStrong: "#EAF3FF",
-  surfaceTint: "#E2F0FF",
-  border: "#D5E4F2",
-  borderStrong: "#B8D0E6",
-  text: "#14324A",
-  muted: "#5F778C",
-  faint: "#879AAD",
-  primary: "#2F78C4",
-  primaryStrong: "#174E82",
-  primarySoft: "#E3F0FD",
-  accent: "#245B8F",
-  accentSoft: "#E8F1FA",
-  success: "#2D7D54",
-  successSoft: "#E6F5EC",
-  caution: "#A87912",
-  cautionSoft: "#FFF8D8",
-  warning: "#C86D16",
-  warningSoft: "#FFF0DF",
-  danger: "#C43B46",
-  dangerSoft: "#FDE9EC",
-  white: "#FFFFFF",
-  overlay: "rgba(20, 50, 74, 0.42)",
-  shadow: "#173A59",
+export const layout = {
+  storefront: 1200,
+  detail: 760,
+  gutter: 18,
+} as const;
 
-  // Compatibility aliases for older components while the app uses semantic tones.
-  purple: "#2F78C4",
-  purpleDark: "#E3F0FD",
-  indigo: "#245B8F",
-  emerald: "#2D7D54",
-  amber: "#C86D16",
-  red: "#C43B46",
+export function isShortLandscape(width: number, height: number) {
+  return width >= 560 && height < 480;
+}
+
+export const palette = {
+  background: "#EDF7FF",
+  surface: "#FFFFFF",
+  soft: "#DDEFFF",
+  hero: "#CFEAFF",
+  sky: "#DDF2FF",
+  ground: "#F9FCFF",
+  midnight: "#142F60",
+  iris: "#FFF1BD",
+  ice: "#CFEAFF",
+  highlight: "#FFDA4A",
+  heroAccent: "#ADD5F5",
+  line: "#C9E1F4",
+  inputBorder: "#7191B0",
+  ink: "#162F56",
+  muted: "#455F7C",
+  primary: "#2357AD",
+  action: "#2459B6",
+  onAction: "#FFFFFF",
+  onActionMuted: "#ECF6FF",
+  currentStep: "#FFDF64",
+  selected: "#CDE6FC",
+  cloud: "#FFFFFF",
+  haze: "#EAF8FF",
+  horizon: "#94C9F7",
+} as const;
+
+export const colors = {
+  bg: palette.background,
+  bgElevated: "#F8FCFF",
+  panel: palette.surface,
+  panelStrong: palette.soft,
+  surfaceTint: palette.selected,
+  border: palette.line,
+  borderStrong: palette.inputBorder,
+  text: palette.ink,
+  muted: palette.muted,
+  faint: palette.muted,
+  primary: palette.primary,
+  action: palette.action,
+  onActionMuted: palette.onActionMuted,
+  night: palette.midnight,
+  accentAction: palette.primary,
+  dangerAction: "#A72D39",
+  primaryStrong: palette.midnight,
+  highlight: palette.highlight,
+  notification: palette.primary,
+  primarySoft: palette.soft,
+  accent: palette.primary,
+  accentSoft: palette.soft,
+  success: palette.primary,
+  successSoft: palette.soft,
+  caution: "#795710",
+  cautionSoft: "#FFF8D8",
+  warning: "#945016",
+  warningSoft: "#FFF0DF",
+  danger: "#A72D39",
+  dangerSoft: "#FDE9EC",
+  white: palette.surface,
+  overlay: "rgba(13, 40, 79, 0.50)",
+  shadow: palette.ink,
+} as const;
+
+const darkPalette = {
+  ...palette,
+  background: "#091A30",
+  surface: "#112B49",
+  soft: "#1C3C61",
+  hero: "#183E68",
+  sky: "#153656",
+  ground: "#102640",
+  iris: "#55421F",
+  ice: "#224C74",
+  heroAccent: "#315D86",
+  line: "#2B496B",
+  inputBorder: "#769CBF",
+  ink: "#F1F8FF",
+  muted: "#B3CCE6",
+  primary: "#95CDFF",
+  action: "#275EB8",
+  selected: "#294D76",
+  currentStep: "#634C1D",
+  cloud: "#36618B",
+  haze: "#1D476F",
+  horizon: "#285486",
+};
+
+const darkColors = {
+  ...colors,
+  bg: darkPalette.background,
+  bgElevated: "#0E233C",
+  panel: darkPalette.surface,
+  panelStrong: darkPalette.soft,
+  surfaceTint: darkPalette.selected,
+  border: darkPalette.line,
+  borderStrong: darkPalette.inputBorder,
+  text: darkPalette.ink,
+  muted: darkPalette.muted,
+  faint: darkPalette.muted,
+  primary: darkPalette.primary,
+  primaryStrong: darkPalette.ink,
+  action: darkPalette.action,
+  accentAction: darkPalette.action,
+  notification: darkPalette.action,
+  primarySoft: darkPalette.soft,
+  accent: darkPalette.primary,
+  accentSoft: darkPalette.soft,
+  success: darkPalette.primary,
+  successSoft: darkPalette.soft,
+  caution: "#FFE38D",
+  cautionSoft: "#40341F",
+  warning: "#FFC686",
+  warningSoft: "#412C24",
+  danger: "#FFA7B2",
+  dangerSoft: "#462437",
+  overlay: "rgba(2, 12, 28, 0.76)",
+  shadow: "#030F22",
+};
+
+export const themes = {
+  light: { palette, colors },
+  dark: { palette: darkPalette, colors: darkColors },
+};
+export type AppTheme = (typeof themes)[keyof typeof themes];
+
+export const fillPhoto = {
+  height: "100%",
+  left: 0,
+  position: "absolute",
+  top: 0,
+  width: "100%",
 } as const;
 
 export const radius = {
-  sm: 10,
-  md: 14,
-  lg: 18,
-  xl: 24,
-  pill: 999,
+  sm: 12,
+  md: 18,
+  lg: 22,
+  xl: 26,
+  circle: 999,
 } as const;
 
 export const spacing = {
@@ -55,9 +161,9 @@ export const spacing = {
 export const shadow = {
   shadowColor: colors.shadow,
   shadowOffset: { width: 0, height: 7 },
-  shadowOpacity: 0.08,
-  shadowRadius: 16,
-  elevation: 3,
+  shadowOpacity: 0.05,
+  shadowRadius: 9,
+  elevation: 1,
 } as const;
 
 export function formatCurrency(paise = 0) {
@@ -108,11 +214,11 @@ export const statusProgress: Record<string, number> = {
   COMPLETED: 100,
 };
 
-export function statusTone(status: string) {
+export function statusTone(status: string, colors: AppTheme["colors"]) {
   if (["DELIVERED", "COMPLETED"].includes(status)) {
     return {
       backgroundColor: colors.successSoft,
-      borderColor: "#B7DEC8",
+      borderColor: colors.primary,
       color: colors.success,
     };
   }
@@ -133,13 +239,13 @@ export function statusTone(status: string) {
   if (["ON_THE_WAY", "NEAR_YOU"].includes(status)) {
     return {
       backgroundColor: colors.accentSoft,
-      borderColor: "#CFD5F2",
+      borderColor: colors.border,
       color: colors.accent,
     };
   }
   return {
     backgroundColor: colors.primarySoft,
-    borderColor: "#BFDEDC",
+    borderColor: colors.border,
     color: colors.primaryStrong,
   };
 }

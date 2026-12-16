@@ -5,9 +5,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   name: "CAmpDeliver",
   slug: "campdeliver",
   scheme: "campdeliver",
-  version: "0.1.0",
+  version: "1.0.0",
   orientation: "portrait",
-  icon: "./assets/icon-light.png",
+  icon: "./assets/brand/bao-light.png",
   userInterfaceStyle: "light",
   updates: {
     fallbackToCacheTimeout: 0,
@@ -18,23 +18,24 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     bundleIdentifier: "com.campdeliver.app",
     supportsTablet: true,
     icon: {
-      light: "./assets/icon-light.png",
-      dark: "./assets/icon-dark.png",
+      light: "./assets/brand/bao-light.png",
+      dark: "./assets/brand/bao-dark.png",
     },
   },
   web: {
     bundler: "metro",
     output: "single",
-    favicon: "./assets/icon-light.png",
+    favicon: "./assets/brand/bao-light.png",
   },
   android: {
     package: "com.campdeliver.app",
-    versionCode: Number(process.env.CAMPDELIVER_ANDROID_VERSION_CODE ?? 1),
+    versionCode: Number(process.env.CAMPDELIVER_ANDROID_VERSION_CODE ?? 78),
     googleServicesFile: "./google-services.json",
     permissions: ["android.permission.POST_NOTIFICATIONS"],
     adaptiveIcon: {
-      foregroundImage: "./assets/icon-light.png",
-      backgroundColor: "#DDF0EF",
+      foregroundImage: "./assets/brand/bao-adaptive.png",
+      monochromeImage: "./assets/brand/bao-monochrome.png",
+      backgroundColor: "#EDF7FF",
     },
     edgeToEdgeEnabled: true,
   },
@@ -70,11 +71,11 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       "expo-splash-screen",
       {
-        backgroundColor: "#F4F8F8",
-        image: "./assets/icon-light.png",
+        backgroundColor: "#EDF7FF",
+        image: "./assets/brand/bao.png",
         dark: {
-          backgroundColor: "#18181B",
-          image: "./assets/icon-dark.png",
+          backgroundColor: "#091A30",
+          image: "./assets/brand/bao.png",
         },
       },
     ],
@@ -82,7 +83,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       "expo-location",
       {
         locationWhenInUsePermission:
-          "Allow CAmpDeliver to use your location for nearby quests, pickup eligibility, and live delivery tracking.",
+          "CampDeliver uses your location to check campus delivery coverage, confirm your drop-off, find nearby quests and track deliveries.",
         isAndroidBackgroundLocationEnabled: true,
         isAndroidForegroundServiceEnabled: true,
       },
@@ -90,8 +91,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       "expo-notifications",
       {
-        icon: "./assets/icon-light.png",
-        color: "#2E7B80",
+        icon: "./assets/brand/bao-notification.png",
+        color: "#2459B6",
         defaultChannel: "default",
         enableBackgroundRemoteNotifications: true,
       },

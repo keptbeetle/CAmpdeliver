@@ -22,7 +22,7 @@ import { Header } from "~/app/_components/layout/Header";
 export const metadata: Metadata = {
   metadataBase: new URL(
     env.VERCEL_ENV === "production"
-      ? "https://turbo.t3.gg"
+      ? "https://c-ampdeliver-nextjs.vercel.app"
       : "http://localhost:3000",
   ),
   title: "CAmpDeliver - Digital Campus Delivery & Side Quests",
@@ -32,7 +32,7 @@ export const metadata: Metadata = {
     title: "CAmpDeliver - Digital Campus Delivery & Side Quests",
     description:
       "Order food from campus canteens and complete delivery quests for student peers with secure pilot payments and tracked reimbursements.",
-    url: "https://campdeliver.vercel.app",
+    url: "https://c-ampdeliver-nextjs.vercel.app",
     siteName: "CAmpDeliver",
   },
   twitter: {
@@ -77,7 +77,7 @@ export default async function RootLayout(props: { children: React.ReactNode }) {
     >
       <body
         className={cn(
-          "min-h-screen font-sans antialiased selection:bg-blue-600 selection:text-white",
+          "campus-admin:bg-background campus-admin:text-foreground campus-admin:selection:bg-primary min-h-screen font-sans antialiased selection:bg-blue-600 selection:text-white",
           hasAppProfile
             ? "bg-zinc-950 text-white"
             : "bg-[#f4f9ff] text-slate-900",
@@ -90,7 +90,7 @@ export default async function RootLayout(props: { children: React.ReactNode }) {
             <CartProvider>
               <div
                 className={cn(
-                  "relative mx-auto flex min-h-screen w-full flex-col",
+                  "campus-admin:bg-background campus-admin:shadow-none relative mx-auto flex min-h-screen w-full flex-col",
                   hasAppProfile
                     ? "max-w-6xl bg-zinc-950 shadow-2xl"
                     : "max-w-none bg-[#f4f9ff]",

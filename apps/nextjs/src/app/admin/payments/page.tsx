@@ -60,8 +60,25 @@ export default function AdminOrderOperationsPage() {
 
   if (dashboard.isLoading) {
     return (
-      <div className="flex min-h-[400px] items-center justify-center">
-        <div className="h-10 w-10 animate-spin rounded-full border-4 border-purple-500 border-t-transparent" />
+      <div
+        role="progressbar"
+        aria-label="Loading order operations"
+        aria-busy="true"
+        className="grid gap-6 px-4 py-5 sm:px-6"
+      >
+        <div className="campus-placeholder h-24 rounded-3xl" />
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {[0, 1, 2, 3].map((index) => (
+            <div
+              key={index}
+              className="border-border bg-card grid gap-3 rounded-2xl border p-4"
+            >
+              <div className="campus-placeholder size-5 rounded-md" />
+              <div className="campus-placeholder h-6 w-2/5 rounded-md" />
+            </div>
+          ))}
+        </div>
+        <div className="campus-placeholder h-32 rounded-2xl" />
       </div>
     );
   }
@@ -69,15 +86,15 @@ export default function AdminOrderOperationsPage() {
   if (dashboard.isError || !dashboard.data) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-10 text-center">
-        <h1 className="text-xl font-black text-white">
+        <h1 className="text-foreground text-xl font-black">
           Order operations unavailable
         </h1>
-        <p className="mt-2 text-sm text-zinc-400">
+        <p className="text-muted-foreground mt-2 text-sm">
           Check the connection and retry. No order data was changed.
         </p>
         <button
           onClick={() => void dashboard.refetch()}
-          className="mt-4 rounded-xl bg-purple-600 px-5 py-2.5 text-sm font-bold text-white"
+          className="bg-primary text-primary-foreground mt-4 rounded-xl px-5 py-2.5 text-sm font-bold"
         >
           Retry
         </button>
@@ -90,10 +107,10 @@ export default function AdminOrderOperationsPage() {
   if (!data.databaseReady) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-10 text-center">
-        <h1 className="text-xl font-black text-white">
+        <h1 className="text-foreground text-xl font-black">
           Server upgrade pending
         </h1>
-        <p className="mt-2 text-sm text-zinc-400">
+        <p className="text-muted-foreground mt-2 text-sm">
           Order operations will become available after the direct Pay on
           Delivery migration is applied.
         </p>
@@ -102,17 +119,19 @@ export default function AdminOrderOperationsPage() {
   }
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-6 pb-24">
-      <div className="flex items-center gap-3">
+    <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-5 sm:px-6">
+      <div className="bg-accent flex items-center gap-3 rounded-3xl p-5 sm:p-6">
         <Link
           href="/"
-          className="flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-800"
+          className="border-border bg-card text-foreground hover:bg-muted flex h-9 w-9 items-center justify-center rounded-xl border"
         >
           <ArrowLeft className="h-5 w-5" />
         </Link>
         <div>
-          <h1 className="text-2xl font-black text-white">Order operations</h1>
-          <p className="text-xs text-zinc-400">
+          <h1 className="text-foreground text-2xl font-black">
+            Order operations
+          </h1>
+          <p className="text-muted-foreground text-xs">
             Delivery lifecycle, handover state and payment issues.
           </p>
         </div>
@@ -137,8 +156,8 @@ export default function AdminOrderOperationsPage() {
         <Metric icon={Package} label="Total" value={data.summary.totalOrders} />
       </div>
 
-      <div className="flex gap-3 rounded-2xl border border-emerald-500/20 bg-emerald-950/20 p-4 text-sm text-emerald-100">
-        <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-300" />
+      <div className="border-border bg-accent text-accent-foreground flex gap-3 rounded-2xl border p-4 text-sm">
+        <ShieldCheck className="text-primary mt-0.5 h-5 w-5 shrink-0" />
         <p>
           New orders use direct Pay on Delivery. CAmpDeliver does not hold,
           verify, refund or settle money; this dashboard is operational only.
@@ -151,12 +170,13 @@ export default function AdminOrderOperationsPage() {
         ).map((item) => (
           <button
             key={item}
+            aria-pressed={filter === item}
             onClick={() => setFilter(item)}
             className={
-              "rounded-xl px-4 py-2 text-xs font-black transition " +
+              "min-h-11 rounded-xl px-4 py-2 text-xs font-bold motion-safe:transition-colors " +
               (filter === item
-                ? "bg-purple-600 text-white"
-                : "border border-zinc-800 bg-zinc-900 text-zinc-400 hover:bg-zinc-800")
+                ? "bg-primary text-primary-foreground"
+                : "border-border bg-card text-muted-foreground hover:bg-muted border")
             }
           >
             {item.charAt(0) + item.slice(1).toLowerCase()}
@@ -165,7 +185,7 @@ export default function AdminOrderOperationsPage() {
       </div>
 
       {visibleOrders.length === 0 ? (
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-8 text-center text-sm text-zinc-400">
+        <div className="border-border bg-card text-muted-foreground rounded-2xl border p-8 text-center text-sm">
           No orders in this view.
         </div>
       ) : (
@@ -188,14 +208,14 @@ export default function AdminOrderOperationsPage() {
             return (
               <article
                 key={order.id}
-                className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5"
+                className="border-border bg-card rounded-2xl border p-5"
               >
                 <div className="flex items-start justify-between gap-4">
                   <div>
-                    <p className="font-black text-white">
+                    <p className="text-foreground font-black">
                       Order {order.id.slice(0, 8).toUpperCase()}
                     </p>
-                    <p className="mt-1 text-xs text-zinc-500">
+                    <p className="text-muted-foreground mt-1 text-xs">
                       {order.canteenName} · {order.paymentModel}
                     </p>
                   </div>
@@ -203,15 +223,15 @@ export default function AdminOrderOperationsPage() {
                     className={
                       "rounded-full px-2.5 py-1 text-[10px] font-black uppercase " +
                       (issueOpen
-                        ? "bg-amber-950/60 text-amber-300"
-                        : "bg-purple-950/60 text-purple-300")
+                        ? "bg-amber-100 text-amber-900"
+                        : "bg-accent text-accent-foreground")
                     }
                   >
                     {issueOpen ? "Problem" : order.status.replaceAll("_", " ")}
                   </span>
                 </div>
 
-                <div className="mt-4 space-y-2 border-t border-zinc-800 pt-3 text-xs">
+                <div className="border-border mt-4 space-y-2 border-t pt-3 text-xs">
                   <Info label="Buyer" value={order.buyer.name} />
                   <Info
                     label="Buyer contact"
@@ -254,8 +274,8 @@ export default function AdminOrderOperationsPage() {
                   />
                 </div>
 
-                <div className="mt-4 rounded-xl border border-zinc-800 bg-zinc-950/40 p-3 text-xs">
-                  <p className="mb-2 font-black text-white">Items</p>
+                <div className="border-border bg-background mt-4 rounded-xl border p-3 text-xs">
+                  <p className="text-foreground mb-2 font-black">Items</p>
                   <div className="space-y-1.5">
                     {order.items.map((item) => (
                       <Info
@@ -267,13 +287,13 @@ export default function AdminOrderOperationsPage() {
                   </div>
                 </div>
 
-                <div className="mt-4 rounded-xl bg-black/20 p-3 text-xs">
+                <div className="bg-background mt-4 rounded-xl p-3 text-xs">
                   <Money label="Food" value={order.foodPrice} />
                   <Money label="Delivery fee" value={order.deliveryFee} />
                   <Money label="Buyer total" value={order.totalAmount} strong />
                 </div>
 
-                <div className="mt-4 space-y-1.5 border-l-2 border-zinc-800 pl-3 text-[11px]">
+                <div className="border-border mt-4 space-y-1.5 border-l-2 pl-3 text-[11px]">
                   <Info label="Created" value={formatDate(order.createdAt)} />
                   <Info label="Accepted" value={formatDate(order.acceptedAt)} />
                   <Info
@@ -299,8 +319,8 @@ export default function AdminOrderOperationsPage() {
                 </div>
 
                 {issueOpen && (
-                  <div className="mt-4 rounded-xl border border-amber-500/20 bg-amber-950/20 p-3">
-                    <p className="text-xs font-bold text-amber-200">
+                  <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3">
+                    <p className="text-xs font-bold text-amber-900">
                       {order.paymentIssueReason ??
                         "Payment has not been confirmed."}
                     </p>
@@ -313,7 +333,7 @@ export default function AdminOrderOperationsPage() {
                         }))
                       }
                       placeholder="Admin resolution note"
-                      className="mt-3 min-h-20 w-full rounded-lg border border-zinc-700 bg-zinc-950 p-3 text-xs text-white outline-none focus:border-purple-500"
+                      className="border-input bg-background text-foreground focus:border-primary mt-3 min-h-20 w-full rounded-lg border p-3 text-xs outline-none"
                     />
                     <div className="mt-3 flex flex-col gap-2">
                       <button
@@ -327,7 +347,7 @@ export default function AdminOrderOperationsPage() {
                             outcome: "NOTE_ONLY",
                           })
                         }
-                        className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-2.5 text-xs font-black text-zinc-200 disabled:opacity-50"
+                        className="border-input bg-card text-foreground w-full rounded-lg border px-4 py-2.5 text-xs font-black disabled:opacity-50"
                       >
                         Save resolution note
                       </button>
@@ -350,7 +370,7 @@ export default function AdminOrderOperationsPage() {
                               });
                             }
                           }}
-                          className="w-full rounded-lg bg-emerald-600 px-4 py-2.5 text-xs font-black text-white disabled:opacity-50"
+                          className="bg-primary text-primary-foreground w-full rounded-lg px-4 py-2.5 text-xs font-black disabled:opacity-50"
                         >
                           Resolve as paid & complete
                         </button>
@@ -374,7 +394,7 @@ export default function AdminOrderOperationsPage() {
                               });
                             }
                           }}
-                          className="w-full rounded-lg bg-red-700 px-4 py-2.5 text-xs font-black text-white disabled:opacity-50"
+                          className="bg-destructive text-primary-foreground w-full rounded-lg px-4 py-2.5 text-xs font-black disabled:opacity-50"
                         >
                           Close order as failed
                         </button>
@@ -384,14 +404,14 @@ export default function AdminOrderOperationsPage() {
                 )}
 
                 {order.paymentIssueResolvedAt && (
-                  <p className="mt-4 rounded-xl border border-emerald-500/20 bg-emerald-950/20 p-3 text-xs text-emerald-200">
+                  <p className="border-border bg-accent text-primary mt-4 rounded-xl border p-3 text-xs">
                     Resolved:{" "}
                     {order.paymentIssueResolution ?? "Admin resolution saved."}
                   </p>
                 )}
 
                 {order.cancellationReason && (
-                  <p className="mt-4 rounded-xl border border-zinc-700 bg-zinc-950/60 p-3 text-xs text-zinc-300">
+                  <p className="border-input bg-background text-foreground mt-4 rounded-xl border p-3 text-xs">
                     Cancelled: {order.cancellationReason}
                   </p>
                 )}
@@ -418,10 +438,10 @@ function Metric({
   value: number;
 }) {
   return (
-    <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4">
-      <Icon className="h-4 w-4 text-purple-400" />
-      <p className="mt-3 text-xl font-black text-white">{value}</p>
-      <p className="mt-1 text-[10px] font-bold text-zinc-500 uppercase">
+    <div className="border-border bg-card rounded-2xl border p-4">
+      <Icon className="text-primary h-4 w-4" />
+      <p className="text-foreground mt-3 text-xl font-black">{value}</p>
+      <p className="text-muted-foreground mt-1 text-[10px] font-bold uppercase">
         {label}
       </p>
     </div>
@@ -431,8 +451,8 @@ function Metric({
 function Info({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex justify-between gap-4">
-      <span className="text-zinc-500">{label}</span>
-      <span className="text-right font-semibold text-zinc-200">{value}</span>
+      <span className="text-muted-foreground">{label}</span>
+      <span className="text-foreground text-right font-semibold">{value}</span>
     </div>
   );
 }
@@ -448,12 +468,16 @@ function Money({
 }) {
   return (
     <div className="flex justify-between gap-4 py-0.5">
-      <span className={strong ? "font-bold text-white" : "text-zinc-500"}>
+      <span
+        className={
+          strong ? "text-foreground font-bold" : "text-muted-foreground"
+        }
+      >
         {label}
       </span>
       <span
         className={
-          strong ? "font-black text-emerald-300" : "font-semibold text-zinc-200"
+          strong ? "text-primary font-black" : "text-foreground font-semibold"
         }
       >
         {formatCurrency(value)}

@@ -5,16 +5,17 @@ import type { AppCoordinates } from "~/platform/location.types";
 import { ensureAndroidNotificationChannel } from "~/platform/push-registration";
 import { apiClient } from "~/utils/api-client";
 import { supabase } from "~/utils/auth";
-import { createQuestAlertDelivery } from "./quest-alert-delivery";
+import {
+  createQuestAlertDelivery,
+  questLedgerKey,
+} from "./quest-alert-delivery";
 import { questLocationConsentKey } from "./quest-location-consent";
-
-const ledgerKey = (userId: string) => `campdeliver.quest-alerts.v2.${userId}`;
 
 const deliver = createQuestAlertDelivery({
   now: Date.now,
-  read: (userId) => SecureStore.getItemAsync(ledgerKey(userId)),
+  read: (userId) => SecureStore.getItemAsync(questLedgerKey(userId)),
   write: (userId, ledger) =>
-    SecureStore.setItemAsync(ledgerKey(userId), ledger),
+    SecureStore.setItemAsync(questLedgerKey(userId), ledger),
   async schedule(userId, alert) {
     await ensureAndroidNotificationChannel();
     await Notifications.scheduleNotificationAsync({
@@ -26,6 +27,7 @@ const deliver = createQuestAlertDelivery({
           orderId: alert.orderId,
           canteenId: alert.canteenId,
           type: "NEW_QUEST",
+          recipientId: userId,
           url: "/quests",
         },
         sound: "default",

@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  campus,
+  campusCoverage,
   classifyDeliveryQuestAlert,
   distanceMetres,
   isDeliveryQuestEligible,
@@ -173,4 +175,28 @@ test("stale or missing presence uses one background candidate check", () => {
     }),
     "NONE",
   );
+});
+
+test("IIITDMJ campus service uses a one-kilometre radius around the map center", () => {
+  assert.deepEqual(campus, {
+    latitude: 23.1765,
+    longitude: 80.0211,
+    radiusMetres: 1000,
+  });
+  const north = (metres) =>
+    campus.latitude + ((metres / 6371000) * 180) / Math.PI;
+  assert.equal(campusCoverage(north(999), campus.longitude), "inside");
+  assert.equal(campusCoverage(north(1001), campus.longitude), "outside");
+  assert.equal(campusCoverage(north(990), campus.longitude, 15), "uncertain");
+  assert.equal(campusCoverage(north(1010), campus.longitude, 15), "uncertain");
+  assert.equal(campusCoverage(north(1100), campus.longitude, 20), "outside");
+  assert.equal(campusCoverage(north(500), campus.longitude, 20), "inside");
+});
+
+test("invalid campus fixes never count as an inside or outside result", () => {
+  assert.equal(campusCoverage(NaN, 80), "uncertain");
+  assert.equal(campusCoverage(23, Infinity), "uncertain");
+  assert.equal(campusCoverage(23, 181), "uncertain");
+  assert.equal(campusCoverage(23, 80, -1), "uncertain");
+  assert.equal(campusCoverage(23, 80, NaN), "uncertain");
 });

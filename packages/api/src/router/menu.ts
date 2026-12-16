@@ -1,9 +1,13 @@
 import type { TRPCRouterRecord } from "@trpc/server";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod/v4";
+
 import { eq } from "@acme/db";
 import { menuItems } from "@acme/db/schema";
+
 import { adminProcedure, publicProcedure } from "../trpc";
+
+const diet = z.enum(["veg", "nonVeg"]);
 
 export const menuRouter = {
   listByCanteen: publicProcedure
@@ -18,7 +22,8 @@ export const menuRouter = {
     .input(
       z.object({
         canteenId: z.string().uuid(),
-        name: z.string().min(1),
+        name: z.string().trim().min(1),
+        diet,
         price: z.number().int().positive(), // in paise
         isAvailable: z.boolean().optional().default(true),
       }),
@@ -29,6 +34,7 @@ export const menuRouter = {
         .values({
           canteenId: input.canteenId,
           name: input.name,
+          diet: input.diet,
           price: input.price,
           isAvailable: input.isAvailable,
         })
@@ -39,7 +45,8 @@ export const menuRouter = {
     .input(
       z.object({
         id: z.string().uuid(),
-        name: z.string().min(1).optional(),
+        name: z.string().trim().min(1).optional(),
+        diet: diet.optional(),
         price: z.number().int().positive().optional(),
         isAvailable: z.boolean().optional(),
       }),
@@ -53,7 +60,10 @@ export const menuRouter = {
         .returning();
 
       if (!updatedItem) {
-        throw new TRPCError({ code: "NOT_FOUND", message: "Menu item not found" });
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Menu item not found",
+        });
       }
 
       return updatedItem;
@@ -67,7 +77,10 @@ export const menuRouter = {
         .returning();
 
       if (!deletedItem) {
-        throw new TRPCError({ code: "NOT_FOUND", message: "Menu item not found" });
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Menu item not found",
+        });
       }
 
       return { success: true };

@@ -16,6 +16,41 @@ export function distanceMetres(
   return earthRadiusMetres * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+// Pilot service area around the IIITDMJ map center. Keep pickup radii
+// independent: they determine which deliverers can accept a quest.
+export const campus = {
+  latitude: 23.1765,
+  longitude: 80.0211,
+  radiusMetres: 1000,
+} as const;
+
+export function campusCoverage(
+  latitude: number,
+  longitude: number,
+  accuracyMetres = 0,
+): "inside" | "outside" | "uncertain" {
+  if (
+    !Number.isFinite(latitude) ||
+    Math.abs(latitude) > 90 ||
+    !Number.isFinite(longitude) ||
+    Math.abs(longitude) > 180 ||
+    !Number.isFinite(accuracyMetres) ||
+    accuracyMetres < 0
+  )
+    return "uncertain";
+
+  const distance = distanceMetres(
+    latitude,
+    longitude,
+    campus.latitude,
+    campus.longitude,
+  );
+  // A fix overlapping the edge isn't proof the student is off campus.
+  if (distance - accuracyMetres > campus.radiusMetres) return "outside";
+  if (distance + accuracyMetres <= campus.radiusMetres) return "inside";
+  return "uncertain";
+}
+
 export function isDeliveryQuestEligible({
   availabilityEnabled,
   selectedCanteenIds,
