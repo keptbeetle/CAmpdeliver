@@ -451,7 +451,7 @@ export default function HomeTab() {
             </Animated.View>
           )}
         />
-        <BaoLauncher welcome hidden={searchFocused} />
+        <BaoLauncher hidden={searchFocused} />
       </View>
       <ActiveOrderBar />
     </SafeAreaView>

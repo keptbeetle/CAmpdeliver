@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ScrollView,
   StyleSheet,
@@ -23,6 +23,7 @@ import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { RouterOutputs } from "~/utils/api";
+import { FirstGuide } from "~/components/app/BaoGuide";
 import { MotionValue } from "~/components/app/cart-motion";
 import { OrderScene, useSceneWidth } from "~/components/app/DeliveryArt";
 import { MotionPressable } from "~/components/app/MotionPressable";
@@ -41,8 +42,10 @@ import {
   InlineNotice,
   MotionView,
 } from "~/components/app/ui";
+import { useTrackedOrder } from "~/hooks/use-tracked-order";
 import { createThemedStyles } from "~/providers/AppearanceProvider";
 import { trpc } from "~/utils/api";
+import { orderGuide } from "~/utils/bao-tour";
 import { confirmAppAction, showAppAlert } from "~/utils/dialog";
 
 type Order = RouterOutputs["order"]["myOrders"][number];
@@ -101,20 +104,13 @@ export default function OrderStatusScreen() {
   const { data: profile } = useQuery(trpc.auth.getMyProfile.queryOptions());
   const { data: paymentConfig } = useQuery(trpc.payment.config.queryOptions());
   const {
-    data: orders,
-    isLoading,
+    order,
+    waitingForOrder,
+    isCurrentScreen,
     isError,
     isFetching,
     refetch,
-  } = useQuery({
-    ...trpc.order.myOrders.queryOptions(),
-    refetchInterval: 3000,
-  });
-
-  const order = useMemo(
-    () => orders?.find((candidate) => candidate.id === id),
-    [orders, id],
-  );
+  } = useTrackedOrder(id, "status");
 
   const cancelOrderMutation = useMutation(
     trpc.order.cancelOrder.mutationOptions(),
@@ -180,7 +176,7 @@ export default function OrderStatusScreen() {
       <SafeAreaView style={styles.root} edges={["top"]}>
         <TrackingHeader onBack={goBack} />
         <ScrollView contentContainerStyle={styles.content}>
-          {isLoading ? (
+          {waitingForOrder ? (
             <TrackingSkeleton />
           ) : isError ? (
             <EmptyState
@@ -206,6 +202,7 @@ export default function OrderStatusScreen() {
 
   const isBuyer = order.buyerId === profile?.id;
   const isDeliverer = order.delivererId === profile?.id;
+  const tour = orderGuide(order.id, isBuyer, isDeliverer);
   const isDirectPod = order.paymentModel === "DIRECT_PAY_ON_DELIVERY";
   const databaseReady = paymentConfig?.databaseReady === true;
   const totalDue = order.foodPrice + order.deliveryFee;
@@ -345,6 +342,9 @@ export default function OrderStatusScreen() {
         role={isDeliverer ? "Deliverer" : isBuyer ? "Buyer" : undefined}
       />
 
+      {tour && profile && !isTerminal && isCurrentScreen && (
+        <FirstGuide key={profile.id + tour} userId={profile.id} tour={tour} />
+      )}
       <ScrollView
         contentContainerStyle={[
           styles.content,
@@ -929,6 +929,20 @@ function TrackingCard({
             accessibilityRole="header"
           />
         </View>
+        {!isDeliverer &&
+          order.delivererName?.trim() &&
+          !completed &&
+          !cancelled &&
+          !needsAttention && (
+            <Text
+              style={[
+                styles.statusCopy,
+                { fontWeight: "800", color: palette.primary },
+              ]}
+            >
+              {order.delivererName.trim()} will deliver your food.
+            </Text>
+          )}
         <Text style={styles.statusCopy}>{statusCopy(order, isDeliverer)}</Text>
       </View>
       <OrderScene status={order.status} />
@@ -991,6 +1005,7 @@ function TrackingTimeline({
 
   return (
     <View
+      accessible
       accessibilityRole="progressbar"
       accessibilityLabel="Delivery progress"
       accessibilityValue={{
@@ -1055,6 +1070,7 @@ function TrackingSkeleton() {
 
   return (
     <View
+      accessible
       accessibilityRole="progressbar"
       accessibilityLabel="Loading order tracking"
       accessibilityState={{ busy: true }}

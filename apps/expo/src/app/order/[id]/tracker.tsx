@@ -31,6 +31,7 @@ import { Text } from "~/components/app/Typography";
 import { AppButton, EmptyState, InlineNotice } from "~/components/app/ui";
 import { DeliveryMap } from "~/components/maps/DeliveryMap";
 import { useOrderRealtime } from "~/hooks/use-order-realtime";
+import { useTrackedOrder } from "~/hooks/use-tracked-order";
 import { locationService } from "~/platform/location";
 import { createThemedStyles } from "~/providers/AppearanceProvider";
 import { trpc } from "~/utils/api";
@@ -138,20 +139,12 @@ export default function OrderTrackerScreen() {
 
   const { data: profile } = useQuery(trpc.auth.getMyProfile.queryOptions());
   const { data: paymentConfig } = useQuery(trpc.payment.config.queryOptions());
-  const {
-    data: orders,
-    isLoading,
-    isError,
-    refetch,
-  } = useQuery({
-    ...trpc.order.myOrders.queryOptions(),
-    refetchInterval: 3000,
-  });
+  const { order, waitingForOrder, isError, dataUpdatedAt, refetch } =
+    useTrackedOrder(id, "tracker");
   const { data: activeCanteens } = useQuery(
     trpc.canteen.listActive.queryOptions(),
   );
 
-  const order = orders?.find((candidate) => candidate.id === id);
   const isDeliverer = Boolean(order && order.delivererId === profile?.id);
   const isAssigned = Boolean(order?.delivererId);
   const paymentDatabaseReady = paymentConfig?.databaseReady === true;
@@ -215,7 +208,11 @@ export default function OrderTrackerScreen() {
           longitude: order.delivererLongitude,
         }
       : null;
-  const startLoc = delivererLocation ?? storedDeliverer ?? canteenCoords;
+  const position =
+    delivererLocation && delivererLocation.receivedAt > dataUpdatedAt
+      ? delivererLocation
+      : storedDeliverer;
+  const startLoc = position ?? canteenCoords;
   const endLoc = deliveryCoords;
   const startLatitude = startLoc?.latitude;
   const startLongitude = startLoc?.longitude;
@@ -286,7 +283,7 @@ export default function OrderTrackerScreen() {
       ? router.back()
       : router.replace(`/orders/${id}/status` as never);
 
-  if (isLoading) {
+  if (waitingForOrder) {
     return (
       <SafeAreaView style={styles.root} edges={["top"]}>
         <MapHeader onBack={goBack} />
@@ -295,7 +292,7 @@ export default function OrderTrackerScreen() {
     );
   }
 
-  if (isError || !order || !canteenCoords || !deliveryCoords) {
+  if (!order || !canteenCoords || !deliveryCoords) {
     return (
       <SafeAreaView style={styles.root} edges={["top"]}>
         <MapHeader onBack={goBack} />
@@ -375,6 +372,28 @@ export default function OrderTrackerScreen() {
         }
       />
 
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 7,
+          paddingHorizontal: 18,
+          paddingBottom: 8,
+        }}
+      >
+        <Feather
+          name={isError ? "wifi-off" : "refresh-cw"}
+          size={13}
+          color={palette.primary}
+        />
+        <Text style={[styles.routeLoadingText, { flex: 1 }]}>
+          {isError
+            ? "Last known location · Retrying every 10 seconds"
+            : isAssigned && !position
+              ? "Waiting for location · Refreshes every 10 seconds"
+              : "Map refreshes automatically every 10 seconds"}
+        </Text>
+      </View>
       <View style={[styles.mapWrap, landscape && styles.landscapeLayout]}>
         <View style={styles.mapWrap}>
           <DeliveryMap
@@ -391,7 +410,9 @@ export default function OrderTrackerScreen() {
                 longitude: canteen.longitude,
               }))}
             delivery={{ ...deliveryCoords, name: order.deliveryLocationName }}
-            deliverer={usableCoordinate(startLoc) ? startLoc : null}
+            deliverer={
+              isAssigned && usableCoordinate(position) ? position : null
+            }
             route={routeCoordinates}
             showUserLocation={hasPermission && isDeliverer}
           />
@@ -439,6 +460,13 @@ export default function OrderTrackerScreen() {
             ) : null}
           </View>
 
+          {!isDeliverer &&
+            order.delivererName &&
+            !["PAYMENT_DUE", "FAILED", "CANCELLED"].includes(order.status) && (
+              <Text style={styles.routeLoadingText}>
+                {order.delivererName} will deliver your food.
+              </Text>
+            )}
           {paymentConfig?.databaseReady === false ? (
             <InlineNotice
               icon="database"
@@ -865,7 +893,7 @@ const useStyles = createThemedStyles(({ palette }) =>
     },
     routeLoadingText: {
       color: palette.primary,
-      fontSize: 10,
+      fontSize: 12,
       fontWeight: "800",
     },
     secondaryAction: {

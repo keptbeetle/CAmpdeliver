@@ -12,6 +12,10 @@ import { questLocationConsentKey } from "./quest-location-consent";
 const TASK = "CAMPDELIVER_QUEST_PRESENCE_V1";
 const CONFIG_KEY = "campdeliver.quest-presence.v1";
 
+// Expo persists task registration across process restarts, even when the
+// Android service needs restoring. Only reapply once per running process.
+let runningVersion: string | undefined;
+const EXPLAINED = "campdeliver.quest-presence.explained.v1";
 interface Configuration {
   userId: string;
   version: string;
@@ -27,6 +31,7 @@ async function configuration(): Promise<Configuration | null> {
   return raw ? (JSON.parse(raw) as Configuration) : null;
 }
 async function stop() {
+  runningVersion = undefined;
   await SecureStore.deleteItemAsync(CONFIG_KEY);
   if (await TaskManager.isTaskRegisteredAsync(TASK)) {
     await Location.stopLocationUpdatesAsync(TASK);
@@ -74,33 +79,41 @@ export function syncQuestPresence(userId: string, enabled: boolean) {
     const started = await Location.hasStartedLocationUpdatesAsync(TASK);
     const sameRegistration = started && current?.userId === userId;
     if (AppState.currentState !== "active") return sameRegistration;
+    if (sameRegistration && runningVersion === current.version) return true;
+    const version = sameRegistration
+      ? current.version
+      : `${Date.now()}-${Math.random()}`;
     if (!sameRegistration) {
       await stop();
       await SecureStore.setItemAsync(
         CONFIG_KEY,
         JSON.stringify({
           userId,
-          version: `${Date.now()}-${Math.random()}`,
+          version,
         } satisfies Configuration),
       );
     }
     try {
-      // A persisted task can be restored before Android considers the UI
-      // foregrounded. Reapplying its options also starts the visible service
-      // once the user returns, including after a settings Force stop.
+      const explained = await SecureStore.getItemAsync(EXPLAINED);
       await Location.startLocationUpdatesAsync(TASK, {
         accuracy: Location.Accuracy.High,
+        mayShowUserSettingsDialog: false,
         timeInterval: 5000,
         distanceInterval: 0,
         deferredUpdatesInterval: 5000,
         foregroundService: {
-          notificationTitle: "Campus quest alerts are active",
-          notificationBody:
-            "Location stays on while you are available. Turn Quest alerts off to stop.",
+          notificationTitle: explained
+            ? "Nearby quests"
+            : "Campus quest alerts are active",
+          notificationBody: explained
+            ? "Checking pickup areas using location"
+            : "Location stays on while you are available. Turn Quest alerts off to stop.",
           notificationColor: "#2459B6",
           killServiceOnDestroy: false,
         },
       });
+      runningVersion = version;
+      if (!explained) await SecureStore.setItemAsync(EXPLAINED, "1");
       return true;
     } catch (error) {
       await stop();

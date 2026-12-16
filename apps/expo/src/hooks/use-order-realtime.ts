@@ -18,7 +18,9 @@ export function useOrderRealtime(
   orderId: string,
   options?: UseOrderRealtimeOptions,
 ) {
-  const [delivererLocation, setDelivererLocation] = useState<{
+  const [lastFix, setLastFix] = useState<{
+    orderId: string;
+    receivedAt: number;
     latitude: number;
     longitude: number;
   } | null>(null);
@@ -56,7 +58,10 @@ export function useOrderRealtime(
         .channel(`order:${orderId}`, { config: { private: true } })
         .on("broadcast", { event: "location_update" }, (payload) => {
           const location = payload.payload as DelivererLocationPayload;
-          setDelivererLocation({
+          if (cancelled) return;
+          setLastFix({
+            orderId,
+            receivedAt: Date.now(),
             latitude: location.latitude,
             longitude: location.longitude,
           });
@@ -72,7 +77,9 @@ export function useOrderRealtime(
       channel.subscribe();
     };
 
-    void subscribe();
+    void subscribe().catch(() =>
+      console.warn("Realtime unavailable. Using order refresh."),
+    );
 
     return () => {
       cancelled = true;
@@ -82,12 +89,12 @@ export function useOrderRealtime(
   }, [orderId]);
 
   // The authorized API persists location and publishes the private hint.
-  // Coalesce the watch callback and heartbeat while a request is in flight.
+  // Coalesce location updates while a request is in flight.
   const broadcastLocation = useCallback(
     async (location: DelivererLocationPayload) => {
       if (!orderId || locationRequestRef.current === orderId) return;
       locationRequestRef.current = orderId;
-      setDelivererLocation(location);
+
       try {
         await apiClient.order.updateLocation.mutate({ orderId, ...location });
       } catch (error) {
@@ -100,5 +107,8 @@ export function useOrderRealtime(
     [orderId],
   );
 
-  return { delivererLocation, broadcastLocation };
+  return {
+    delivererLocation: lastFix?.orderId === orderId ? lastFix : null,
+    broadcastLocation,
+  };
 }

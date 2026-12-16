@@ -127,3 +127,46 @@ export function classifyDeliveryQuestAlert({
     ? "VISIBLE"
     : "NONE";
 }
+
+interface CampusPoint {
+  latitude: number;
+  longitude: number;
+}
+
+export function landmarkLabel(
+  point: CampusPoint,
+  places: readonly (CampusPoint & { name: string; radius: number })[],
+) {
+  let best = Infinity;
+  let label: string | null = null;
+  for (const place of places) {
+    const name = place.name.trim();
+    if (
+      !name ||
+      Math.abs(place.latitude) > 90 ||
+      Math.abs(place.longitude) > 180
+    )
+      continue;
+    const distance = distanceMetres(
+      point.latitude,
+      point.longitude,
+      place.latitude,
+      place.longitude,
+    );
+    if (distance < best) {
+      best = distance;
+      label = distance <= place.radius ? name : `Near ${name}`;
+    }
+  }
+  return label;
+}
+
+// A student who has never configured watches can still browse nearby pickups.
+export function watchesPickup(
+  selected: readonly string[],
+  canteenId: string | null,
+) {
+  return Boolean(
+    canteenId && (!selected.length || selected.includes(canteenId)),
+  );
+}

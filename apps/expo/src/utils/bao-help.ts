@@ -81,7 +81,7 @@ const guides: [RegExp, string, Answer["links"]][] = [
   ],
   [
     /\b(gps|location|area|outside|campus|permission|permissions)\b/,
-    "You can sign up anywhere. Delivery is limited to 1 km around the IIITDMJ campus map center. Turn on precise location and retry at checkout.",
+    "You can sign up anywhere. Delivery is limited to 1 km around the IIITDMJ campus map center. Use precise location or choose a drop-off on the campus map at checkout.",
     [go("Checkout", "/checkout")],
   ],
   [

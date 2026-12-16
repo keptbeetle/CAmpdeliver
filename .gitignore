@@ -58,3 +58,4 @@ dist/
 
 # tanstack
 .tanstack
+apps/nextjs/public/student-app/

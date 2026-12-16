@@ -19,14 +19,17 @@ import {
 import { notificationRoute, validId } from "~/utils/notification-route";
 
 Notifications.setNotificationHandler({
-  // eslint-disable-next-line @typescript-eslint/require-await
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-    shouldShowBanner: true,
-    shouldShowList: true,
-  }),
+  handleNotification: () => {
+    // Keep the receive listener (inbox and live queries) active without interrupting the open app.
+    const show = AppState.currentState === "background";
+    return Promise.resolve({
+      shouldShowAlert: show,
+      shouldPlaySound: show,
+      shouldSetBadge: false,
+      shouldShowBanner: show,
+      shouldShowList: show,
+    });
+  },
 });
 
 function notificationData(

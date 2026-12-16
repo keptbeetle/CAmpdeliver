@@ -2,6 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { askBao, questions } from "../src/utils/bao-help.ts";
+import {
+  guideAfterOrder,
+  orderGuide,
+  tourKey,
+  tours,
+} from "../src/utils/bao-tour.ts";
 import { mergeChat, reconcileChat } from "../src/utils/chat-outbox.ts";
 import { deviceAlert, mergeDeviceAlerts } from "../src/utils/device-alerts.ts";
 import {
@@ -203,4 +209,27 @@ test("Bao searches the confirmed diet, including for dishes with ambiguous names
     );
   }
   assert.equal(askBao("send feedback").links[0].path, "/feedback");
+});
+
+test("Bao guides are scoped by account and milestone", () => {
+  const keys = new Set();
+  for (const user of ["first", "second"]) {
+    for (const tour of Object.keys(tours)) {
+      keys.add(tourKey(user, tour));
+      assert.ok(
+        tours[tour].every(([pose, title, body]) => pose && title && body),
+      );
+    }
+  }
+  assert.equal(keys.size, 6);
+});
+test("only a new order in the matching role starts an order tour", () => {
+  assert.equal(orderGuide("historical", true, false), null);
+  guideAfterOrder("purchase", "buyer");
+  assert.equal(orderGuide("purchase", false, true), null);
+  assert.equal(orderGuide("purchase", true, false), "buyer");
+  guideAfterOrder("quest", "deliverer");
+  assert.equal(orderGuide("purchase", true, false), null);
+  assert.equal(orderGuide("quest", false, true), "deliverer");
+  assert.equal(orderGuide("quest", true, false), null);
 });

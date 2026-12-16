@@ -400,6 +400,23 @@ export const authRouter = {
     return { success: true };
   }),
 
+  // The web client can change the shared watch list without granting or
+  // revoking background location consent on a different device.
+  updateWatchedCanteens: protectedProcedure
+    .input(
+      z
+        .object({ canteenIds: z.array(z.string().uuid()).min(1).max(100) })
+        .strict(),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const canteenIds = [...new Set(input.canteenIds)];
+      await ctx.db
+        .update(profiles)
+        .set({ deliveryCanteenIds: canteenIds, updatedAt: new Date() })
+        .where(eq(profiles.id, ctx.user.id));
+      return { canteenIds };
+    }),
+
   updateDeliveryAvailability: protectedProcedure
     .input(
       z

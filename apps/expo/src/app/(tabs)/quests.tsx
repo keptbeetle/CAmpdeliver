@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { FlatList, RefreshControl, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { usePathname, useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -25,7 +25,9 @@ import { DeliveryAvailabilityCard } from "~/components/DeliveryAvailabilityCard"
 import { locationService } from "~/platform/location";
 import { createThemedStyles } from "~/providers/AppearanceProvider";
 import { trpc } from "~/utils/api";
+import { guideAfterOrder } from "~/utils/bao-tour";
 import { showAppAlert } from "~/utils/dialog";
+import { questRemaining } from "~/utils/quest-time";
 
 type Quest = RouterOutputs["order"]["availableQuests"][number];
 
@@ -37,6 +39,7 @@ type LocationState =
 export default function QuestsTab() {
   const { styles, colors } = useStyles();
 
+  const visible = usePathname() === "/quests";
   const router = useRouter();
   const queryClient = useQueryClient();
   const [refreshing, setRefreshing] = useState(false);
@@ -72,12 +75,13 @@ export default function QuestsTab() {
   }, []);
 
   useEffect(() => {
+    if (!visible) return;
     const timeout = setTimeout(() => void loadLocation(), 0);
     return () => clearTimeout(timeout);
-  }, [loadLocation]);
+  }, [loadLocation, visible]);
 
   useEffect(() => {
-    if (locationState.status !== "ready") return;
+    if (!visible || locationState.status !== "ready") return;
     let cancelled = false;
     let subscription: { remove(): void } | null = null;
 
@@ -104,7 +108,7 @@ export default function QuestsTab() {
       cancelled = true;
       subscription?.remove();
     };
-  }, [locationState.status]);
+  }, [locationState.status, visible]);
 
   const locationInput =
     locationState.status === "ready"
@@ -113,19 +117,23 @@ export default function QuestsTab() {
           longitude: locationState.longitude,
         }
       : undefined;
+  const profile = useQuery(trpc.auth.getMyProfile.queryOptions());
   const paymentConfig = useQuery(trpc.payment.config.queryOptions());
 
   const {
-    data: quests,
+    data: results,
+    dataUpdatedAt,
     isLoading,
     isError,
     refetch,
   } = useQuery({
     ...trpc.order.availableQuests.queryOptions(locationInput ?? {}),
     enabled:
+      visible &&
       locationState.status === "ready" &&
       paymentConfig.data?.databaseReady === true,
     refetchInterval:
+      visible &&
       locationState.status === "ready" &&
       paymentConfig.data?.databaseReady === true
         ? 2500
@@ -135,6 +143,17 @@ export default function QuestsTab() {
     staleTime: 0,
   });
 
+  const selection = profile.data?.deliveryCanteenIds;
+  const quests =
+    locationInput &&
+    selection &&
+    !isError &&
+    !paymentConfig.isError &&
+    !profile.isError
+      ? results?.filter(
+          (quest) => !selection.length || selection.includes(quest.canteenId),
+        )
+      : [];
   const acceptOrderMutation = useMutation(
     trpc.order.acceptOrder.mutationOptions(),
   );
@@ -142,18 +161,34 @@ export default function QuestsTab() {
   const acceptQuest = async (quest: Quest) => {
     if (acceptingOrderId) return;
     setAcceptingOrderId(quest.id);
+    let submitted = false;
     try {
       if (locationState.status !== "ready") {
         throw new Error(
           "Current location is required before accepting a quest.",
         );
       }
+      const current = await locationService.getCurrentPosition({
+        highAccuracy: true,
+        requireFreshFix: true,
+      });
+      if (current.accuracy == null || current.accuracy > 50)
+        throw new Error("Enable precise location and try again.");
+      const remaining = questRemaining(
+        quest.expiresAtMs,
+        quest.serverNowMs,
+        dataUpdatedAt,
+        Date.now(),
+      );
+      if (remaining?.seconds === 0)
+        throw new Error("This pickup request has expired.");
+      submitted = true;
       const updatedOrder = await acceptOrderMutation.mutateAsync({
         orderId: quest.id,
-        latitude: locationState.latitude,
-        longitude: locationState.longitude,
+        latitude: current.latitude,
+        longitude: current.longitude,
       });
-      await Promise.all([
+      void Promise.all([
         queryClient.invalidateQueries({
           queryKey: trpc.order.availableQuests.queryKey(),
         }),
@@ -161,13 +196,29 @@ export default function QuestsTab() {
           queryKey: trpc.order.myOrders.queryKey(),
         }),
       ]);
+      guideAfterOrder(updatedOrder.id, "deliverer");
       router.push(`/orders/${updatedOrder.id}/status` as never);
     } catch (error) {
       const message =
         error instanceof Error
           ? error.message
           : "This quest could not be accepted. It may have been claimed already.";
-      alertMessage("Could not accept quest", message);
+      const uncertain =
+        !(
+          error &&
+          typeof error === "object" &&
+          "data" in error &&
+          error.data
+        ) && submitted;
+      alertMessage(
+        "Could not accept quest",
+        uncertain
+          ? "Check My Orders before trying again. We couldn't confirm the server response."
+          : message,
+      );
+      void queryClient.invalidateQueries({
+        queryKey: trpc.order.myOrders.queryKey(),
+      });
       await queryClient.invalidateQueries({
         queryKey: trpc.order.availableQuests.queryKey(),
       });
@@ -180,11 +231,18 @@ export default function QuestsTab() {
     setRefreshing(true);
     try {
       await loadLocation();
-      await refetch();
+      await Promise.all([
+        refetch(),
+        paymentConfig.refetch(),
+        profile.refetch(),
+        queryClient.invalidateQueries({
+          queryKey: trpc.canteen.listActive.queryKey(),
+        }),
+      ]);
     } finally {
       setRefreshing(false);
     }
-  }, [loadLocation, refetch]);
+  }, [loadLocation, refetch, paymentConfig, profile, queryClient]);
 
   return (
     <SafeAreaView style={styles.root} edges={["top"]}>
@@ -260,7 +318,15 @@ export default function QuestsTab() {
             </>
           }
           ListEmptyComponent={
-            paymentConfig.isLoading ? (
+            paymentConfig.isError || profile.isError ? (
+              <EmptyState
+                icon="wifi-off"
+                title="Couldn’t check pickup requests"
+                copy="Check your connection and refresh to see live requests."
+                actionLabel="Retry"
+                onAction={() => void onRefresh()}
+              />
+            ) : paymentConfig.isLoading || profile.isLoading ? (
               <QuestSkeleton />
             ) : paymentConfig.data?.databaseReady === false ? (
               <EmptyState
@@ -300,6 +366,8 @@ export default function QuestsTab() {
             <MotionView delay={Math.min(index * 45, 200)}>
               <QuestCard
                 quest={item}
+                receivedAt={dataUpdatedAt}
+                visible={visible}
                 accepting={acceptingOrderId === item.id}
                 disabled={Boolean(
                   acceptingOrderId && acceptingOrderId !== item.id,
@@ -346,17 +414,36 @@ function QuestSkeleton() {
 
 function QuestCard({
   quest,
+  receivedAt,
+  visible,
   accepting,
   disabled,
   onAccept,
 }: {
   quest: Quest;
+  receivedAt: number;
+  visible: boolean;
   accepting: boolean;
   disabled: boolean;
   onAccept: () => void;
 }) {
   const { styles, colors } = useStyles();
 
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!visible) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [visible]);
+  const remaining = questRemaining(
+    quest.expiresAtMs,
+    quest.serverNowMs,
+    receivedAt,
+    now,
+  );
+  const expired = remaining?.seconds === 0;
+  const tint =
+    remaining && remaining.seconds <= 60 ? colors.danger : colors.primary;
   return (
     <View style={styles.card}>
       <View style={styles.cardTop}>
@@ -370,14 +457,14 @@ function QuestCard({
           <Text numberOfLines={2} style={styles.cardSubtitle}>
             Drop-off · {quest.deliveryLocationName}
           </Text>
-          {quest.nearestLandmarkName ? (
+          {remaining && (
             <View style={styles.landmarkRow}>
-              <Feather name="map-pin" size={12} color={colors.faint} />
-              <Text numberOfLines={1} style={styles.landmarkText}>
-                {quest.nearestLandmarkName}
+              <Feather name="clock" size={14} color={tint} />
+              <Text style={[styles.landmarkText, { color: tint }]}>
+                {remaining.label}
               </Text>
             </View>
-          ) : null}
+          )}
         </View>
         <View style={styles.earningBox}>
           <Text style={styles.earningLabel}>Earning</Text>
@@ -387,6 +474,11 @@ function QuestCard({
         </View>
       </View>
 
+      <Text style={styles.dishes}>
+        {(Array.isArray(quest.items) ? quest.items : [])
+          .map((item) => `${item.quantity} × ${item.name}`)
+          .join("  ·  ") || "Item details unavailable"}
+      </Text>
       <View style={styles.valueRow}>
         <View>
           <Text style={styles.valueLabel}>Pay at canteen</Text>
@@ -410,10 +502,12 @@ function QuestCard({
       />
       <View style={styles.acceptActions}>
         <AppButton
-          label={accepting ? "Accepting…" : "Accept Quest"}
+          label={
+            accepting ? "Accepting…" : expired ? "Expired" : "Accept Quest"
+          }
           icon="check"
           loading={accepting}
-          disabled={disabled}
+          disabled={disabled || expired}
           onPress={onAccept}
         />
       </View>
@@ -519,10 +613,17 @@ const useStyles = createThemedStyles(({ colors }) =>
       gap: 4,
       marginTop: 4,
     },
+    dishes: {
+      color: colors.text,
+      fontSize: 14,
+      fontWeight: "700",
+      lineHeight: 21,
+    },
     landmarkText: {
-      color: colors.faint,
       flexShrink: 1,
-      fontSize: 10,
+      fontWeight: "800",
+      fontVariant: ["tabular-nums"],
+      fontSize: 12,
     },
     listContent: {
       alignSelf: "center",

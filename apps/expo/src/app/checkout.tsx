@@ -4,6 +4,7 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   useWindowDimensions,
@@ -18,8 +19,9 @@ import { useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { distanceMetres } from "@acme/api/delivery-eligibility";
+import { campusCoverage } from "@acme/api/delivery-eligibility";
 
+import type { AppCoordinates } from "~/platform/location.types";
 import {
   cartControlWidth,
   CartStepper,
@@ -29,21 +31,26 @@ import { MotionPressable } from "~/components/app/MotionPressable";
 import { useSkeletonPulse } from "~/components/app/skeleton";
 import { formatCurrency, layout, radius } from "~/components/app/theme";
 import { Text, TextInput } from "~/components/app/Typography";
+import { AppButton } from "~/components/app/ui";
 import { useCart } from "~/components/cart/CartContext";
+import { DropoffMap } from "~/components/maps/DropoffMap";
+import { useCampusPoint } from "~/hooks/use-campus-point";
 import { locationService } from "~/platform/location";
 import { createThemedStyles } from "~/providers/AppearanceProvider";
 import { trpc } from "~/utils/api";
+import { guideAfterOrder } from "~/utils/bao-tour";
 import { checkCampusLocation } from "~/utils/campus-location";
 import { showAppAlert } from "~/utils/dialog";
 
 type CheckoutStage = "idle" | "locating" | "broadcasting";
 
-interface NearestLandmark {
-  name: string;
-  distance: number;
-  radius: number;
-}
-
+const issues = {
+  denied: "Allow location access or select a pin on the map.",
+  outside:
+    "You're outside campus. Select a drop-off within the 1 km delivery area.",
+  unavailable: "Check your GPS or choose a point on the map.",
+  uncertain: "The GPS reading is unclear. Try again or use a map pin.",
+};
 const amountReveal = FadeIn.duration(200).reduceMotion(ReduceMotion.System);
 
 export default function CheckoutScreen() {
@@ -68,10 +75,29 @@ export default function CheckoutScreen() {
   const [stage, setStage] = useState<CheckoutStage>("idle");
 
   const hasItems = items.length > 0;
-  const { data: landmarks } = useQuery({
-    ...trpc.landmark.list.queryOptions(),
-    enabled: hasItems,
-  });
+  const [manual, setManual] = useState(false);
+  const [pin, setPin] = useState<AppCoordinates | null>(null);
+  const { fix, labelFor, retry, places } = useCampusPoint(
+    hasItems,
+    true,
+    manual,
+  );
+  const campusPlaces = places.filter(
+    (place) => campusCoverage(place.latitude, place.longitude) === "inside",
+  );
+  const point = manual ? pin : fix?.status === "inside" ? fix.point : null;
+  function choosePin(next: AppCoordinates) {
+    if (busy) return;
+    if (campusCoverage(next.latitude, next.longitude) !== "inside") {
+      setPin(null);
+      showAppAlert(
+        "Outside the delivery area",
+        "Choose a point inside the 1 km campus circle.",
+      );
+      return;
+    }
+    setPin(next);
+  }
   const paymentConfigQuery = useQuery({
     ...trpc.payment.config.queryOptions(),
     enabled: hasItems,
@@ -92,7 +118,7 @@ export default function CheckoutScreen() {
   const pulse = useSkeletonPulse(paymentLoading);
 
   const placeOrder = async () => {
-    if (busy) return;
+    if (busy || !point) return;
     if (!databaseReady) {
       showAppAlert(
         "Payment upgrade pending",
@@ -107,60 +133,29 @@ export default function CheckoutScreen() {
 
     setStage("locating");
     try {
-      // Signup is optional. Always check the actual drop-off before ordering.
-      const location = await checkCampusLocation(locationService);
+      const location =
+        manual && pin
+          ? { status: "inside" as const, point: pin }
+          : await checkCampusLocation(locationService);
       if (location.status !== "inside") {
-        const messages = {
-          denied:
-            "Allow location access in settings to confirm your campus drop-off.",
-          unavailable:
-            "Turn on location services and try again in an open area.",
-          uncertain:
-            "We couldn’t confirm your drop-off. Enable precise location and try again.",
-          outside:
-            "We deliver only on the IIITDMJ campus. Try again when you’re back.",
-        };
-        showAppAlert(
-          location.status === "outside"
-            ? "You’re outside the delivery area"
-            : "Check your location",
-          messages[location.status] + " Your items are still in the cart.",
-        );
+        showAppAlert("Check your location", issues[location.status]);
+        retry();
         return;
       }
       const { latitude: deliveryLatitude, longitude: deliveryLongitude } =
         location.point;
-
-      let nearest: NearestLandmark | null = null;
-      for (const landmark of landmarks ?? []) {
-        const distance = distanceMetres(
-          deliveryLatitude,
-          deliveryLongitude,
-          landmark.latitude,
-          landmark.longitude,
+      const name = labelFor(location.point);
+      if (!manual && labelFor(point) !== name) {
+        showAppAlert(
+          "Your location changed",
+          `Your new drop-off is ${name}. Check the delivery point before placing your order.`,
         );
-
-        if (!nearest || distance < nearest.distance) {
-          nearest = {
-            name: landmark.name,
-            distance,
-            radius: landmark.radius,
-          };
-        }
+        retry();
+        return;
       }
-
-      let deliveryLocationName = "Current location";
-      if (nearest) {
-        deliveryLocationName =
-          nearest.distance <= nearest.radius
-            ? nearest.name
-            : `Near ${nearest.name}`;
-      }
-
-      const trimmedInstructions = instructions.trim();
-      if (trimmedInstructions) {
-        deliveryLocationName = `${deliveryLocationName} - ${trimmedInstructions}`;
-      }
+      const directions = instructions.trim();
+      const suffix = directions ? " - " + directions : "";
+      const deliveryLocationName = name.slice(0, 200 - suffix.length) + suffix;
 
       setStage("broadcasting");
       const order = await createOrderMutation.mutateAsync({
@@ -174,12 +169,25 @@ export default function CheckoutScreen() {
         deliveryLongitude,
       });
 
-      await queryClient.invalidateQueries({
+      void queryClient.invalidateQueries({
         queryKey: trpc.order.myOrders.queryKey(),
       });
       clearCart();
+      guideAfterOrder(order.id, "buyer");
       router.replace(`/orders/${order.id}/status` as never);
     } catch (error) {
+      void queryClient.invalidateQueries({
+        queryKey: trpc.order.myOrders.queryKey(),
+      });
+      if (
+        !(error && typeof error === "object" && "data" in error && error.data)
+      ) {
+        showAppAlert(
+          "Order not confirmed",
+          "Your cart is saved. Check My Orders before trying again in case the order went through.",
+        );
+        return;
+      }
       showAppAlert(
         "Order was not placed",
         error instanceof Error
@@ -193,7 +201,7 @@ export default function CheckoutScreen() {
 
   const goBack = () =>
     router.canGoBack() ? router.back() : router.replace("/");
-  const buttonDisabled = busy || (!databaseReady && !paymentError);
+  const buttonDisabled = busy || ((!databaseReady || !point) && !paymentError);
   const itemCount = totalItems + (totalItems === 1 ? " item" : " items");
 
   return (
@@ -333,14 +341,113 @@ export default function CheckoutScreen() {
                       />
                       <View style={styles.noticeCopy}>
                         <Text style={styles.noticeTitle}>
-                          Auto GPS Location
+                          {point
+                            ? labelFor(point)
+                            : manual
+                              ? "Choose your drop-off"
+                              : fix
+                                ? "Location unavailable"
+                                : "Finding your location…"}
                         </Text>
-                        <Text style={styles.noticeText}>
-                          We’ll check that your current drop-off is within the
-                          IIITDMJ delivery area when you place your order.
+                        <Text
+                          accessibilityLiveRegion="polite"
+                          style={[
+                            styles.noticeText,
+                            manual && { minHeight: 38 },
+                          ]}
+                        >
+                          {manual
+                            ? pin
+                              ? "Your deliverer will see this exact pin."
+                              : "Tap inside the blue campus circle to set your pin."
+                            : fix && fix.status !== "inside"
+                              ? issues[fix.status]
+                              : "GPS · We’ll confirm your location when you place the order."}
                         </Text>
                       </View>
                     </View>
+                    {manual && (
+                      <>
+                        <DropoffMap point={pin} onPick={choosePin} />
+                        {campusPlaces.length > 0 && (
+                          <View style={{ gap: 6 }}>
+                            <Text style={styles.inputLabel}>
+                              Or pin a landmark
+                            </Text>
+                            <ScrollView
+                              horizontal
+                              contentContainerStyle={{ gap: 8 }}
+                              showsHorizontalScrollIndicator={false}
+                            >
+                              {campusPlaces.map((place) => {
+                                const selected =
+                                  pin?.latitude === place.latitude &&
+                                  pin.longitude === place.longitude;
+                                return (
+                                  <Pressable
+                                    key={place.id}
+                                    accessibilityRole="button"
+                                    accessibilityState={{ selected }}
+                                    disabled={busy}
+                                    onPress={() =>
+                                      choosePin({
+                                        latitude: place.latitude,
+                                        longitude: place.longitude,
+                                      })
+                                    }
+                                    style={({ pressed }) => ({
+                                      paddingHorizontal: 12,
+                                      minHeight: 48,
+                                      alignItems: "center",
+                                      justifyContent: "center",
+                                      gap: 5,
+                                      flexDirection: "row",
+                                      borderRadius: radius.md,
+                                      backgroundColor: palette.soft,
+                                      opacity: pressed ? 0.7 : 1,
+                                    })}
+                                  >
+                                    <Feather
+                                      name={
+                                        selected ? "check-circle" : "map-pin"
+                                      }
+                                      size={14}
+                                      color={palette.primary}
+                                    />
+                                    <Text style={styles.noticeTitle}>
+                                      {place.name}
+                                    </Text>
+                                  </Pressable>
+                                );
+                              })}
+                            </ScrollView>
+                          </View>
+                        )}
+                      </>
+                    )}
+                    <AppButton
+                      tone="secondary"
+                      disabled={busy}
+                      icon={manual ? "crosshair" : "map"}
+                      label={
+                        manual
+                          ? "Use my current location"
+                          : "Choose on campus map"
+                      }
+                      onPress={() => {
+                        if (manual) retry();
+                        setPin(null);
+                        setManual(!manual);
+                      }}
+                    />
+                    {!manual && fix && !point && (
+                      <AppButton
+                        tone="quiet"
+                        label="Retry location"
+                        onPress={retry}
+                        icon="refresh-cw"
+                      />
+                    )}
                     <View>
                       <Text style={styles.inputLabel}>
                         Delivery instructions (optional)
@@ -527,7 +634,11 @@ export default function CheckoutScreen() {
                   <MotionPressable
                     accessibilityRole="button"
                     accessibilityLabel={
-                      paymentError ? "Retry checkout" : "Place Order"
+                      paymentError
+                        ? "Retry checkout"
+                        : !point
+                          ? "Choose a delivery point"
+                          : "Place Order"
                     }
                     accessibilityHint={
                       finalAmount === null
@@ -553,7 +664,9 @@ export default function CheckoutScreen() {
                           : paymentError
                             ? "Try again"
                             : databaseReady
-                              ? "Place Order"
+                              ? point
+                                ? "Place Order"
+                                : "Choose a delivery point"
                               : "Orders paused"}
                       </Text>
                       <Text style={styles.placeSubtext}>

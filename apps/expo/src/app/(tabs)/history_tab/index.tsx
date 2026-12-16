@@ -76,6 +76,7 @@ export default function OrdersTab() {
   const {
     data: orders,
     isPending,
+    isFetching,
     isError,
     refetch,
   } = useQuery(trpc.order.myOrders.queryOptions());
@@ -198,7 +199,7 @@ export default function OrdersTab() {
                   copy="You can still view your existing orders."
                 />
               </View>
-            ) : isError && orders ? (
+            ) : isError && allOrders.length > 0 ? (
               <View style={styles.noticeWrap}>
                 <InlineNotice
                   tone="warning"
@@ -210,9 +211,9 @@ export default function OrdersTab() {
             ) : null
           }
           ListEmptyComponent={
-            isPending ? (
+            isPending || (isFetching && !allOrders.length) ? (
               <OrdersSkeleton />
-            ) : isError && !orders ? (
+            ) : isError && !allOrders.length ? (
               <EmptyState
                 icon="wifi-off"
                 title="Orders could not be loaded"

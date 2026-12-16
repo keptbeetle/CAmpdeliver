@@ -1,5 +1,5 @@
-import {  NextResponse } from "next/server";
-import type {NextRequest} from "next/server";
+import type { NextRequest } from "next/server";
+import { NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
 export async function middleware(request: NextRequest) {
@@ -21,18 +21,33 @@ export async function middleware(request: NextRequest) {
       getAll() {
         return request.cookies.getAll();
       },
-      setAll(cookiesToSet: { name: string; value: string; options?: Record<string, unknown> }[]) {
+      setAll(
+        cookiesToSet: {
+          name: string;
+          value: string;
+          options?: Record<string, unknown>;
+        }[],
+      ) {
         // Update request cookies so downstream server components see fresh tokens
-        cookiesToSet.forEach(({ name, value }: { name: string; value: string }) =>
-          request.cookies.set(name, value),
+        cookiesToSet.forEach(
+          ({ name, value }: { name: string; value: string }) =>
+            request.cookies.set(name, value),
         );
         // Recreate response with updated request
         supabaseResponse = NextResponse.next({
           request,
         });
         // Also set cookies on the response so the browser stores the refreshed tokens
-        cookiesToSet.forEach(({ name, value, options }: { name: string; value: string; options?: Record<string, unknown> }) =>
-          supabaseResponse.cookies.set(name, value, options),
+        cookiesToSet.forEach(
+          ({
+            name,
+            value,
+            options,
+          }: {
+            name: string;
+            value: string;
+            options?: Record<string, unknown>;
+          }) => supabaseResponse.cookies.set(name, value, options),
         );
       },
     },
@@ -53,6 +68,6 @@ export const config = {
      * - _next/image (image optimization files)
      * - favicon.ico (favicon file)
      */
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|_expo/|student-app/|assets/|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

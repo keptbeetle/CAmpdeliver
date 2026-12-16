@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  AppState,
   Linking,
   Platform,
-  Pressable,
   StyleSheet,
   Switch,
   View,
@@ -11,8 +11,9 @@ import {
 import * as Location from "expo-location";
 import * as Notifications from "expo-notifications";
 import { Feather } from "@expo/vector-icons";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { syncQuestGeofences } from "~/background/quest-geofence-task.native";
 import { ensureQuestNotificationTaskRegistered } from "~/background/quest-notification-task";
 import {
   hasQuestLocationConsent,
@@ -22,90 +23,110 @@ import {
 import { radius } from "~/components/app/theme";
 import { Text } from "~/components/app/Typography";
 import { AppButton, InlineNotice, SectionCard } from "~/components/app/ui";
+import { useCanteenWatches } from "~/hooks/use-canteen-watches";
 import { createThemedStyles } from "~/providers/AppearanceProvider";
 import { trpc } from "~/utils/api";
 import { confirmAppAction, showAppAlert } from "~/utils/dialog";
+import { CanteenWatches } from "./CanteenWatches";
 
 export function DeliveryAvailabilityCard() {
   const { styles, colors } = useStyles();
 
   const queryClient = useQueryClient();
-  const { data: profile } = useQuery(trpc.auth.getMyProfile.queryOptions());
-  const { data: canteens, isLoading: canteensLoading } = useQuery(
-    trpc.canteen.listActive.queryOptions(),
-  );
-  const [userSelectedCanteenIds, setUserSelectedCanteenIds] = useState<
-    string[] | null
-  >(null);
-  const [closedAppConsent, setClosedAppConsent] = useState(false);
+  const {
+    profile: profileQuery,
+    list,
+    canteens,
+    selected: selectedCanteenIds,
+    toggleCanteen,
+    saving,
+  } = useCanteenWatches();
+  const profile = profileQuery.data;
+  const canteensLoading = list.isPending || profileQuery.isPending;
+  const [ready, setReady] = useState<boolean | null>(null);
   const [configuring, setConfiguring] = useState(false);
+  const lock = useRef(false);
+  const userId = profile?.id;
+  const active = Boolean(profile?.deliveryNotificationsEnabled);
   useEffect(() => {
+    if (!userId) return;
     let cancelled = false;
-    if (profile?.id) {
-      void hasQuestLocationConsent(profile.id).then((enabled) => {
-        if (!cancelled) setClosedAppConsent(enabled);
+    const inspect = async () => {
+      const [consent, notifications, location, background, services] =
+        await Promise.all([
+          hasQuestLocationConsent(userId),
+          Notifications.getPermissionsAsync(),
+          Location.getForegroundPermissionsAsync(),
+          Location.getBackgroundPermissionsAsync(),
+          Location.hasServicesEnabledAsync(),
+        ]);
+      if (!cancelled)
+        setReady(
+          Boolean(
+            (Platform.OS !== "android" || consent) &&
+              notifications.granted &&
+              location.granted &&
+              background.granted &&
+              services &&
+              location.android?.accuracy !== "coarse",
+          ),
+        );
+    };
+    function check() {
+      void inspect().catch(() => {
+        if (!cancelled) setReady(false);
       });
     }
+    check();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") check();
+    });
     return () => {
       cancelled = true;
+      subscription.remove();
     };
-  }, [profile?.id]);
-
-  const selectedCanteenIds =
-    userSelectedCanteenIds ?? profile?.deliveryCanteenIds ?? [];
-  const active = profile?.deliveryNotificationsEnabled ?? false;
-  const backgroundAlertsCapable = profile?.nearbyQuestAlertsEnabled ?? false;
+  }, [userId, active]);
 
   const availabilityMutation = useMutation(
     trpc.auth.updateDeliveryAvailability.mutationOptions(),
   );
 
-  const persist = async (
-    enabled: boolean,
-    canteenIds: string[],
-    backgroundAlertsEnabled: boolean,
-    explicitClosedAppConsent = false,
-  ) => {
-    try {
-      if (!profile) return;
-      // A local opt-out must take effect even when the server is unreachable.
-      if (!enabled || canteenIds.length === 0) {
-        await setQuestLocationConsent(profile.id, false);
-        setClosedAppConsent(false);
-      }
-      await availabilityMutation.mutateAsync({
-        enabled,
-        canteenIds,
-        nearbyQuestAlertsEnabled:
-          enabled && canteenIds.length > 0 && backgroundAlertsEnabled,
-      });
-      setUserSelectedCanteenIds(canteenIds);
-      if (explicitClosedAppConsent && Platform.OS === "android") {
-        await setQuestLocationConsent(profile.id, true);
-        setClosedAppConsent(true);
-      }
-      await syncQuestPresence(
-        profile.id,
-        enabled && backgroundAlertsEnabled && canteenIds.length > 0,
-      );
-      await queryClient.invalidateQueries({
-        queryKey: trpc.auth.getMyProfile.queryKey(),
-      });
-    } catch (error) {
-      showAppAlert(
-        "Availability not updated",
-        error instanceof Error ? error.message : "Please try again.",
-      );
+  const persist = async (enabled: boolean, canteenIds: string[]) => {
+    if (!profile) return;
+    if (!enabled && active) {
+      await setQuestLocationConsent(profile.id, false);
+      await syncQuestGeofences(null);
+      setReady(false);
+    }
+    await availabilityMutation.mutateAsync({
+      enabled,
+      canteenIds,
+      nearbyQuestAlertsEnabled: enabled,
+    });
+    const key = trpc.auth.getMyProfile.queryKey();
+    await queryClient.cancelQueries({ queryKey: key });
+    queryClient.setQueryData(key, {
+      ...profile,
+      deliveryCanteenIds: canteenIds,
+      deliveryNotificationsEnabled: enabled,
+      nearbyQuestAlertsEnabled: enabled,
+    });
+    void queryClient.invalidateQueries({
+      queryKey: trpc.order.availableQuests.queryKey(),
+    });
+    if (enabled && Platform.OS === "android") {
+      await setQuestLocationConsent(profile.id, true);
+      const started = await syncQuestPresence(profile.id, true);
+      setReady(started);
+      if (!started)
+        throw new Error(
+          "Location monitoring is paused. Check permissions, then turn alerts off and back on.",
+        );
     }
   };
 
   const setDeliveryAvailability = async (enabled: boolean) => {
-    const fallbackIds = (canteens ?? []).map((canteen) => canteen.id);
-    const canteenIds =
-      enabled && selectedCanteenIds.length === 0
-        ? fallbackIds
-        : selectedCanteenIds;
-
+    const canteenIds = selectedCanteenIds;
     if (enabled && canteenIds.length === 0) {
       showAppAlert(
         "No active canteens",
@@ -114,7 +135,6 @@ export function DeliveryAvailabilityCard() {
       return;
     }
 
-    let backgroundAlertsEnabled = false;
     if (enabled) {
       const existingPermission = await Notifications.getPermissionsAsync();
       const notificationPermission =
@@ -147,6 +167,20 @@ export function DeliveryAvailabilityCard() {
         return;
       }
 
+      if (
+        locationPermission.android?.accuracy === "coarse" ||
+        !(await Location.hasServicesEnabledAsync())
+      ) {
+        confirmAppAction({
+          title: "Precise location needed",
+          message:
+            "Turn on location services and allow precise location to check your pickup area.",
+          cancelLabel: "Not now",
+          confirmLabel: "Settings",
+          onConfirm: () => void Linking.openSettings(),
+        });
+        return;
+      }
       const currentBackgroundPermission =
         await Location.getBackgroundPermissionsAsync();
       const backgroundPermission =
@@ -175,14 +209,17 @@ export function DeliveryAvailabilityCard() {
         );
         return;
       }
-      backgroundAlertsEnabled = true;
     }
 
-    await persist(enabled, canteenIds, backgroundAlertsEnabled, enabled);
+    await persist(
+      enabled,
+      enabled ? canteenIds : (profile?.deliveryCanteenIds ?? []),
+    );
   };
 
   const configureAvailability = async (enabled: boolean) => {
-    if (configuring) return;
+    if (lock.current) return;
+    lock.current = true;
     setConfiguring(true);
     try {
       await setDeliveryAvailability(enabled);
@@ -192,25 +229,15 @@ export function DeliveryAvailabilityCard() {
         error instanceof Error ? error.message : "Please try again.",
       );
     } finally {
+      lock.current = false;
       setConfiguring(false);
+      void queryClient.invalidateQueries({
+        queryKey: trpc.auth.getMyProfile.queryKey(),
+      });
     }
   };
 
-  const toggleCanteen = (canteenId: string) => {
-    const next = selectedCanteenIds.includes(canteenId)
-      ? selectedCanteenIds.filter((id) => id !== canteenId)
-      : [...selectedCanteenIds, canteenId];
-
-    // An empty list is semantically unavailable.
-    if (next.length === 0) {
-      void persist(false, next, false);
-      return;
-    }
-
-    void persist(active, next, active && backgroundAlertsCapable);
-  };
-
-  const isSaving = configuring || availabilityMutation.isPending;
+  const isSaving = configuring || availabilityMutation.isPending || saving;
 
   return (
     <SectionCard style={styles.card}>
@@ -221,103 +248,74 @@ export function DeliveryAvailabilityCard() {
         <View style={styles.headingCopy}>
           <Text style={styles.title}>Quest alerts</Text>
           <Text style={styles.copy}>
-            Choose which canteens may notify you while you are nearby.
+            Your watch list filters quests even when alerts are off.
           </Text>
         </View>
-        {isSaving ? (
-          <ActivityIndicator color={colors.primary} size="small" />
-        ) : null}
+        <View style={styles.saveStatus}>
+          {isSaving && (
+            <ActivityIndicator
+              accessibilityLabel="Saving your choices"
+              color={colors.primary}
+              size="small"
+            />
+          )}
+        </View>
       </View>
 
       <View style={styles.row}>
         <View style={styles.rowCopy}>
-          <Text style={styles.rowTitle}>Notify me about nearby quests</Text>
+          <Text style={styles.rowTitle}>Nearby requests</Text>
           <Text style={styles.rowDescription}>
             {Platform.OS === "android"
-              ? "Enabling keeps location active while available, including with the app closed. Android shows an ongoing notification. Turn this off to stop; this uses more battery."
+              ? "Get alerts even with the app closed. This keeps location on, uses extra battery and shows an Android status notification."
               : "Get alerts when a selected canteen broadcasts nearby or you enter its pickup area while a quest is available."}
           </Text>
         </View>
         <Switch
           accessibilityLabel="Notify me about nearby delivery quests"
-          disabled={isSaving || canteensLoading}
+          disabled={
+            isSaving ||
+            !profile ||
+            (!active && (canteensLoading || list.isError))
+          }
           onValueChange={(enabled) => void configureAvailability(enabled)}
+          hitSlop={10}
           thumbColor={colors.white}
           trackColor={{ false: colors.borderStrong, true: colors.primary }}
           value={active}
         />
       </View>
 
-      {active ? (
-        <>
-          <View style={styles.selectionHeader}>
-            <Text style={styles.selectionLabel}>Canteens to watch</Text>
-            <Text style={styles.selectionCount}>
-              {selectedCanteenIds.length} selected
-            </Text>
-          </View>
-          <View style={styles.canteens}>
-            {(canteens ?? []).map((canteen) => {
-              const selected = selectedCanteenIds.includes(canteen.id);
-              return (
-                <Pressable
-                  key={canteen.id}
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked: selected }}
-                  disabled={isSaving}
-                  onPress={() => toggleCanteen(canteen.id)}
-                  style={({ pressed }) => [
-                    styles.canteenChip,
-                    selected && styles.canteenChipSelected,
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <Feather
-                    color={selected ? colors.primary : colors.faint}
-                    name={selected ? "check-circle" : "circle"}
-                    size={15}
-                  />
-                  <Text
-                    numberOfLines={1}
-                    style={[
-                      styles.canteenName,
-                      selected && styles.canteenNameSelected,
-                    ]}
-                  >
-                    {canteen.name}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          <InlineNotice
-            tone="success"
-            icon="crosshair"
-            title={
-              closedAppConsent
-                ? "Closed-app alerts enabled"
-                : "Nearby alerts enabled"
-            }
-            copy={
-              closedAppConsent
-                ? "Location stays active while you are available, with an ongoing Android notification. Alerts appear only inside a selected canteen's pickup radius. Turning Quest alerts off or signing out stops monitoring."
-                : "Background alerts currently use best-effort location checks. Android may delay them when the app is closed. Ongoing location can improve delivery, with a visible notification and more battery use."
-            }
-          />
-          {Platform.OS === "android" && !closedAppConsent ? (
-            <AppButton
-              label="Enable alerts with app closed"
-              disabled={isSaving}
-              onPress={() => void configureAvailability(true)}
-            />
-          ) : null}
-        </>
-      ) : (
+      {active && (ready === false || !profile?.nearbyQuestAlertsEnabled) ? (
         <InlineNotice
-          icon="moon"
-          title="Quest alerts are off"
-          copy="You can still open Quests and accept a request when your current location is inside its canteen pickup radius."
+          tone="warning"
+          icon="alert-circle"
+          title="Background alerts need setup"
+          copy="Check location and notification permissions, then switch alerts off and back on."
+        />
+      ) : null}
+      {list.isError || profileQuery.isError ? (
+        <>
+          <InlineNotice icon="wifi-off" title="Couldn’t load your watch list" />
+          <AppButton
+            label="Retry"
+            disabled={list.isFetching || profileQuery.isFetching}
+            onPress={() => {
+              if (list.isError) void list.refetch();
+              if (profileQuery.isError) void profileQuery.refetch();
+            }}
+          />
+        </>
+      ) : canteensLoading ? (
+        <Text style={styles.copy}>Loading canteens…</Text>
+      ) : !canteens.length ? (
+        <InlineNotice title="No active canteens" />
+      ) : (
+        <CanteenWatches
+          canteens={canteens}
+          selectedCanteenIds={selectedCanteenIds}
+          toggleCanteen={toggleCanteen}
+          disabled={configuring || !profile}
         />
       )}
     </SectionCard>
@@ -326,35 +324,6 @@ export function DeliveryAvailabilityCard() {
 
 const useStyles = createThemedStyles(({ colors }) =>
   StyleSheet.create({
-    canteenChip: {
-      alignItems: "center",
-      backgroundColor: colors.bgElevated,
-      borderColor: colors.border,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      flexDirection: "row",
-      gap: 7,
-      paddingHorizontal: 11,
-      paddingVertical: 9,
-    },
-    canteenChipSelected: {
-      backgroundColor: colors.primarySoft,
-      borderColor: colors.border,
-    },
-    canteenName: {
-      color: colors.muted,
-      fontSize: 12,
-      fontWeight: "700",
-      maxWidth: 150,
-    },
-    canteenNameSelected: {
-      color: colors.primaryStrong,
-    },
-    canteens: {
-      flexDirection: "row",
-      flexWrap: "wrap",
-      gap: 8,
-    },
     card: {
       gap: 15,
       marginBottom: 16,
@@ -373,6 +342,10 @@ const useStyles = createThemedStyles(({ colors }) =>
       flex: 1,
       gap: 2,
     },
+    saveStatus: {
+      width: 22,
+      minHeight: 22,
+    },
     icon: {
       alignItems: "center",
       backgroundColor: colors.primarySoft,
@@ -380,10 +353,6 @@ const useStyles = createThemedStyles(({ colors }) =>
       height: 40,
       justifyContent: "center",
       width: 40,
-    },
-    pressed: {
-      opacity: 0.74,
-      transform: [{ scale: 0.99 }],
     },
     row: {
       alignItems: "center",
@@ -396,30 +365,13 @@ const useStyles = createThemedStyles(({ colors }) =>
     },
     rowDescription: {
       color: colors.muted,
-      fontSize: 11,
-      lineHeight: 16,
+      fontSize: 12,
+      lineHeight: 17,
     },
     rowTitle: {
       color: colors.text,
       fontSize: 13,
       fontWeight: "800",
-    },
-    selectionCount: {
-      color: colors.primary,
-      fontSize: 11,
-      fontWeight: "800",
-    },
-    selectionHeader: {
-      alignItems: "center",
-      flexDirection: "row",
-      justifyContent: "space-between",
-    },
-    selectionLabel: {
-      color: colors.muted,
-      fontSize: 11,
-      fontWeight: "800",
-      letterSpacing: 0.5,
-      textTransform: "uppercase",
     },
     title: {
       color: colors.text,
