@@ -21,8 +21,8 @@ export function MessageThread({
   error,
   refresh,
   send,
-  report = false,
-  onSent,
+  initialDraft = "",
+  onDraft,
   more,
 }: {
   thread: string;
@@ -33,15 +33,15 @@ export function MessageThread({
   error: boolean;
   refresh: () => void;
   send: (row: Row) => Promise<Row>;
-  report?: boolean;
-  onSent?: () => void;
+  initialDraft?: string;
+  onDraft?: (text: string) => void;
   more?: () => void;
 }) {
   const { styles, colors } = useStyles();
   const insets = useSafeAreaInsets();
   const list = useRef<FlatList<Row>>(null);
-  const [text, setText] = useState("");
-  const draft = useRef("");
+  const [text, setText] = useState(initialDraft);
+  const draft = useRef(initialDraft);
   const client = useQueryClient();
   const key = ["outbox", userId, thread] as const;
   const { data: local } = useQuery<Row[]>({
@@ -105,13 +105,13 @@ export function MessageThread({
       senderId: userId,
       createdAt: new Date(),
       message,
-      kind: previous?.kind ?? (report ? "report" : "message"),
+      kind: "message",
       delivery: "sending",
     };
     if (!previous) {
       draft.current = "";
       setText("");
-      onSent?.();
+      onDraft?.("");
     }
     client.setQueryData(key, [
       row,
@@ -192,11 +192,16 @@ export function MessageThread({
                     {item.sender?.name ?? peer}
                   </Text>
                 )}
-                {item.kind === "report" && (
+                {(item.kind === "report" || item.kind === "feedback") && (
                   <Text
                     style={[styles.senderName, mine && styles.messageTextMine]}
                   >
-                    Problem report
+                    {item.kind === "feedback"
+                      ? "App feedback"
+                      : "Problem report"}
+                    {item.orderId
+                      ? " · #" + item.orderId.slice(0, 8).toUpperCase()
+                      : ""}
                   </Text>
                 )}
                 <Text
@@ -247,17 +252,12 @@ export function MessageThread({
             }
             editable={active}
             style={styles.input}
-            placeholder={
-              !active
-                ? "Chat unavailable"
-                : report
-                  ? "Describe the problem…"
-                  : "Type a message…"
-            }
+            placeholder={!active ? "Chat unavailable" : "Type a message…"}
             placeholderTextColor={colors.faint}
             value={text}
             onChangeText={(value) => {
               draft.current = value;
+              onDraft?.(value);
               setText(value);
             }}
             maxLength={1000}

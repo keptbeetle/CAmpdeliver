@@ -5,7 +5,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   name: "CAmpDeliver",
   slug: "campdeliver",
   scheme: "campdeliver",
-  version: "0.1.0",
+  version: "1.0.0",
   orientation: "portrait",
   icon: "./assets/brand/bao-light.png",
   userInterfaceStyle: "light",
@@ -29,7 +29,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   android: {
     package: "com.campdeliver.app",
-    versionCode: Number(process.env.CAMPDELIVER_ANDROID_VERSION_CODE ?? 70),
+    versionCode: Number(process.env.CAMPDELIVER_ANDROID_VERSION_CODE ?? 73),
     googleServicesFile: "./google-services.json",
     permissions: ["android.permission.POST_NOTIFICATIONS"],
     adaptiveIcon: {

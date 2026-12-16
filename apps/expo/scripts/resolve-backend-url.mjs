@@ -340,7 +340,36 @@ async function resolveCurrentDeployment(repo, sha, waitMs) {
   return state;
 }
 
+// An installed APK should keep working against the backend it was tested with.
+// Only reuse a deployment if the server inputs have not changed since that commit.
+export async function pinnedPreview(
+  repo,
+  targetSha,
+  backendSha,
+  waitMs,
+  { deployment = resolveCurrentDeployment, probe = probeBackendAuth } = {},
+) {
+  if (!backendSha) throw new Error("Cannot identify the backend revision.");
+  let sha = backendSha;
+  let state = await deployment(repo, sha, sha === targetSha ? waitMs : 0);
+  // A client-only branch off main may inherit a production-only server commit.
+  // Its own preview is safe too, since the server inputs are identical.
+  if (state.kind !== "success" && sha !== targetSha) {
+    sha = targetSha;
+    state = await deployment(repo, sha, waitMs);
+  }
+  if (state.kind !== "success") {
+    throw new Error(
+      "No matching Vercel preview for " + sha + " (" + state.kind + ").",
+    );
+  }
+  const health = await probe(state.url);
+  if (!health.ok) throw new Error("Preview readiness failed: " + health.reason);
+  return { url: state.url, source: "pinned-preview", sha };
+}
+
 export async function resolveBackendUrl({
+  pinPreview = false,
   targetSha = process.env.TARGET_SHA || git(["rev-parse", "HEAD"]),
   productionUrl = process.env.EXPO_PUBLIC_PRODUCTION_API_URL ||
     DEFAULT_PRODUCTION_API_URL,
@@ -368,6 +397,18 @@ export async function resolveBackendUrl({
   }
 
   const repo = repositorySlug();
+  if (pinPreview) {
+    const backendSha = git([
+      "rev-list",
+      "-1",
+      "--first-parent",
+      targetSha,
+      "--",
+      ...BACKEND_RELEVANT_PREFIXES,
+      ...BACKEND_RELEVANT_FILES,
+    ]);
+    return pinnedPreview(repo, targetSha, backendSha, waitMs);
+  }
   const history = branchHistory(targetSha);
   const previewAlias = previewAliasFromHistory(repo, history);
   const backendChanged = commitAffectsBackend(targetSha);
@@ -494,7 +535,9 @@ export async function resolveBackendUrl({
 }
 
 async function main() {
-  const result = await resolveBackendUrl();
+  const result = await resolveBackendUrl({
+    pinPreview: process.argv.includes("--pin-preview"),
+  });
   const shortSha = result.sha.slice(0, 12);
   console.error(`[expo-backend] ${result.source} ${shortSha} -> ${result.url}`);
 
@@ -502,6 +545,7 @@ async function main() {
     const output = process.env.GITHUB_OUTPUT;
     if (!output) throw new Error("GITHUB_OUTPUT is not set");
     const { appendFileSync } = await import("node:fs");
+    appendFileSync(output, "backend_sha=" + result.sha + "\n", "utf8");
     appendFileSync(output, `api_url=${result.url}\n`, "utf8");
     appendFileSync(output, `short_sha=${targetShaForOutput(result)}\n`, "utf8");
     appendFileSync(output, `backend_source=${result.source}\n`, "utf8");

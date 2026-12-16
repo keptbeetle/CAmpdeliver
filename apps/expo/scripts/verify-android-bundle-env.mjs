@@ -47,6 +47,14 @@ if (process.argv[3]) {
     Number(process.env.CAMPDELIVER_ANDROID_VERSION_CODE),
   );
   for (const marker of [
+    "Send feedback",
+    "App feedback",
+    "Pure veg canteens only",
+    "Dish type (required)",
+    "Non-veg",
+    "pureVeg",
+    "nonVeg",
+    "Edit profile",
     "Ask Bao",
     "Support message",
     "clientMessageId",
@@ -56,12 +64,9 @@ if (process.argv[3]) {
     "NEW_QUEST",
     "CANTEEN_AVAILABLE",
   ]) {
-    assert.ok(
-      bundle.includes(marker),
-      `Missing Bao or messaging feature: ${marker}`,
-    );
+    assert.ok(bundle.includes(marker), `Missing Android feature: ${marker}`);
   }
   console.log(
-    "Verified packaged app version, backend, Bao, chat and notification routes.",
+    "Verified packaged app version, backend, feedback, dietary filters, pure veg, Bao, chat and notification routes.",
   );
 }

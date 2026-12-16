@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { HelpFrame } from "~/components/app/HelpFrame";
 import { MotionPressable } from "~/components/app/MotionPressable";
+import { ReportHistory } from "~/components/app/ReportHistory";
 import { SupportConversation } from "~/components/app/SupportConversation";
 import { layout, radius } from "~/components/app/theme";
 import { Text } from "~/components/app/Typography";
@@ -24,7 +25,7 @@ export default function SupportInbox() {
   const inbox = useQuery({
     ...trpc.support.inbox.queryOptions(),
     enabled: admin,
-    refetchInterval: studentId ? false : 10000,
+    refetchInterval: studentId || reports ? false : 10000,
     retry: 1,
     staleTime: 0,
   });
@@ -32,15 +33,19 @@ export default function SupportInbox() {
   const back = () => router.replace("/admin/support" as never);
   if (admin && validId(studentId) && thread)
     return (
-      <SupportConversation
-        key={studentId}
-        studentId={studentId}
-        name={thread.name}
-        onBack={back}
-      />
+      <HelpFrame title={thread.name} subtitle="Student support" onBack={back}>
+        <SupportConversation
+          key={studentId}
+          studentId={studentId}
+          name={thread.name}
+        />
+      </HelpFrame>
     );
   return (
-    <HelpFrame title="Student support" subtitle="Messages and problem reports">
+    <HelpFrame
+      title="Student support"
+      subtitle="Messages, feedback and reports"
+    >
       {profile.isPending || (admin && inbox.isPending) ? (
         <LoadingState title="Opening the inbox" />
       ) : !admin || !inbox.data ? (
@@ -67,26 +72,37 @@ export default function SupportInbox() {
           actionLabel="All conversations"
           onAction={back}
         />
+      ) : reports ? (
+        <ReportHistory
+          team
+          onBack={() => setReports(false)}
+          onChat={(id) =>
+            router.push({
+              pathname: "/admin/support",
+              params: { studentId: id },
+            } as never)
+          }
+        />
       ) : (
         <FlatList
           contentContainerStyle={styles.list}
-          data={inbox.data.filter((item) => !reports || item.kind === "report")}
+          data={inbox.data}
           keyExtractor={(item) => item.studentId}
           refreshing={inbox.isRefetching}
           onRefresh={() => void inbox.refetch()}
           ListHeaderComponent={
             <AppButton
               compact
-              label={reports ? "Show all conversations" : "Latest reports only"}
+              label="View all reports"
               tone="secondary"
               icon="flag"
-              onPress={() => setReports(!reports)}
+              onPress={() => setReports(true)}
             />
           }
           ListEmptyComponent={
             <EmptyState
               icon="inbox"
-              title={reports ? "No new reports" : "No messages yet"}
+              title="No messages yet"
               copy="Student conversations will appear here."
             />
           }
@@ -104,7 +120,13 @@ export default function SupportInbox() {
             >
               <View style={styles.avatar}>
                 <Feather
-                  name={item.kind === "report" ? "flag" : "message-circle"}
+                  name={
+                    item.kind === "report"
+                      ? "flag"
+                      : item.kind === "feedback"
+                        ? "edit-3"
+                        : "message-circle"
+                  }
                   color={colors.primary}
                   size={21}
                 />
@@ -116,7 +138,9 @@ export default function SupportInbox() {
                     ? "Problem report"
                     : item.kind === "reply"
                       ? "Replied"
-                      : "Message"}{" "}
+                      : item.kind === "feedback"
+                        ? "Feedback"
+                        : "Message"}{" "}
                   · {new Date(item.createdAt).toLocaleDateString()}
                 </Text>
                 <Text numberOfLines={2} style={styles.preview}>

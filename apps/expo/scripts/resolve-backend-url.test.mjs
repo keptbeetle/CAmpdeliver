@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   extractVercelPreviewAlias,
   healthyPreviewCandidate,
+  pinnedPreview,
   probeBackendAuth,
 } from "./resolve-backend-url.mjs";
 
@@ -156,4 +157,46 @@ test("probeBackendAuth retries a transient transport failure", async () => {
 
   assert.equal(attempts, 2);
   assert.deepEqual(result, { ok: true });
+});
+
+test("APK pins the matching backend deployment across client-only commits", async () => {
+  const url = "https://matching-deployment.vercel.app";
+  const result = await pinnedPreview("repo", "client", "server", 100, {
+    deployment: async (repo, sha) => {
+      assert.equal(sha, "server");
+      return { kind: "success", url };
+    },
+    probe: async (candidate) => ({ ok: candidate === url }),
+  });
+  assert.deepEqual(result, { source: "pinned-preview", sha: "server", url });
+});
+
+test("APK can use its own preview when the inherited commit lacks a preview", async () => {
+  const result = await pinnedPreview("repo", "client", "server", 100, {
+    deployment: async (repo, sha) =>
+      sha === "client"
+        ? { kind: "success", url: "https://client.vercel.app" }
+        : { kind: "missing" },
+    probe: async () => ({ ok: true }),
+  });
+  assert.equal(result.sha, "client");
+});
+
+test("APK fails closed when a changed backend is missing or unhealthy", async () => {
+  await assert.rejects(
+    pinnedPreview("repo", "new", "new", 100, {
+      deployment: async () => ({ kind: "missing" }),
+    }),
+    /No matching Vercel/,
+  );
+  await assert.rejects(
+    pinnedPreview("repo", "new", "new", 100, {
+      deployment: async () => ({
+        kind: "success",
+        url: "https://new.vercel.app",
+      }),
+      probe: async () => ({ ok: false, reason: "offline" }),
+    }),
+    /offline/,
+  );
 });

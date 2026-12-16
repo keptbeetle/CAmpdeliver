@@ -1,9 +1,10 @@
 export interface Row {
   id: string;
   senderId: string;
+  orderId?: string | null;
   message: string;
   createdAt: Date;
-  kind?: "message" | "report" | "reply";
+  kind?: "message" | "report" | "feedback" | "reply";
   sender?: { name: string | null };
   delivery?: "sending" | "failed" | "sent";
 }

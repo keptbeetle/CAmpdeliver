@@ -20,7 +20,7 @@ export function inboxRoute(
     case "earnings":
       return "/earnings";
     case "support":
-      return "/support";
+      return "/support?tab=chat";
     case "admin":
       return admin ? "/admin/payments" : "/notifications";
     case "adminSupport":

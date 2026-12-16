@@ -135,7 +135,9 @@ function useInboxData() {
         ? "Admin replied"
         : entry.kind === "report"
           ? "New problem report"
-          : "New support message",
+          : entry.kind === "feedback"
+            ? "New app feedback"
+            : "New support message",
       detail: reply ? "Read your reply" : "Open the support conversation",
     });
   }

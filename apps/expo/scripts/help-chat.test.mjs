@@ -56,7 +56,7 @@ test("notification taps and bell rows have the same destination, even with an or
       "/admin/payments",
       ["ADMIN_PAYMENT_REVIEW", "ADMIN_SETTLEMENT_REVIEW"],
     ],
-    ["support", "/support", ["SUPPORT_REPLY"]],
+    ["support", "/support?tab=chat", ["SUPPORT_REPLY"]],
     ["adminSupport", "/admin/support?studentId=" + orderId, ["ADMIN_SUPPORT"]],
   ]) {
     assert.equal(inboxRoute({ kind, orderId }, true), path);
@@ -147,4 +147,60 @@ test("Bao offers offline guides, never sends a report automatically and filters 
     },
   ]);
   assert.match(askBao("hot coffee", menu).text, /couldn’t find/);
+});
+
+test("Bao hands off unknown questions without sending the question as a link", () => {
+  for (const question of ["unknown feature", "???", "is there"]) {
+    const response = askBao(question, []);
+    assert.equal(response.handoff, true);
+    assert.ok(
+      response.links?.every((link) => !link.path.includes(question)) ?? true,
+    );
+  }
+  assert.equal(askBao("Find a sandwich").handoff, true);
+  for (const question of [
+    ...questions,
+    "Message admin",
+    "Report a problem",
+    "Find food",
+    "FAQs",
+  ])
+    assert.ok(!askBao(question).handoff);
+  assert.ok(
+    !askBao("sandwich", [
+      {
+        id: "a",
+        name: "Campus",
+        menuItems: [{ name: "Sandwich", price: 5500, isAvailable: true }],
+      },
+    ]).handoff,
+  );
+});
+
+test("Bao searches the confirmed diet, including for dishes with ambiguous names", () => {
+  const meal = { name: "Roll", price: 2400, isAvailable: true };
+  const menus = [
+    {
+      id: "c",
+      name: "Cafe",
+      menuItems: [
+        { ...meal, diet: "veg" },
+        { ...meal, diet: "nonVeg" },
+        { ...meal, name: "Veg Roll", diet: null },
+        { ...meal, diet: "veg", isAvailable: false },
+      ],
+    },
+  ];
+  for (const [query, diet] of [
+    ["veg roll", "veg"],
+    ["non veg roll", "nonVeg"],
+    ["non-veg", "nonVeg"],
+  ]) {
+    const reply = askBao(query, menus);
+    assert.deepEqual(
+      reply.links.map((link) => link.path),
+      ["/canteen/c?dish=Roll&diet=" + diet],
+    );
+  }
+  assert.equal(askBao("send feedback").links[0].path, "/feedback");
 });

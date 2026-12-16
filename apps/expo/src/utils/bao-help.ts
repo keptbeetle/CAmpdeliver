@@ -1,9 +1,15 @@
 interface Menu {
   id: string;
   name: string;
-  menuItems: { name: string; price: number; isAvailable: boolean }[];
+  menuItems: {
+    name: string;
+    price: number;
+    isAvailable: boolean;
+    diet?: "veg" | "nonVeg" | null;
+  }[];
 }
 export interface Answer {
+  handoff?: boolean;
   text: string;
   links?: { label: string; path: string }[];
   suggestions?: string[];
@@ -15,6 +21,8 @@ const support = go("Message admin", "/support");
 const report = go("Report a problem", "/support?report=1");
 export const questions = [
   "How do I order?",
+  "How do I send feedback?",
+  "How do I filter dishes?",
   "Where’s my order?",
   "How do I pay?",
   "Can I cancel?",
@@ -28,8 +36,18 @@ export const questions = [
 const guides: [RegExp, string, Answer["links"]][] = [
   [
     /\b(report|problem|broken|wrong|missing|complaint|issue|refund|late|stuck|delayed)\b/,
-    "Tell the admin team what happened. Include your order number if relevant. Never share a password or handover code.",
+    "Select the order in Student support and describe what happened. For general concerns, use Chat. Never share a password or handover code.",
     [report, orders],
+  ],
+  [
+    /\b(feedback|suggestions?)\b/,
+    "Open Feedback in the dashboard to share ideas with the admin team. They can see your name and reply in Student support.",
+    [go("Share feedback", "/feedback")],
+  ],
+  [
+    /\b(filters?|pure veg)\b/,
+    "Tap Veg or Non-veg by search to see available dishes with that label. Tap again to clear it. Select Veg to see the Pure veg canteens only option. Every dish on those menus is marked Veg.",
+    [home],
   ],
   [
     /\b(admin|contact|human|support|agent)\b/,
@@ -110,7 +128,13 @@ export function askBao(input: string, menus?: readonly Menu[]): Answer {
       links: topic[2],
       suggestions: topic[2]?.length ? undefined : questions,
     };
+  const diet = /\bnon[- ]?veg(?:etarian)?\b/.test(query)
+    ? "nonVeg"
+    : /\bveg(?:etarian)?\b/.test(query)
+      ? "veg"
+      : null;
   const words = query
+    .replace(/\b(?:non[- ]?)?veg(?:etarian)?\b/g, " ")
     .replace(
       /\b(find|a|an|the|any|at|near|me|show|please|i|want|where|can|get|is|there|do|you|have|available|for|looking|buy|some|to|eat)\b/g,
       " ",
@@ -118,13 +142,15 @@ export function askBao(input: string, menus?: readonly Menu[]): Answer {
     .trim()
     .split(/\s+/)
     .filter(Boolean);
-  if (!words.length)
+  if (!words.length && !diet)
     return {
+      handoff: true,
       text: "Try a dish name or choose a question.",
       suggestions: questions,
     };
   if (!menus)
     return {
+      handoff: true,
       text: "I can’t check menus right now. Try again when your connection returns, or choose a guide.",
       suggestions: ["FAQs"],
       links: [home, support],
@@ -133,19 +159,37 @@ export function askBao(input: string, menus?: readonly Menu[]): Answer {
     words.every((word) => text.toLowerCase().includes(word));
   const links = menus.flatMap((c) => {
     const path = "/canteen/" + c.id;
-    if (matches(c.name)) return [go(c.name, path)];
+    if (!diet && matches(c.name)) return [go(c.name, path)];
     return c.menuItems
-      .filter((d) => d.isAvailable && matches(d.name + " " + c.name))
+      .filter(
+        (d) =>
+          d.isAvailable &&
+          (!diet || d.diet === diet) &&
+          matches(d.name + " " + c.name),
+      )
       .map((d) =>
         go(
-          d.name + " · ₹" + (d.price / 100).toFixed(2) + " · " + c.name,
-          path + "?dish=" + encodeURIComponent(d.name),
+          d.name +
+            (d.diet === "veg"
+              ? " · Veg"
+              : d.diet === "nonVeg"
+                ? " · Non-veg"
+                : "") +
+            " · ₹" +
+            (d.price / 100).toFixed(2) +
+            " · " +
+            c.name,
+          path +
+            "?dish=" +
+            encodeURIComponent(d.name) +
+            (diet ? "&diet=" + diet : ""),
         ),
       );
   });
   return links.length
     ? { text: "Here’s what I found on the menu.", links: links.slice(0, 5) }
     : {
+        handoff: true,
         text: "I couldn’t find a match. Try a shorter dish name, browse the FAQs or ask an admin.",
         links: [home, support],
         suggestions: ["FAQs"],

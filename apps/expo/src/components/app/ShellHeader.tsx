@@ -14,6 +14,7 @@ import Animated, {
   ZoomIn,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Constants from "expo-constants";
 import { useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -33,6 +34,10 @@ import { confirmAppAction } from "~/utils/dialog";
 import { BaoThumbnail } from "./DeliveryArt";
 import { layout, radius } from "./theme";
 
+const release = (Constants.expoConfig?.version?.trim() ?? "1").replace(
+  /\.0\.0$/,
+  "",
+);
 const badgeEnter = ZoomIn.duration(180).reduceMotion(ReduceMotion.System);
 
 interface ShellHeaderProps {
@@ -259,7 +264,17 @@ export function ShellHeader({
                 </Pressable>
               </View>
 
-              <View style={styles.profileCard}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={
+                  "Edit profile, " + (profile?.name ?? "Campus Student")
+                }
+                onPress={() => closeAndGo("/profile")}
+                style={({ pressed }) => [
+                  styles.profileCard,
+                  pressed && styles.pressed,
+                ]}
+              >
                 <View style={styles.profileAvatar}>
                   <Text style={styles.profileAvatarText}>{initial}</Text>
                 </View>
@@ -271,7 +286,20 @@ export function ShellHeader({
                     {profile?.hostelName ?? "CAmpDeliver member"}
                   </Text>
                 </View>
-              </View>
+                <View style={{ alignItems: "center", gap: 3 }}>
+                  <Feather
+                    name="edit-3"
+                    size={17}
+                    color={primary}
+                    aria-hidden
+                  />
+                  <Text
+                    style={{ fontSize: 12, color: primary, fontWeight: "700" }}
+                  >
+                    Edit
+                  </Text>
+                </View>
+              </Pressable>
 
               <Pressable
                 accessibilityRole="switch"
@@ -312,7 +340,7 @@ export function ShellHeader({
                 <DrawerLink
                   icon="message-circle"
                   label="Ask Bao"
-                  helper="Find food, get help or contact an admin"
+                  helper="Find food or get help"
                   onPress={() => closeAndGo("/help")}
                 />
                 <DrawerLink
@@ -330,11 +358,34 @@ export function ShellHeader({
                 <DrawerLink
                   icon="trending-up"
                   label="Earnings"
-                  helper="Completed deliveries and delivery fees"
+                  helper="Delivery fees earned"
                   onPress={() => closeAndGo("/earnings")}
                 />
               </View>
 
+              <Text style={styles.groupLabel}>Help and privacy</Text>
+              <View style={styles.linkGroup}>
+                {!isAdmin && (
+                  <DrawerLink
+                    icon="life-buoy"
+                    label="Student support"
+                    helper="FAQs, reports and admin chat"
+                    onPress={() => closeAndGo("/support?tab=faq")}
+                  />
+                )}
+                <DrawerLink
+                  icon="edit-3"
+                  label="Feedback"
+                  helper="Share ideas with the admin team"
+                  onPress={() => closeAndGo("/feedback")}
+                />
+                <DrawerLink
+                  icon="shield"
+                  label="Privacy"
+                  helper="Your data and location permissions"
+                  onPress={() => closeAndGo("/privacy")}
+                />
+              </View>
               {isAdmin ? (
                 <View style={styles.adminGroup}>
                   <Text style={styles.groupLabel}>Administration</Text>
@@ -366,6 +417,7 @@ export function ShellHeader({
               ) : null}
 
               <View style={styles.drawerFooter}>
+                <Text style={styles.version}>App version {release}</Text>
                 <Pressable
                   accessibilityRole="button"
                   disabled={signingOut}
@@ -418,9 +470,7 @@ function DrawerLink({
       </View>
       <View style={styles.drawerLinkCopy}>
         <Text style={styles.drawerLinkText}>{label}</Text>
-        <Text numberOfLines={1} style={styles.drawerLinkHelper}>
-          {helper}
-        </Text>
+        <Text style={styles.drawerLinkHelper}>{helper}</Text>
       </View>
       <Feather name="chevron-right" size={17} color={colors.faint} />
     </Pressable>
@@ -458,7 +508,7 @@ const useStyles = createThemedStyles(({ colors }) =>
       alignItems: "center",
       gap: 12,
       minHeight: 52,
-      marginTop: 12,
+      marginTop: 6,
       paddingHorizontal: 8,
     },
     avatarButton: {
@@ -521,11 +571,18 @@ const useStyles = createThemedStyles(({ colors }) =>
       width: "86%",
     },
     drawerContent: { flexGrow: 1, paddingBottom: 8 },
+    version: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.muted,
+      textAlign: "center",
+      marginBottom: 12,
+    },
     drawerFooter: {
       borderTopColor: colors.border,
       borderTopWidth: 1,
-      marginTop: 24,
-      paddingTop: 16,
+      marginTop: 14,
+      paddingTop: 10,
     },
     drawerHeader: {
       alignItems: "center",
@@ -545,14 +602,15 @@ const useStyles = createThemedStyles(({ colors }) =>
       borderBottomWidth: 1,
       flexDirection: "row",
       gap: 11,
-      paddingVertical: 12,
+      paddingVertical: 7,
+      minHeight: 52,
     },
     drawerLinkCopy: {
       flex: 1,
     },
     drawerLinkHelper: {
       color: colors.muted,
-      fontSize: 11,
+      fontSize: 12,
       marginTop: 2,
     },
     drawerLinkIcon: {
@@ -576,11 +634,11 @@ const useStyles = createThemedStyles(({ colors }) =>
     },
     groupLabel: {
       color: colors.muted,
-      fontSize: 11,
+      fontSize: 12,
       fontWeight: "800",
       letterSpacing: 0.6,
-      marginBottom: 8,
-      marginTop: 20,
+      marginBottom: 5,
+      marginTop: 14,
       textTransform: "uppercase",
     },
     header: {
@@ -645,8 +703,8 @@ const useStyles = createThemedStyles(({ colors }) =>
       borderWidth: 1,
       flexDirection: "row",
       gap: 12,
-      marginTop: 18,
-      padding: 14,
+      marginTop: 12,
+      padding: 12,
     },
     profileCopy: {
       flex: 1,

@@ -67,8 +67,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Run 66 corresponds to the local Bao v70 phone build.
-          echo "CAMPDELIVER_ANDROID_VERSION_CODE=$((GITHUB_RUN_NUMBER + 4))" >> "$GITHUB_ENV"
+          # Run 68 corresponds to the local feedback and dietary filters v73 build.
+          echo "CAMPDELIVER_ANDROID_VERSION_CODE=$((GITHUB_RUN_NUMBER + 5))" >> "$GITHUB_ENV"
           actual_sha="$(git rev-parse HEAD)"
           if [[ "$actual_sha" != "$TARGET_SHA" ]]; then
             echo "Checked out $actual_sha instead of requested commit $TARGET_SHA" >&2
@@ -97,12 +97,12 @@ jobs:
       - name: Setup workspace
         uses: ./tooling/github/setup
 
-      - name: Resolve branch-aware Vercel backend
+      - name: Resolve matching Vercel deployment
         id: backend
         env:
           GH_TOKEN: ${{ github.token }}
           EXPO_PUBLIC_PRODUCTION_API_URL: https://c-ampdeliver-nextjs.vercel.app
-        run: node apps/expo/scripts/resolve-backend-url.mjs --github-output
+        run: node apps/expo/scripts/resolve-backend-url.mjs --github-output --pin-preview
 
       - name: Check Bao support on the selected backend
         env:
@@ -155,7 +155,7 @@ jobs:
           EXPO_PUBLIC_API_URL: ${{ steps.backend.outputs.api_url }}
         run: ./gradlew --no-daemon -PreactNativeArchitectures="$BUILD_ARCHITECTURES" assembleRelease
 
-      - name: Verify Bao and backend inside the release APK
+      - name: Verify feedback, diet filters, Pure veg, Bao and backend inside the APK
         env:
           EXPO_PUBLIC_API_URL: ${{ steps.backend.outputs.api_url }}
         shell: bash
@@ -222,6 +222,7 @@ jobs:
             echo
             echo "**$target_note**"
             echo
+            echo "- Backend revision: \`${{ steps.backend.outputs.backend_sha }}\`"
             echo "- Variant: \`$APK_VARIANT\`"
             echo "- Native ABIs: \`$BUILD_ARCHITECTURES\`"
             echo "- Android version code: \`$CAMPDELIVER_ANDROID_VERSION_CODE\`"

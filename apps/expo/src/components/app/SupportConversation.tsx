@@ -3,31 +3,25 @@ import { View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { HelpFrame } from "~/components/app/HelpFrame";
 import { MessageThread } from "~/components/app/MessageThread";
-import {
-  AppButton,
-  EmptyState,
-  InlineNotice,
-  LoadingState,
-} from "~/components/app/ui";
+import { AppButton, EmptyState, LoadingState } from "~/components/app/ui";
 import { useAuthSession } from "~/providers/AuthSessionProvider";
 import { trpc } from "~/utils/api";
 
 export function SupportConversation({
   studentId,
   name,
-  report = false,
-  onBack,
+  draft,
+  onDraft,
 }: {
   studentId?: string;
   name?: string;
-  report?: boolean;
-  onBack?: () => void;
+  draft?: string;
+  onDraft?: (value: string) => void;
 }) {
   const { session } = useAuthSession();
   const router = useRouter();
-  const [reporting, setReporting] = useState(report);
+
   const [limit, setLimit] = useState(60);
   const [focused, setFocused] = useState(false);
   useFocusEffect(
@@ -72,13 +66,7 @@ export function SupportConversation({
 
   const userId = session?.user.id;
   return (
-    <HelpFrame
-      title={name ?? (reporting ? "Report a problem" : "Message admin")}
-      subtitle={
-        studentId ? "Student support" : "Private conversation · Admin team"
-      }
-      onBack={onBack}
-    >
+    <>
       {history.isPending || !userId ? (
         <LoadingState title="Opening support" />
       ) : !history.data ? (
@@ -98,29 +86,14 @@ export function SupportConversation({
         </View>
       ) : (
         <>
-          {reporting && (
-            <View style={{ paddingHorizontal: 16, gap: 6 }}>
-              <InlineNotice
-                icon="flag"
-                title="What went wrong?"
-                copy="Include the order number if you have one. Don’t include passwords, OTPs or payment details."
-              />
-              <AppButton
-                label="Switch to message"
-                tone="quiet"
-                compact
-                onPress={() => setReporting(false)}
-              />
-            </View>
-          )}
           <MessageThread
             thread={"support:" + (studentId ?? userId)}
             userId={userId}
             rows={history.data}
             error={history.isError}
             peer={studentId ? (name ?? "Student") : "Admin team"}
-            report={reporting}
-            onSent={() => setReporting(false)}
+            initialDraft={draft}
+            onDraft={onDraft}
             more={
               history.data.length === limit && limit < 500
                 ? () => setLimit(Math.min(500, limit + 60))
@@ -136,12 +109,11 @@ export function SupportConversation({
                 studentId,
                 id: row.id,
                 message: row.message,
-                report: row.kind === "report",
               })
             }
           />
         </>
       )}
-    </HelpFrame>
+    </>
   );
 }

@@ -71,6 +71,9 @@ function RootNavigator() {
           <Stack.Screen name="checkout" />
           <Stack.Screen name="notifications" />
           <Stack.Screen name="help" />
+          <Stack.Screen name="profile" />
+          <Stack.Screen name="privacy" />
+          <Stack.Screen name="feedback" />
           <Stack.Screen name="support" />
           <Stack.Screen name="admin/support" />
           <Stack.Screen name="orders/[id]/status" />

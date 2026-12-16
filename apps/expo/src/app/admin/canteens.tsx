@@ -14,6 +14,7 @@ import { Redirect, useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import type { Diet } from "~/components/app/Diet";
 import type { RouterOutputs } from "~/utils/api";
 import {
   AdminEntityCard,
@@ -23,6 +24,7 @@ import {
   AdminSectionTitle,
   AdminSwitchRow,
 } from "~/components/admin/AdminControls";
+import { DietOptions, DietTag } from "~/components/app/Diet";
 import { formatCurrency, radius, shadow } from "~/components/app/theme";
 import { Text } from "~/components/app/Typography";
 import {
@@ -71,6 +73,8 @@ export default function ManageCanteensScreen() {
   const queryClient = useQueryClient();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState(NEW_CANTEEN);
+  const [newDiet, setNewDiet] = useState<Diet | null>(null);
+  const [editDiet, setEditDiet] = useState<Diet | null>(null);
   const [newMenuName, setNewMenuName] = useState("");
   const [newMenuPrice, setNewMenuPrice] = useState("");
   const [editingMenuId, setEditingMenuId] = useState<string | null>(null);
@@ -130,11 +134,17 @@ export default function ManageCanteensScreen() {
     setSelectedId(null);
     setDraft(NEW_CANTEEN);
     setEditingMenuId(null);
+    setNewDiet(null);
     setNewMenuName("");
     setNewMenuPrice("");
   };
 
   const selectCanteen = (canteen: Canteen) => {
+    if (selectedId !== canteen.id) {
+      setNewMenuName("");
+      setNewMenuPrice("");
+      setNewDiet(null);
+    }
     setSelectedId(canteen.id);
     setDraft({
       name: canteen.name,
@@ -239,14 +249,23 @@ export default function ManageCanteensScreen() {
       return;
     }
 
+    if (!newDiet) {
+      showAppAlert(
+        "Choose a dish type",
+        "Select Veg or Non-veg before adding this item.",
+      );
+      return;
+    }
     setBusyKey("menu-create");
     try {
       await createMenu.mutateAsync({
+        diet: newDiet,
         canteenId: selectedId,
         name,
         price: Math.round(rupees * 100),
         isAvailable: true,
       });
+      setNewDiet(null);
       setNewMenuName("");
       setNewMenuPrice("");
       await refreshMenu();
@@ -272,6 +291,7 @@ export default function ManageCanteensScreen() {
 
   const beginEditMenu = (item: MenuItem) => {
     setEditingMenuId(item.id);
+    setEditDiet(item.diet ?? null);
     setEditMenuName(item.name);
     setEditMenuPrice((item.price / 100).toFixed(2));
   };
@@ -288,10 +308,18 @@ export default function ManageCanteensScreen() {
       return;
     }
 
+    if (!editDiet) {
+      showAppAlert(
+        "Choose a dish type",
+        "Select Veg or Non-veg before saving this item.",
+      );
+      return;
+    }
     setBusyKey(`menu-edit-${item.id}`);
     try {
       await updateMenu.mutateAsync({
         id: item.id,
+        diet: editDiet,
         name,
         price: Math.round(rupees * 100),
       });
@@ -542,7 +570,7 @@ export default function ManageCanteensScreen() {
               <AdminSectionTitle
                 icon="list"
                 title="Menu items"
-                copy="Prices are stored in paise; availability changes affect buyer ordering immediately."
+                copy="Choose a dish type for every item. A menu earns the Pure veg label only when every dish is marked Veg, including sold-out items."
               />
 
               <View style={styles.formGap}>
@@ -563,6 +591,13 @@ export default function ManageCanteensScreen() {
                     keyboardType="decimal-pad"
                     inputMode="decimal"
                     editable={!busyKey}
+                  />
+                  <Text style={styles.menuName}>Dish type (required)</Text>
+                  <DietOptions
+                    required
+                    value={newDiet}
+                    onChange={setNewDiet}
+                    disabled={!!busyKey}
                   />
                   <AppButton
                     label="Add menu item"
@@ -612,6 +647,15 @@ export default function ManageCanteensScreen() {
                                 inputMode="decimal"
                                 editable={!busyKey}
                               />
+                              <Text style={styles.menuName}>
+                                Dish type (required)
+                              </Text>
+                              <DietOptions
+                                required
+                                value={editDiet}
+                                onChange={setEditDiet}
+                                disabled={!!busyKey}
+                              />
                               <View style={styles.inlineActions}>
                                 <Pressable
                                   accessibilityRole="button"
@@ -652,6 +696,7 @@ export default function ManageCanteensScreen() {
                                   <Text style={styles.menuName}>
                                     {item.name}
                                   </Text>
+                                  <DietTag value={item.diet} />
                                   <Text style={styles.menuPrice}>
                                     {formatCurrency(item.price)}
                                   </Text>

@@ -20,11 +20,13 @@ import { useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
+import type { Diet } from "~/components/app/Diet";
 import type { FoodCategory } from "~/components/app/food-categories";
 import type { RouterOutputs } from "~/utils/api";
 import { ActiveOrderBar } from "~/components/app/ActiveOrderBar";
 import { BaoLauncher } from "~/components/app/BaoLauncher";
 import { CampusSky } from "~/components/app/CampusSky";
+import { dietLabel, DietOptions, DietTag } from "~/components/app/Diet";
 import {
   foodCategories,
   foodCategoryKeys,
@@ -40,10 +42,7 @@ import {
   radius,
 } from "~/components/app/theme";
 import { Text, TextInput } from "~/components/app/Typography";
-import {
-  createThemedStyles,
-  useAppearance,
-} from "~/providers/AppearanceProvider";
+import { createThemedStyles } from "~/providers/AppearanceProvider";
 import { trpc } from "~/utils/api";
 import heroPhoto from "../../../assets/campus-green-hero.webp";
 import drinksPhoto from "../../../assets/category-drinks.webp";
@@ -78,7 +77,8 @@ const selection = FadeIn.duration(160).reduceMotion(ReduceMotion.System);
 export default function HomeTab() {
   const { styles, palette } = useStyles();
 
-  const { mode, toggle } = useAppearance();
+  const [diet, setDiet] = useState<Diet | null>(null);
+  const [pureOnly, setPureOnly] = useState(false);
   const router = useRouter();
   const queryClient = useQueryClient();
   const { width, height, fontScale } = useWindowDimensions();
@@ -104,17 +104,20 @@ export default function HomeTab() {
   );
 
   const query = search.trim().toLowerCase();
-  const filtered = category !== "all" || query !== "";
+  const filtered = diet !== null || category !== "all" || query !== "";
   const results = (data ?? []).flatMap((canteen): CanteenResult[] => {
+    if (pureOnly && !canteen.pureVeg) return [];
     const nameMatches = canteen.name.toLowerCase().includes(query);
     const dishes = canteen.menuItems.filter(
       (dish) =>
+        (!diet || dish.diet === diet) &&
         (category === "all" ||
           foodCategories[category].matches.test(dish.name)) &&
         (nameMatches || dish.name.toLowerCase().includes(query)),
     );
 
-    if (!dishes.length && (category !== "all" || !nameMatches)) return [];
+    if (!dishes.length && (diet || category !== "all" || !nameMatches))
+      return [];
     return [{ canteen, dishes, menuQuery: nameMatches ? "" : query }];
   });
 
@@ -140,19 +143,35 @@ export default function HomeTab() {
 
   function resetFilters() {
     setSearch("");
+    setDiet(null);
+    setPureOnly(false);
     setCategory("all");
   }
 
   const searchField = (
-    <View style={[styles.searchFrame, inlineSearch && styles.inlineSearch]}>
-      <View style={[styles.search, searchFocused && styles.searchFocused]}>
+    <View
+      style={[
+        styles.searchFrame,
+        inlineSearch && styles.inlineSearch,
+        compact && styles.stackedSearch,
+      ]}
+    >
+      <View
+        style={[
+          styles.search,
+          compact && { flex: 0, minHeight: 50 },
+          searchFocused && styles.searchFocused,
+        ]}
+      >
         <Feather name="search" size={19} color={palette.primary} aria-hidden />
         <TextInput
           accessibilityLabel="Search dishes or canteens"
           autoCapitalize="none"
           autoCorrect={false}
           placeholder={
-            width < 350 ? "Search campus food" : "Search dishes or canteens"
+            compact || (!inlineSearch && width / fontScale > 520)
+              ? "Search dishes or canteens"
+              : "Search food"
           }
           placeholderTextColor={palette.muted}
           returnKeyType="search"
@@ -176,23 +195,15 @@ export default function HomeTab() {
           </Pressable>
         ) : null}
       </View>
-      <MotionPressable
-        accessibilityRole="button"
-        accessibilityLabel={
-          mode === "dark" ? "Switch to light mode" : "Switch to dark mode"
-        }
-        onPress={toggle}
-        contentStyle={styles.modeButton}
-      >
-        <Animated.View key={mode} entering={selection}>
-          <Feather
-            name={mode === "dark" ? "sun" : "moon"}
-            color={palette.primary}
-            size={21}
-            aria-hidden
-          />
-        </Animated.View>
-      </MotionPressable>
+      <DietOptions
+        compact
+        value={diet}
+        onChange={(next) => {
+          setDiet(next);
+          setPureOnly(false);
+          list.current?.scrollToOffset({ offset: 0, animated: !reduceMotion });
+        }}
+      />
     </View>
   );
 
@@ -221,7 +232,7 @@ export default function HomeTab() {
           }
           ListHeaderComponent={
             <View>
-              {!query ? (
+              {!query && !diet ? (
                 <View
                   style={[
                     styles.hero,
@@ -335,6 +346,23 @@ export default function HomeTab() {
                 </View>
               </View>
 
+              {diet === "veg" && (
+                <MotionPressable
+                  accessibilityRole="checkbox"
+                  aria-checked={pureOnly}
+                  accessibilityLabel="Pure veg canteens only"
+                  onPress={() => setPureOnly(!pureOnly)}
+                  contentStyle={styles.pureToggle}
+                >
+                  <Feather
+                    name={pureOnly ? "check-square" : "square"}
+                    color={palette.primary}
+                    size={19}
+                    aria-hidden
+                  />
+                  <Text style={styles.cardMeta}>Pure veg canteens only</Text>
+                </MotionPressable>
+              )}
               <View style={styles.sectionHeader}>
                 <Text accessibilityRole="header" style={styles.sectionTitle}>
                   Campus canteens
@@ -391,7 +419,11 @@ export default function HomeTab() {
               <BrowseFeedback
                 icon="search"
                 title="No matches found"
-                copy="Try a different dish, canteen name, or category."
+                copy={
+                  diet
+                    ? "Only available dishes with a confirmed label are shown. Try clearing your filters."
+                    : "Try a different dish, canteen name, or category."
+                }
                 action="Clear filters"
                 onAction={resetFilters}
               />
@@ -410,6 +442,7 @@ export default function HomeTab() {
                     params: {
                       id: item.canteen.id,
                       dish: item.menuQuery,
+                      diet: diet ?? "",
                       category,
                     },
                   })
@@ -537,13 +570,20 @@ function CanteenCard({
   const status = hasDishes ? "Taking orders" : "No dishes available";
   const description = dishes
     .slice(0, 3)
-    .map(({ name }) => name)
+    .map(({ name, diet }) => name + ", " + dietLabel(diet))
     .join(" · ");
 
   return (
     <MotionPressable
       accessibilityRole="button"
-      accessibilityLabel={canteen.name + ", " + status}
+      accessibilityLabel={[
+        canteen.name,
+        canteen.pureVeg ? "Pure veg" : "",
+        status,
+        description,
+      ]
+        .filter(Boolean)
+        .join(", ")}
       onPress={onPress}
       style={({ pressed }) => [styles.cardWrap, pressed && styles.pressed]}
       contentStyle={styles.card}
@@ -559,6 +599,7 @@ function CanteenCard({
         </View>
         <View style={styles.cardCopy}>
           <Text style={styles.cardTitle}>{canteen.name}</Text>
+          {canteen.pureVeg && <DietTag value="veg" pure />}
           <Text
             style={[
               styles.availability,
@@ -579,9 +620,16 @@ function CanteenCard({
       </View>
       {hasDishes ? (
         <>
-          <Text numberOfLines={2} style={styles.cardPreview}>
-            {description}
-          </Text>
+          <View style={styles.previews}>
+            {dishes.slice(0, 3).map((dish) => (
+              <View key={dish.id} style={styles.previewItem}>
+                <DietTag value={dish.diet} iconOnly />
+                <Text numberOfLines={1} style={styles.cardPreview}>
+                  {dish.name}
+                </Text>
+              </View>
+            ))}
+          </View>
           <View style={styles.cardFooter}>
             <Text style={styles.cardMeta}>
               {dishes.length} {dishes.length === 1 ? "dish" : "dishes"}
@@ -633,7 +681,12 @@ const useStyles = createThemedStyles(({ palette }) =>
       fontSize: 12,
       fontWeight: "600",
     },
-    cardPreview: { color: palette.muted, fontSize: 13, lineHeight: 19 },
+    cardPreview: {
+      flexShrink: 1,
+      color: palette.muted,
+      fontSize: 13,
+      lineHeight: 19,
+    },
     cardPrice: {
       color: palette.primary,
       fontSize: 13,
@@ -831,15 +884,20 @@ const useStyles = createThemedStyles(({ palette }) =>
     },
     searchFocused: { borderColor: palette.primary },
     inlineSearch: { flex: 1, maxWidth: 550, paddingTop: 0, paddingBottom: 0 },
-    modeButton: {
-      width: 50,
-      height: 50,
+    stackedSearch: { flexDirection: "column", alignItems: "stretch" },
+    pureToggle: {
+      flexDirection: "row",
+      minHeight: 48,
       alignItems: "center",
-      justifyContent: "center",
-      borderRadius: radius.circle,
-      backgroundColor: palette.surface,
-      borderWidth: 1,
-      borderColor: palette.line,
+      gap: 8,
+      alignSelf: "flex-start",
+    },
+    previews: { flexDirection: "row", flexWrap: "wrap", gap: 9 },
+    previewItem: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      maxWidth: "100%",
     },
     searchFrame: {
       flexDirection: "row",

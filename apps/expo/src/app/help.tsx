@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useNavigation, useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 
@@ -19,6 +19,7 @@ import { askBao } from "~/utils/bao-help";
 export default function HelpScreen() {
   const { styles, colors } = useStyles();
   const router = useRouter();
+  const navigation = useNavigation();
   const { bottom } = useSafeAreaInsets();
   const list = useRef<ScrollView>(null);
   const [draft, setDraft] = useState("");
@@ -36,9 +37,25 @@ export default function HelpScreen() {
     if (!question) return;
     const id = ++next.current;
     const answer = askBao(question, menu.data);
-    setTurns((prev) => [...prev.slice(-29), { question, answer, id }]);
+    const pending = answer.handoff && !menu.data && menu.isFetching;
+    const initial = pending ? { text: "Checking available menus…" } : answer;
+    setTurns((prev) => [...prev.slice(-29), { question, answer: initial, id }]);
     if (value === draft) setDraft("");
-    if (!menu.data) void menu.refetch();
+    function handOff() {
+      if (navigation.isFocused() && next.current === id)
+        router.push("/support?tab=faq&from=bao" as never);
+    }
+    if (pending) {
+      void menu.refetch({ cancelRefetch: false }).then((result) => {
+        const resolved = askBao(question, result.data);
+        setTurns((prev) =>
+          prev.map((turn) =>
+            turn.id === id ? { ...turn, answer: resolved } : turn,
+          ),
+        );
+        if (resolved.handoff) handOff();
+      });
+    } else if (answer.handoff) handOff();
   }
   function link(
     label: string,

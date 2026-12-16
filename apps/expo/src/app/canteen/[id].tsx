@@ -19,6 +19,7 @@ import {
   CartStepper,
   MotionValue,
 } from "~/components/app/cart-motion";
+import { DietOptions, DietTag, parseDiet } from "~/components/app/Diet";
 import {
   foodCategories,
   isFoodCategory,
@@ -53,7 +54,13 @@ export default function CanteenDetailScreen() {
     id,
     dish,
     category: selectedCategory,
-  } = useLocalSearchParams<{ id: string; dish?: string; category?: string }>();
+    diet: dietParam,
+  } = useLocalSearchParams<{
+    id: string;
+    dish?: string;
+    diet?: string;
+    category?: string;
+  }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
@@ -77,18 +84,21 @@ export default function CanteenDetailScreen() {
       ? selectedCategory
       : "all";
   const query = dish?.trim().toLowerCase() ?? "";
-  const filtered = category !== "all" || query !== "";
+  const diet = parseDiet(dietParam);
+  const searched = category !== "all" || query !== "";
+  const filtered = searched || !!diet;
   const visibleItems = (menuQuery.data ?? []).filter(
     (item) =>
       !filtered ||
       (item.isAvailable &&
+        (!diet || item.diet === diet) &&
         (category === "all" ||
           foodCategories[category].matches.test(item.name)) &&
         item.name.toLowerCase().includes(query)),
   );
 
   function clearFilters() {
-    router.setParams({ dish: "", category: "all" });
+    router.setParams({ dish: "", category: "all", diet: "" });
   }
 
   function addDish(item: MenuItem, name: string) {
@@ -188,7 +198,13 @@ export default function CanteenDetailScreen() {
                     </Text>
                   ) : null}
                 </View>
-                {filtered ? (
+                <View style={styles.dietRow}>
+                  <DietOptions
+                    value={diet}
+                    onChange={(next) => router.setParams({ diet: next ?? "" })}
+                  />
+                </View>
+                {searched ? (
                   <MotionPressable
                     accessibilityRole="button"
                     accessibilityLabel="Clear menu filters"
@@ -228,7 +244,13 @@ export default function CanteenDetailScreen() {
                 <MenuFeedback
                   icon="search"
                   title="No matching dishes"
-                  copy="Clear the filter to see the full canteen menu."
+                  copy={
+                    diet
+                      ? "Only available dishes with a confirmed label are shown."
+                      : "Clear the filter to see the full canteen menu."
+                  }
+                  action="Show full menu"
+                  onAction={clearFilters}
                 />
               ) : (
                 <MenuFeedback
@@ -359,6 +381,7 @@ function DishRow({
       ]}
     >
       <View style={styles.dishCopy}>
+        <DietTag value={item.diet} />
         <Text style={styles.dishName}>{item.name}</Text>
         <Text style={styles.dishPrice}>{formatCurrency(item.price)}</Text>
         {!item.isAvailable ? (
@@ -678,6 +701,7 @@ const useStyles = createThemedStyles(({ palette }) =>
       fontSize: 13,
       fontWeight: "700",
     },
+    dietRow: { marginBottom: 14 },
     filterWrap: { alignSelf: "flex-start", marginBottom: 12, maxWidth: "100%" },
     header: {
       alignItems: "center",
