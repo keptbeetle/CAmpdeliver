@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import {
   Image,
   Keyboard,
@@ -9,9 +9,6 @@ import {
 import Animated, {
   cancelAnimation,
   Easing,
-  FadeInDown,
-  FadeOut,
-  ReduceMotion,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -21,35 +18,25 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { useFocusEffect, useRouter } from "expo-router";
-import { Feather } from "@expo/vector-icons";
 
-import { authStorage } from "~/platform/auth-storage";
 import { createThemedStyles } from "~/providers/AppearanceProvider";
 import { useAuthSession } from "~/providers/AuthSessionProvider";
 import bao from "../../../assets/brand/bao.png";
 import { MotionPressable } from "./MotionPressable";
 import { radius } from "./theme";
-import { Text } from "./Typography";
 
-const seen = new Set<string>();
-export function BaoLauncher({
-  welcome = false,
-  hidden = false,
-}: {
-  welcome?: boolean;
-  hidden?: boolean;
-}) {
+export function BaoLauncher({ hidden = false }: { hidden?: boolean }) {
   const { session } = useAuthSession();
   const userId = session?.user.id;
   const router = useRouter();
-  const { styles, colors } = useStyles();
+  const { styles } = useStyles();
   const { height } = useWindowDimensions();
-  const [invite, setInvite] = useState(false);
+
   const [typing, setTyping] = useState(false);
   const reduced = useReducedMotion();
   const blink = useSharedValue(0);
   const float = useSharedValue(0);
-  const dismissed = useRef(false);
+
   const visible = !!userId && !typing && !hidden && height > 440;
   useFocusEffect(
     useCallback(() => {
@@ -65,36 +52,6 @@ export function BaoLauncher({
         hide.remove();
       };
     }, []),
-  );
-  useFocusEffect(
-    useCallback(() => {
-      if (
-        !welcome ||
-        !userId ||
-        !visible ||
-        seen.has(userId) ||
-        dismissed.current
-      )
-        return;
-      let active = true;
-      let timeout: ReturnType<typeof setTimeout> | undefined;
-      const key = "campdeliver.bao.intro.v1." + userId;
-      void authStorage
-        .getItem(key)
-        .catch(() => null)
-        .then((value) => {
-          if (!active || value || dismissed.current) return;
-          seen.add(userId);
-          setInvite(true);
-          void authStorage.setItem(key, "1").catch(() => undefined);
-          timeout = setTimeout(() => setInvite(false), 8500);
-        });
-      return () => {
-        active = false;
-        clearTimeout(timeout);
-        setInvite(false);
-      };
-    }, [userId, welcome, visible]),
   );
   useFocusEffect(
     useCallback(() => {
@@ -137,38 +94,10 @@ export function BaoLauncher({
   }));
   if (!visible) return null;
   function open() {
-    dismissed.current = true;
-    setInvite(false);
     router.push("/help" as never);
   }
   return (
     <View pointerEvents="box-none" style={styles.position}>
-      {invite && (
-        <Animated.View
-          entering={FadeInDown.duration(280).reduceMotion(ReduceMotion.System)}
-          exiting={FadeOut.duration(130).reduceMotion(ReduceMotion.System)}
-          style={styles.cloud}
-        >
-          <MotionPressable
-            accessibilityRole="button"
-            accessibilityLabel="Chat with Bao"
-            onPress={open}
-            style={styles.copy}
-          >
-            <Text style={styles.name}>Hi, I’m Bao!</Text>
-            <Text style={styles.invite}>Chat with me</Text>
-          </MotionPressable>
-          <MotionPressable
-            accessibilityRole="button"
-            accessibilityLabel="Dismiss introduction"
-            contentStyle={styles.close}
-            onPress={() => setInvite(false)}
-          >
-            <Feather name="x" size={16} color={colors.muted} aria-hidden />
-          </MotionPressable>
-          <View pointerEvents="none" style={styles.tail} />
-        </Animated.View>
-      )}
       <MotionPressable
         accessibilityRole="button"
         accessibilityLabel="Ask Bao"
@@ -231,45 +160,6 @@ const useStyles = createThemedStyles(({ colors }) =>
       borderTopWidth: 1.6,
       borderColor: "#223444",
       borderRadius: 4,
-    },
-    cloud: {
-      backgroundColor: colors.panel,
-      flexDirection: "row",
-      alignItems: "center",
-      borderRadius: radius.xl,
-      borderWidth: 1,
-      borderColor: colors.border,
-      shadowColor: colors.night,
-      shadowOffset: { width: 0, height: 5 },
-      shadowOpacity: 0.12,
-      shadowRadius: 9,
-      elevation: 4,
-    },
-    copy: {
-      paddingVertical: 12,
-      paddingLeft: 17,
-      flexShrink: 1,
-      minHeight: 48,
-    },
-    name: { fontSize: 14, fontWeight: "800", color: colors.text },
-    invite: { fontSize: 13, fontWeight: "700", color: colors.primary },
-    close: {
-      width: 48,
-      height: 48,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    tail: {
-      position: "absolute",
-      right: 26,
-      bottom: -6,
-      width: 12,
-      height: 12,
-      transform: [{ rotate: "45deg" }],
-      backgroundColor: colors.panel,
-      borderBottomWidth: 1,
-      borderRightWidth: 1,
-      borderColor: colors.border,
     },
   }),
 );

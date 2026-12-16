@@ -7,7 +7,9 @@ import { apiClient } from "./api-client";
 
 export const queryClient = new QueryClient({
   defaultOptions: {
+    mutations: { networkMode: "always", retry: false },
     queries: {
+      networkMode: "always",
       refetchOnReconnect: true,
       refetchOnWindowFocus: true,
       retry: 2,

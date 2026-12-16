@@ -6,6 +6,8 @@ import { Feather } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 
 import type { Answer } from "~/utils/bao-help";
+import type { Tour } from "~/utils/bao-tour";
+import { BaoGuide } from "~/components/app/BaoGuide";
 import { BaoThumbnail, DeliveryArt } from "~/components/app/DeliveryArt";
 import { HelpFrame } from "~/components/app/HelpFrame";
 import { MotionPressable } from "~/components/app/MotionPressable";
@@ -22,6 +24,7 @@ export default function HelpScreen() {
   const navigation = useNavigation();
   const { bottom } = useSafeAreaInsets();
   const list = useRef<ScrollView>(null);
+  const [tour, setTour] = useState<Tour | null>(null);
   const [draft, setDraft] = useState("");
   const [turns, setTurns] = useState<
     { question: string; answer: Answer; id: number }[]
@@ -98,6 +101,25 @@ export default function HelpScreen() {
           </Text>
         </MotionView>
         <View style={styles.links}>
+          {tour && <BaoGuide tour={tour} close={() => setTour(null)} />}
+          {(["welcome", "buyer", "deliverer"] as const).map((topic, index) => (
+            <MotionPressable
+              key={topic}
+              accessibilityRole="button"
+              onPress={() => setTour(topic)}
+              contentStyle={styles.link}
+            >
+              <Feather
+                name="play-circle"
+                size={17}
+                color={colors.primary}
+                aria-hidden
+              />
+              <Text style={styles.linkText}>
+                {["Campus tour", "Ordering guide", "Delivery guide"][index]}
+              </Text>
+            </MotionPressable>
+          ))}
           {link("Find food", "search")}
           {link("FAQs", "help-circle")}
           {link("Track my order", "package", "/history_tab")}

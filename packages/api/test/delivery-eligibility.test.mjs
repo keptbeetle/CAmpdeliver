@@ -7,6 +7,8 @@ import {
   classifyDeliveryQuestAlert,
   distanceMetres,
   isDeliveryQuestEligible,
+  landmarkLabel,
+  watchesPickup,
 } from "../src/services/delivery-eligibility.ts";
 
 test("distanceMetres returns zero for identical coordinates", () => {
@@ -199,4 +201,36 @@ test("invalid campus fixes never count as an inside or outside result", () => {
   assert.equal(campusCoverage(23, 181), "uncertain");
   assert.equal(campusCoverage(23, 80, -1), "uncertain");
   assert.equal(campusCoverage(23, 80, NaN), "uncertain");
+});
+
+test("home, checkout and quest use the nearest valid landmark and its radius", () => {
+  const places = [
+    {
+      ...campus,
+      latitude: campus.latitude + 0.003,
+      name: "Library",
+      radius: 50,
+    },
+    { ...campus, name: "Nescafe", radius: 25 },
+  ];
+  assert.equal(landmarkLabel(campus, places), "Nescafe");
+  assert.equal(
+    landmarkLabel({ ...campus, latitude: campus.latitude + 0.0005 }, places),
+    "Near Nescafe",
+  );
+  assert.equal(landmarkLabel(places[0], places), "Library");
+  assert.equal(landmarkLabel(campus, []), null);
+  assert.equal(
+    landmarkLabel(campus, [
+      { ...places[1], latitude: NaN },
+      { ...places[0], name: " " },
+    ]),
+    null,
+  );
+});
+test("saved watches exclude other canteens even with overlapping pickup areas", () => {
+  assert.equal(watchesPickup([], "hexagon"), true);
+  assert.equal(watchesPickup(["amul"], "hexagon"), false);
+  assert.equal(watchesPickup(["amul"], "amul"), true);
+  assert.equal(watchesPickup([], null), false);
 });

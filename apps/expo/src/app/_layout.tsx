@@ -1,3 +1,4 @@
+import { useCallback, useState } from "react";
 import { Platform, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -6,7 +7,9 @@ import { Stack } from "expo-router";
 import { QueryClientProvider } from "@tanstack/react-query";
 
 import { AppDialogHost } from "~/components/app/AppDialogHost";
+import { BaoLaunch } from "~/components/app/BaoLaunch";
 import { BaoPalette } from "~/components/app/BaoPalette";
+import { ConnectionNotice } from "~/components/app/ConnectionNotice";
 import { layout } from "~/components/app/theme";
 import { fonts } from "~/components/app/Typography";
 import { LoadingState } from "~/components/app/ui";
@@ -86,6 +89,7 @@ function RootNavigator() {
       </Stack>
       {session && !isLoading && (
         <>
+          <ConnectionNotice />
           <GlobalTracker />
           <PushNotificationManager />
         </>
@@ -104,6 +108,8 @@ export default function RootLayout() {
 }
 function AppContent({ fontsReady }: { fontsReady: boolean }) {
   const { colors } = useAppTheme();
+  const [launched, setLaunched] = useState(false);
+  const finish = useCallback(() => setLaunched(true), []);
   if (!fontsReady)
     return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
   return (
@@ -112,7 +118,7 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
         <CartProvider>
           <SafeAreaProvider>
             <BaoPalette />
-            <RootNavigator />
+            {launched ? <RootNavigator /> : <BaoLaunch finish={finish} />}
             <AppDialogHost />
           </SafeAreaProvider>
         </CartProvider>

@@ -19,12 +19,12 @@ const sections = [
   ],
   [
     "Location and campus eligibility",
-    "At registration, your device can check whether you are within the IIITDMJ service area. This optional check takes place on your device. You may register without sharing your location. At checkout, CampDeliver uses location to confirm eligibility and records the delivery point, including its coordinates and any directions you provide. Delivery is limited to a 1 km radius around the campus map centre.",
+    "At registration, your device can check whether you are within the IIITDMJ service area. This optional check takes place on your device. You may register without sharing your location. With permission, the home screen uses your location to display a nearby landmark. At checkout, CampDeliver checks your current location or the point you select on the map and records the delivery point, including its coordinates and any directions you provide. Delivery is limited to a 1 km radius around the campus map centre.",
   ],
   [
     "Quests and background location",
     "CampDeliver uses your position to identify nearby pickups and check whether you may accept a quest. When delivery alerts are enabled, the service can store your most recent availability coordinates and the time of the update.",
-    "If you enable nearby alerts and grant the required permissions, Android can continue checking proximity to selected canteens while the app is in the background. You can turn off delivery alerts in Quests or withdraw location access in your device settings. This may prevent nearby alerts, quest acceptance or checkout.",
+    "If you enable nearby alerts and grant the required permissions, Android can continue checking proximity to selected canteens while the app is in the background. You can turn off delivery alerts in Quests or withdraw location access in your device settings. This may prevent nearby alerts, quest acceptance or automatic location detection at checkout.",
   ],
   [
     "Delivery tracking and contact",

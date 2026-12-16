@@ -8,10 +8,11 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Redirect, Tabs } from "expo-router";
+import { Redirect, Tabs, usePathname } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 
+import { FirstGuide } from "~/components/app/BaoGuide";
 import { radius } from "~/components/app/theme";
 import { LoadingState } from "~/components/app/ui";
 import { DeliveryPresenceManager } from "~/components/DeliveryPresenceManager";
@@ -24,6 +25,7 @@ export default function TabsLayout() {
   const { styles, colors } = useStyles();
 
   const { isLoading: loading, session } = useAuthSession();
+  const path = usePathname();
   const insets = useSafeAreaInsets();
   const profileState = useQuery({
     ...trpc.auth.hasProfile.queryOptions(),
@@ -52,7 +54,15 @@ export default function TabsLayout() {
 
   return (
     <>
-      <PermissionOnboardingManager />
+      {path === "/" && (
+        <FirstGuide
+          key={session.user.id}
+          userId={session.user.id}
+          tour="welcome"
+        >
+          <PermissionOnboardingManager />
+        </FirstGuide>
+      )}
       <DeliveryPresenceManager />
       <Tabs
         screenOptions={{

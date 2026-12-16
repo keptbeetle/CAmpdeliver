@@ -160,14 +160,14 @@ test("restoring consent in background cannot start a forbidden foreground servic
   assert.equal(f.starts.length, 0);
 });
 
-test("foreground restoration reapplies a persisted task to recover its visible service", async () => {
+test("foreground transitions do not repost the Android location notice", async () => {
   const f = fixture();
   await f.enable();
   await f.api.syncQuestPresence("user-a", true);
-  assert.equal(f.starts.length, 2);
+  assert.equal(f.starts.length, 1);
   f.appState.currentState = "background";
   assert.equal(await f.api.syncQuestPresence("user-a", true), true);
-  assert.equal(f.starts.length, 2);
+  assert.equal(f.starts.length, 1);
 });
 
 test("same-user UI restore preserves native monitoring; logout revokes it", async () => {
@@ -267,4 +267,16 @@ test("opting out while registration is in flight wins over the pending start", a
   await Promise.all([enabling, disabling]);
   assert.equal(f.started(), false);
   assert.equal(await f.api.hasQuestLocationConsent("user-a"), false);
+});
+
+test("only the initial service start explains alerts, even after opt out and restart", async () => {
+  const f = fixture();
+  await f.enable();
+  await f.api.setQuestLocationConsent("user-a", false);
+  await f.enable();
+  assert.equal(f.starts.length, 2);
+  assert.equal(
+    f.starts[1].foregroundService.notificationTitle,
+    "Nearby quests",
+  );
 });

@@ -5,6 +5,7 @@ import type { AppRouter } from "@acme/api";
 
 import { getAuthAccessToken } from "./auth";
 import { getBaseUrl } from "./base-url";
+import { apiFetch } from "./network";
 
 // The same authenticated transport is available to mounted screens and headless tasks.
 export const apiClient = createTRPCClient<AppRouter>({
@@ -17,6 +18,7 @@ export const apiClient = createTRPCClient<AppRouter>({
       colorMode: "ansi",
     }),
     httpBatchLink({
+      fetch: apiFetch,
       transformer: superjson,
       url: `${getBaseUrl()}/api/trpc`,
       async headers() {

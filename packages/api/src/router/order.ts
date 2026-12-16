@@ -32,6 +32,8 @@ import {
   campusCoverage,
   classifyDeliveryQuestAlert,
   distanceMetres,
+  landmarkLabel,
+  watchesPickup,
 } from "../services/delivery-eligibility";
 import { expireStaleOrders } from "../services/order-expiry";
 import {
@@ -170,6 +172,7 @@ async function readLegacyOrders(database: typeof db, userId: string) {
 
   return rows.map((order) => ({
     ...order,
+    delivererName: null,
     items: normalizeLegacyItems(order.items),
     platformFee: 0,
     paymentModel: "LEGACY" as const,
@@ -207,6 +210,7 @@ export const orderRouter = {
     const rows = await ctx.db
       .select({
         order: orders,
+        delivererName: profiles.name,
         paymentId: orderPayments.id,
         paymentMethod: orderPayments.method,
         paymentStatus: orderPayments.status,
@@ -217,6 +221,7 @@ export const orderRouter = {
         paymentRejectionReason: orderPayments.rejectionReason,
       })
       .from(orders)
+      .leftJoin(profiles, eq(profiles.id, orders.delivererId))
       .leftJoin(orderPayments, eq(orderPayments.orderId, orders.id))
       .where(
         or(
@@ -242,6 +247,7 @@ export const orderRouter = {
         );
       return {
         ...row.order,
+        delivererName: isBuyer ? row.delivererName : null,
         // The handover code is withheld until the buyer is at the actual
         // handover stage and payment is verified. A deliverer never receives it
         // through the API and must obtain it in person from the buyer.
@@ -288,69 +294,76 @@ export const orderRouter = {
       const latitude = input.latitude;
       const longitude = input.longitude;
 
-      const ordersList = await ctx.db
-        .select()
-        .from(orders)
-        .where(
-          and(
-            eq(orders.status, "BROADCASTED"),
-            eq(orders.paymentModel, "DIRECT_PAY_ON_DELIVERY"),
-            ne(orders.buyerId, ctx.user.id),
-          ),
-        )
-        .orderBy(desc(orders.createdAt))
-        .limit(50);
-
-      const allCanteens = await ctx.db.query.canteens.findMany({
-        columns: { id: true, radius: true },
-      });
-      const canteenRadiusMap = new Map(
-        allCanteens.map((canteen) => [canteen.id, canteen.radius]),
-      );
-      const allLandmarks = await ctx.db.query.landmarks.findMany({
-        where: eq(landmarks.isActive, true),
-      });
-
+      const watched = ctx.profile.deliveryCanteenIds;
+      const [ordersList, allLandmarks] = await Promise.all([
+        ctx.db
+          .select({
+            id: orders.id,
+            canteenId: canteens.id,
+            canteenName: orders.canteenName,
+            latitude: orders.canteenLatitude,
+            longitude: orders.canteenLongitude,
+            radius: canteens.radius,
+            deliveryLatitude: orders.deliveryLatitude,
+            deliveryLongitude: orders.deliveryLongitude,
+            items: orders.items,
+            foodPrice: orders.foodPrice,
+            deliveryFee: orders.deliveryFee,
+            paymentModel: orders.paymentModel,
+            createdAt: orders.createdAt,
+            expiresAt: orders.stateExpiresAt,
+          })
+          .from(orders)
+          .innerJoin(canteens, eq(orders.canteenId, canteens.id))
+          .where(
+            and(
+              eq(orders.status, "BROADCASTED"),
+              eq(orders.paymentModel, "DIRECT_PAY_ON_DELIVERY"),
+              ne(orders.buyerId, ctx.user.id),
+              eq(canteens.isActive, true),
+              gt(orders.stateExpiresAt, new Date()),
+              watched.length ? inArray(canteens.id, watched) : undefined,
+            ),
+          )
+          .orderBy(desc(orders.createdAt)),
+        ctx.db.query.landmarks.findMany({
+          where: eq(landmarks.isActive, true),
+          orderBy: (table, { asc }) => [asc(table.name)],
+        }),
+      ]);
+      const serverNowMs = Date.now();
       return ordersList
-        .filter((order) => {
-          const pickupRadius =
-            (order.canteenId
-              ? canteenRadiusMap.get(order.canteenId)
-              : undefined) ?? 150;
-          return (
+        .filter(
+          (order) =>
+            (order.expiresAt?.getTime() ?? 0) > serverNowMs &&
             distanceMetres(
               latitude,
               longitude,
-              order.canteenLatitude,
-              order.canteenLongitude,
-            ) <= pickupRadius
-          );
-        })
+              order.latitude,
+              order.longitude,
+            ) <= order.radius,
+        )
+        .slice(0, 50)
         .map((order) => {
-          let nearestLandmarkName: string | null = null;
-          let nearestDistance = Number.POSITIVE_INFINITY;
-          for (const landmark of allLandmarks) {
-            const distance = distanceMetres(
-              order.deliveryLatitude,
-              order.deliveryLongitude,
-              landmark.latitude,
-              landmark.longitude,
-            );
-            if (distance < nearestDistance) {
-              nearestDistance = distance;
-              nearestLandmarkName =
-                distance <= landmark.radius
-                  ? landmark.name
-                  : `near ${landmark.name}`;
-            }
-          }
-
+          const nearestLandmarkName = landmarkLabel(
+            {
+              latitude: order.deliveryLatitude,
+              longitude: order.deliveryLongitude,
+            },
+            allLandmarks,
+          );
           return {
             id: order.id,
             canteenId: order.canteenId,
             canteenName: order.canteenName,
             deliveryLocationName: nearestLandmarkName ?? "Campus drop-off",
             nearestLandmarkName,
+            items: order.items.map(({ name, quantity }) => ({
+              name,
+              quantity,
+            })),
+            expiresAtMs: order.expiresAt?.getTime() ?? 0,
+            serverNowMs,
             foodPrice: order.foodPrice,
             deliveryFee: order.deliveryFee,
             totalDue: order.foodPrice + order.deliveryFee,
@@ -779,14 +792,35 @@ export const orderRouter = {
           });
         }
 
+        if (
+          !watchesPickup(
+            ctx.profile.deliveryCanteenIds,
+            candidateOrder.canteenId,
+          )
+        ) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "This canteen is outside your watch list. Refresh Quests.",
+          });
+        }
         const [canteenConfig] = candidateOrder.canteenId
           ? await tx
               .select({ radius: canteens.radius })
               .from(canteens)
-              .where(eq(canteens.id, candidateOrder.canteenId))
+              .where(
+                and(
+                  eq(canteens.id, candidateOrder.canteenId),
+                  eq(canteens.isActive, true),
+                ),
+              )
               .limit(1)
           : [];
-        const pickupRadius = canteenConfig?.radius ?? 150;
+        if (!canteenConfig)
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "This pickup point is unavailable.",
+          });
+        const pickupRadius = canteenConfig.radius;
         if (
           distanceMetres(
             input.latitude,

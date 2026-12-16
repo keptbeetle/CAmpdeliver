@@ -78,6 +78,13 @@ export const locationService: LocationService = {
         },
         (location) => {
           if (settled) return;
+          if (
+            options?.requireFreshFix &&
+            (!Number.isFinite(location.timestamp) ||
+              Date.now() - location.timestamp > 10_000 ||
+              location.timestamp > Date.now() + 1000)
+          )
+            return;
           finish();
           resolve({
             latitude: location.coords.latitude,

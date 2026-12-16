@@ -11,6 +11,8 @@ import {
   Marker,
 } from "@maplibre/maplibre-react-native";
 
+import { campus } from "@acme/api/delivery-eligibility";
+
 import { radius, shadow } from "~/components/app/theme";
 import { Text } from "~/components/app/Typography";
 import { createThemedStyles } from "~/providers/AppearanceProvider";
@@ -33,7 +35,8 @@ export interface AdminLocationPickerProps {
   latitude: number;
   longitude: number;
   radiusMeters: number;
-  kind: "canteen" | "landmark";
+  kind: "canteen" | "landmark" | "dropoff";
+  hidePin?: boolean;
   onLocationChange: (latitude: number, longitude: number) => void;
 }
 
@@ -83,7 +86,11 @@ function PickerPin({ kind }: { kind: AdminLocationPickerProps["kind"] }) {
     <View
       accessible
       accessibilityLabel={
-        canteen ? "Canteen map marker" : "Landmark map marker"
+        canteen
+          ? "Canteen map marker"
+          : kind === "dropoff"
+            ? "Drop-off pin"
+            : "Landmark map marker"
       }
       style={styles.markerWrap}
     >
@@ -107,10 +114,12 @@ export function AdminLocationPicker({
   longitude,
   radiusMeters,
   kind,
+  hidePin,
   onLocationChange,
 }: AdminLocationPickerProps) {
   const { colors, styles } = useStyles();
 
+  const delivery = kind === "dropoff";
   const [locating, setLocating] = useState(false);
   const cameraRef = useRef<CameraRef>(null);
   const coordinate = useMemo<LngLat>(
@@ -121,17 +130,17 @@ export function AdminLocationPicker({
   const mapPlacedCoordinateRef = useRef<LngLat | null>(null);
   const initialViewState = useRef({
     center: coordinate,
-    zoom: DEFAULT_ZOOM,
+    zoom: delivery ? 13.8 : DEFAULT_ZOOM,
     pitch: 10,
   }).current;
   const geofence = useMemo(
     () =>
       radiusPolygon(
-        latitude,
-        longitude,
+        delivery ? campus.latitude : latitude,
+        delivery ? campus.longitude : longitude,
         Number.isFinite(radiusMeters) && radiusMeters > 0 ? radiusMeters : 1,
       ),
-    [latitude, longitude, radiusMeters],
+    [delivery, latitude, longitude, radiusMeters],
   );
 
   useEffect(() => {
@@ -192,7 +201,7 @@ export function AdminLocationPicker({
     }
   };
 
-  const toneColor = kind === "canteen" ? colors.primary : colors.accent;
+  const toneColor = kind !== "landmark" ? colors.primary : colors.accent;
 
   return (
     <View style={styles.container}>
@@ -247,14 +256,16 @@ export function AdminLocationPicker({
           />
         </GeoJSONSource>
 
-        <Marker
-          id="admin-location-marker"
-          lngLat={coordinate}
-          anchor="bottom"
-          offset={[0, -2]}
-        >
-          <PickerPin kind={kind} />
-        </Marker>
+        {!hidePin && (
+          <Marker
+            id="admin-location-marker"
+            lngLat={coordinate}
+            anchor="bottom"
+            offset={[0, -2]}
+          >
+            <PickerPin kind={kind} />
+          </Marker>
+        )}
       </Map>
 
       <View pointerEvents="none" style={styles.hintPill}>
@@ -266,7 +277,9 @@ export function AdminLocationPicker({
 
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Center map on placed marker"
+        accessibilityLabel={
+          delivery ? "Center campus map" : "Center map on placed marker"
+        }
         onPress={() =>
           cameraRef.current?.easeTo({
             center: coordinate,
@@ -276,29 +289,33 @@ export function AdminLocationPicker({
         style={({ pressed }) => [styles.focusButton, pressed && styles.pressed]}
       >
         <Feather name="crosshair" size={15} color={colors.primaryStrong} />
-        <Text style={styles.focusButtonText}>Center pin</Text>
-      </Pressable>
-
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Use current device location"
-        disabled={locating}
-        onPress={() => void locateDevice()}
-        style={({ pressed }) => [
-          styles.locationButton,
-          pressed && styles.pressed,
-          locating && styles.disabled,
-        ]}
-      >
-        {locating ? (
-          <ActivityIndicator color={colors.primaryStrong} size="small" />
-        ) : (
-          <Feather name="navigation" size={15} color={colors.primaryStrong} />
-        )}
-        <Text style={styles.locationButtonText}>
-          {locating ? "Locating…" : "Use my location"}
+        <Text style={styles.focusButtonText}>
+          {hidePin ? "Center map" : "Center pin"}
         </Text>
       </Pressable>
+
+      {!delivery && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Use current device location"
+          disabled={locating}
+          onPress={() => void locateDevice()}
+          style={({ pressed }) => [
+            styles.locationButton,
+            pressed && styles.pressed,
+            locating && styles.disabled,
+          ]}
+        >
+          {locating ? (
+            <ActivityIndicator color={colors.primaryStrong} size="small" />
+          ) : (
+            <Feather name="navigation" size={15} color={colors.primaryStrong} />
+          )}
+          <Text style={styles.locationButtonText}>
+            {locating ? "Locating…" : "Use my location"}
+          </Text>
+        </Pressable>
+      )}
     </View>
   );
 }

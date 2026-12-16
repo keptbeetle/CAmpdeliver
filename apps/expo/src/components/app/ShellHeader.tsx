@@ -23,6 +23,7 @@ import { reconcileQuestGeofenceIdentity } from "~/background/quest-geofence-task
 import { reconcileQuestPresenceIdentity } from "~/background/quest-presence-task";
 import { Text } from "~/components/app/Typography";
 import { useCart } from "~/components/cart/CartContext";
+import { useCampusPoint } from "~/hooks/use-campus-point";
 import {
   createThemedStyles,
   useAppearance,
@@ -56,6 +57,7 @@ export function ShellHeader({
 }: ShellHeaderProps) {
   const { colors, styles } = useStyles();
 
+  const { fix, labelFor, retry } = useCampusPoint(storefront, false);
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const router = useRouter();
@@ -130,7 +132,13 @@ export function ShellHeader({
                 {title}
               </Text>
               {storefront ? (
-                <View style={styles.campusLocation}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityHint="Check your current location again"
+                  hitSlop={8}
+                  onPress={retry}
+                  style={styles.campusLocation}
+                >
                   <Feather
                     name="map-pin"
                     size={12}
@@ -141,9 +149,17 @@ export function ShellHeader({
                     numberOfLines={2}
                     style={[styles.subtitle, styles.campusName]}
                   >
-                    {profile?.hostelName ?? "Campus delivery"}
+                    {!fix
+                      ? "Locating…"
+                      : fix.status === "inside"
+                        ? labelFor(fix.point)
+                        : fix.status === "outside"
+                          ? "Outside campus"
+                          : fix.status === "denied"
+                            ? "Campus delivery"
+                            : "Retry location"}
                   </Text>
-                </View>
+                </Pressable>
               ) : subtitle ? (
                 <Text numberOfLines={2} style={styles.subtitle}>
                   {subtitle}

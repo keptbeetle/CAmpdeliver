@@ -18,11 +18,12 @@ import {
   SafeAreaView,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, usePathname, useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { RouterOutputs } from "~/utils/api";
+import { FirstGuide } from "~/components/app/BaoGuide";
 import { MotionValue } from "~/components/app/cart-motion";
 import { OrderScene, useSceneWidth } from "~/components/app/DeliveryArt";
 import { MotionPressable } from "~/components/app/MotionPressable";
@@ -43,6 +44,7 @@ import {
 } from "~/components/app/ui";
 import { createThemedStyles } from "~/providers/AppearanceProvider";
 import { trpc } from "~/utils/api";
+import { orderGuide } from "~/utils/bao-tour";
 import { confirmAppAction, showAppAlert } from "~/utils/dialog";
 
 type Order = RouterOutputs["order"]["myOrders"][number];
@@ -90,6 +92,7 @@ function getMilestone(status: string) {
 export default function OrderStatusScreen() {
   const { styles, palette } = useStyles();
 
+  const path = usePathname();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -108,7 +111,7 @@ export default function OrderStatusScreen() {
     refetch,
   } = useQuery({
     ...trpc.order.myOrders.queryOptions(),
-    refetchInterval: 3000,
+    refetchInterval: path.endsWith("/status") ? 3000 : false,
   });
 
   const order = useMemo(
@@ -206,6 +209,7 @@ export default function OrderStatusScreen() {
 
   const isBuyer = order.buyerId === profile?.id;
   const isDeliverer = order.delivererId === profile?.id;
+  const tour = orderGuide(order.id, isBuyer, isDeliverer);
   const isDirectPod = order.paymentModel === "DIRECT_PAY_ON_DELIVERY";
   const databaseReady = paymentConfig?.databaseReady === true;
   const totalDue = order.foodPrice + order.deliveryFee;
@@ -345,6 +349,9 @@ export default function OrderStatusScreen() {
         role={isDeliverer ? "Deliverer" : isBuyer ? "Buyer" : undefined}
       />
 
+      {tour && profile && !isTerminal && path.endsWith("/status") && (
+        <FirstGuide key={profile.id + tour} userId={profile.id} tour={tour} />
+      )}
       <ScrollView
         contentContainerStyle={[
           styles.content,
@@ -929,6 +936,20 @@ function TrackingCard({
             accessibilityRole="header"
           />
         </View>
+        {!isDeliverer &&
+          order.delivererName?.trim() &&
+          !completed &&
+          !cancelled &&
+          !needsAttention && (
+            <Text
+              style={[
+                styles.statusCopy,
+                { fontWeight: "800", color: palette.primary },
+              ]}
+            >
+              {order.delivererName.trim()} will deliver your food.
+            </Text>
+          )}
         <Text style={styles.statusCopy}>{statusCopy(order, isDeliverer)}</Text>
       </View>
       <OrderScene status={order.status} />

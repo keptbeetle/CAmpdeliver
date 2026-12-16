@@ -1,10 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 
-import type {
-  AppCoordinates,
-  LocationSubscription,
-} from "~/platform/location.types";
+import type { LocationSubscription } from "~/platform/location.types";
 import { useOrderRealtime } from "~/hooks/use-order-realtime";
 import { locationService } from "~/platform/location";
 import { useAuthSession } from "~/providers/AuthSessionProvider";
@@ -46,14 +43,11 @@ export function GlobalTracker() {
   const orderId = activeOrder?.id;
 
   const { broadcastLocation } = useOrderRealtime(orderId ?? "");
-  const latestLocationRef = useRef<AppCoordinates | null>(null);
-
   useEffect(() => {
     if (!orderId || !hasSession) return;
 
-    latestLocationRef.current = null;
     let locationSubscription: LocationSubscription | null = null;
-    let intervalId: ReturnType<typeof setInterval> | undefined;
+
     const tracking = { cancelled: false };
 
     const startTracking = async () => {
@@ -64,9 +58,8 @@ export function GlobalTracker() {
         return;
 
       locationSubscription = await locationService.watchPosition(
-        { highAccuracy: true, timeInterval: 5000, distanceInterval: 10 },
+        { highAccuracy: true, timeInterval: 10_000, distanceInterval: 0 },
         (coordinates) => {
-          latestLocationRef.current = coordinates;
           void broadcastLocation(coordinates);
         },
       );
@@ -77,13 +70,6 @@ export function GlobalTracker() {
         locationSubscription.remove();
         return;
       }
-
-      intervalId = setInterval(() => {
-        const coordinates = latestLocationRef.current;
-        if (!coordinates) return;
-
-        void broadcastLocation(coordinates);
-      }, 5000);
     };
 
     void startTracking().catch((error) =>
@@ -93,7 +79,6 @@ export function GlobalTracker() {
     return () => {
       tracking.cancelled = true;
       locationSubscription?.remove();
-      if (intervalId) clearInterval(intervalId);
     };
   }, [broadcastLocation, hasSession, orderId]);
 

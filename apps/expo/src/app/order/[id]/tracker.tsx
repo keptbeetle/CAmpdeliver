@@ -12,7 +12,7 @@ import {
   SafeAreaView,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, usePathname, useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -125,6 +125,7 @@ function usableCoordinate(point: Coordinate | null): point is Coordinate {
 export default function OrderTrackerScreen() {
   const { styles, palette } = useStyles();
 
+  const path = usePathname();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -142,10 +143,14 @@ export default function OrderTrackerScreen() {
     data: orders,
     isLoading,
     isError,
+    dataUpdatedAt,
     refetch,
   } = useQuery({
     ...trpc.order.myOrders.queryOptions(),
-    refetchInterval: 3000,
+    refetchInterval: path.endsWith("/tracker") ? 10_000 : false,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
+    retry: 1,
   });
   const { data: activeCanteens } = useQuery(
     trpc.canteen.listActive.queryOptions(),
@@ -215,7 +220,11 @@ export default function OrderTrackerScreen() {
           longitude: order.delivererLongitude,
         }
       : null;
-  const startLoc = delivererLocation ?? storedDeliverer ?? canteenCoords;
+  const position =
+    delivererLocation && delivererLocation.receivedAt > dataUpdatedAt
+      ? delivererLocation
+      : storedDeliverer;
+  const startLoc = position ?? canteenCoords;
   const endLoc = deliveryCoords;
   const startLatitude = startLoc?.latitude;
   const startLongitude = startLoc?.longitude;
@@ -295,7 +304,7 @@ export default function OrderTrackerScreen() {
     );
   }
 
-  if (isError || !order || !canteenCoords || !deliveryCoords) {
+  if (!order || !canteenCoords || !deliveryCoords) {
     return (
       <SafeAreaView style={styles.root} edges={["top"]}>
         <MapHeader onBack={goBack} />
@@ -375,6 +384,28 @@ export default function OrderTrackerScreen() {
         }
       />
 
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 7,
+          paddingHorizontal: 18,
+          paddingBottom: 8,
+        }}
+      >
+        <Feather
+          name={isError ? "wifi-off" : "refresh-cw"}
+          size={13}
+          color={palette.primary}
+        />
+        <Text style={[styles.routeLoadingText, { flex: 1 }]}>
+          {isError
+            ? "Last known location · Retrying every 10 seconds"
+            : isAssigned && !position
+              ? "Waiting for location · Refreshes every 10 seconds"
+              : "Map refreshes automatically every 10 seconds"}
+        </Text>
+      </View>
       <View style={[styles.mapWrap, landscape && styles.landscapeLayout]}>
         <View style={styles.mapWrap}>
           <DeliveryMap
@@ -391,7 +422,9 @@ export default function OrderTrackerScreen() {
                 longitude: canteen.longitude,
               }))}
             delivery={{ ...deliveryCoords, name: order.deliveryLocationName }}
-            deliverer={usableCoordinate(startLoc) ? startLoc : null}
+            deliverer={
+              isAssigned && usableCoordinate(position) ? position : null
+            }
             route={routeCoordinates}
             showUserLocation={hasPermission && isDeliverer}
           />
@@ -439,6 +472,13 @@ export default function OrderTrackerScreen() {
             ) : null}
           </View>
 
+          {!isDeliverer &&
+            order.delivererName &&
+            !["PAYMENT_DUE", "FAILED", "CANCELLED"].includes(order.status) && (
+              <Text style={styles.routeLoadingText}>
+                {order.delivererName} will deliver your food.
+              </Text>
+            )}
           {paymentConfig?.databaseReady === false ? (
             <InlineNotice
               icon="database"
@@ -865,7 +905,7 @@ const useStyles = createThemedStyles(({ palette }) =>
     },
     routeLoadingText: {
       color: palette.primary,
-      fontSize: 10,
+      fontSize: 12,
       fontWeight: "800",
     },
     secondaryAction: {

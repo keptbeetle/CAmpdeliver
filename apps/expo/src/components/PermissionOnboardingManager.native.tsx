@@ -1,10 +1,8 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { Linking } from "react-native";
-import * as Location from "expo-location";
 import * as Notifications from "expo-notifications";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 
-import { ensureQuestNotificationTaskRegistered } from "~/background/quest-notification-task";
 import {
   ensureAndroidNotificationChannel,
   getAuthorizedExpoPushToken,
@@ -13,29 +11,20 @@ import { useAuthSession } from "~/providers/AuthSessionProvider";
 import { trpc } from "~/utils/api";
 import { confirmAppAction } from "~/utils/dialog";
 
+const prompted = new Set<string>();
 export function PermissionOnboardingManager() {
-  const queryClient = useQueryClient();
   const { session } = useAuthSession();
-  const promptedUserId = useRef<string | null>(null);
-  const backgroundPromptedUserId = useRef<string | null>(null);
-  const { data: profile } = useQuery({
-    ...trpc.auth.getMyProfile.queryOptions(),
-    enabled: Boolean(session),
-  });
+
   const { mutateAsync: updatePushToken } = useMutation(
     trpc.auth.updatePushToken.mutationOptions(),
   );
-  const { mutateAsync: updateDeliveryAvailability } = useMutation(
-    trpc.auth.updateDeliveryAvailability.mutationOptions(),
-  );
-
   useEffect(() => {
     const userId = session?.user.id ?? null;
-    if (!userId || promptedUserId.current === userId) return;
-    promptedUserId.current = userId;
+    if (!userId || prompted.has(userId)) return;
 
     let cancelled = false;
     const timer = setTimeout(() => {
+      prompted.add(userId);
       void (async () => {
         // Location is optional at signup. Only ask again during a location-dependent action.
         await ensureAndroidNotificationChannel();
@@ -84,118 +73,6 @@ export function PermissionOnboardingManager() {
       clearTimeout(timer);
     };
   }, [session, updatePushToken]);
-
-  useEffect(() => {
-    const userId = session?.user.id ?? null;
-    if (
-      !userId ||
-      !profile?.deliveryNotificationsEnabled ||
-      backgroundPromptedUserId.current === userId
-    ) {
-      return;
-    }
-    backgroundPromptedUserId.current = userId;
-
-    let cancelled = false;
-
-    const setBackgroundCapability = async (requestedEnabled: boolean) => {
-      let enabled = requestedEnabled;
-      if (enabled) {
-        try {
-          await ensureQuestNotificationTaskRegistered();
-        } catch (error) {
-          enabled = false;
-          console.warn("Background quest task registration failed:", error);
-        }
-      }
-
-      if (profile.nearbyQuestAlertsEnabled === enabled) return;
-      try {
-        await updateDeliveryAvailability({
-          enabled: true,
-          canteenIds: profile.deliveryCanteenIds,
-          nearbyQuestAlertsEnabled: enabled,
-        });
-        await queryClient.invalidateQueries({
-          queryKey: trpc.auth.getMyProfile.queryKey(),
-        });
-      } catch (error) {
-        console.warn("Could not sync background quest capability:", error);
-      }
-    };
-
-    const timer = setTimeout(() => {
-      void (async () => {
-        const foreground = await Location.getForegroundPermissionsAsync();
-        if (cancelled) return;
-        if (foreground.status !== Location.PermissionStatus.GRANTED) {
-          await setBackgroundCapability(false);
-          return;
-        }
-
-        const background = await Location.getBackgroundPermissionsAsync();
-        // Cleanup can run while the permission request is awaiting Android.
-        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-        if (cancelled) return;
-        if (background.status === Location.PermissionStatus.GRANTED) {
-          await setBackgroundCapability(true);
-          return;
-        }
-
-        await setBackgroundCapability(false);
-        // The network mutation above can outlive this component.
-        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-        if (cancelled) return;
-
-        confirmAppAction({
-          title: "Keep quest alerts working in background",
-          message:
-            'Android needs Location set to "Allow all the time" so CAmpDeliver can check your canteen proximity only when a new quest is broadcast. It does not continuously poll GPS.',
-          cancelLabel: "Not now",
-          confirmLabel: "Continue",
-          onConfirm: () => {
-            if (cancelled) return;
-            void Location.requestBackgroundPermissionsAsync()
-              .then(async (permission) => {
-                if (cancelled) return;
-                if (permission.status === Location.PermissionStatus.GRANTED) {
-                  await setBackgroundCapability(true);
-                  return;
-                }
-
-                await setBackgroundCapability(false);
-                // The network mutation above can outlive this component.
-                // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-                if (cancelled) return;
-                confirmAppAction({
-                  title: "Background quest alerts are limited",
-                  message:
-                    'Set Location to "Allow all the time" in Android settings for reliable nearby quest alerts while CAmpDeliver is not on screen.',
-                  cancelLabel: "Not now",
-                  confirmLabel: "Open settings",
-                  onConfirm: () => {
-                    if (!cancelled) void Linking.openSettings();
-                  },
-                });
-              })
-              .catch((error: unknown) =>
-                console.warn(
-                  "Background location permission request failed:",
-                  error,
-                ),
-              );
-          },
-        });
-      })().catch((error: unknown) =>
-        console.warn("Background quest permission onboarding failed:", error),
-      );
-    }, 1200);
-
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [profile, queryClient, session, updateDeliveryAvailability]);
 
   return null;
 }
