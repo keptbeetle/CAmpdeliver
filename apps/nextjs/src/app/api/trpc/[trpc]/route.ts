@@ -3,6 +3,8 @@ import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 
 import { appRouter, createTRPCContext } from "@acme/api";
 
+import { env } from "~/env";
+
 /**
  * Configure basic CORS headers
  * You should extend this to match your needs
@@ -36,7 +38,7 @@ const handler = async (req: NextRequest) => {
     },
   });
 
-  const revision = process.env.VERCEL_GIT_COMMIT_SHA;
+  const revision = env.VERCEL_GIT_COMMIT_SHA;
   if (revision) response.headers.set("X-CampDeliver-Revision", revision);
   setCorsHeaders(response);
   return response;

@@ -46,6 +46,7 @@
     }
   },
   "globalEnv": [
+    "VERCEL_GIT_COMMIT_SHA",
     "POSTGRES_URL",
     "AUTH_DISCORD_ID",
     "AUTH_DISCORD_SECRET",
