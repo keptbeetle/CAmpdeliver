@@ -248,14 +248,18 @@ export function DeliveryAvailabilityCard() {
         <View style={styles.headingCopy}>
           <Text style={styles.title}>Quest alerts</Text>
           <Text style={styles.copy}>
-            {saving
-              ? "Saving your choices…"
-              : "Your pickup list follows your canteen choices, even when alerts are off."}
+            Your watch list filters quests even when alerts are off.
           </Text>
         </View>
-        {isSaving ? (
-          <ActivityIndicator color={colors.primary} size="small" />
-        ) : null}
+        <View style={styles.saveStatus}>
+          {isSaving && (
+            <ActivityIndicator
+              accessibilityLabel="Saving your choices"
+              color={colors.primary}
+              size="small"
+            />
+          )}
+        </View>
       </View>
 
       <View style={styles.row}>
@@ -337,6 +341,10 @@ const useStyles = createThemedStyles(({ colors }) =>
     headingCopy: {
       flex: 1,
       gap: 2,
+    },
+    saveStatus: {
+      width: 22,
+      minHeight: 22,
     },
     icon: {
       alignItems: "center",
