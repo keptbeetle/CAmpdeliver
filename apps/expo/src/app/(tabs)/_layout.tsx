@@ -1,12 +1,4 @@
-import { useEffect } from "react";
 import { StyleSheet, View } from "react-native";
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Redirect, Tabs, usePathname } from "expo-router";
 import { Feather } from "@expo/vector-icons";
@@ -67,6 +59,7 @@ export default function TabsLayout() {
       <Tabs
         screenOptions={{
           headerShown: false,
+          animation: "none",
           sceneStyle: { backgroundColor: colors.bg },
           tabBarActiveTintColor: colors.primary,
           tabBarInactiveTintColor: colors.muted,
@@ -126,32 +119,10 @@ function TabIcon({
 }) {
   const { styles, colors } = useStyles();
 
-  const reduced = useReducedMotion();
-  const selection = useSharedValue(focused ? 1 : 0);
-  useEffect(() => {
-    const next = focused ? 1 : 0;
-    selection.set(
-      reduced
-        ? next
-        : withTiming(next, {
-            duration: focused ? 245 : 140,
-            easing: Easing.out(Easing.cubic),
-          }),
-    );
-  }, [focused, reduced, selection]);
-  const indicator = useAnimatedStyle(() => ({
-    opacity: selection.get(),
-    transform: [{ scaleX: 0.55 + selection.get() * 0.45 }],
-  }));
-  const lift = useAnimatedStyle(() => ({
-    transform: [{ translateY: -Math.sin(selection.get() * Math.PI) * 3 }],
-  }));
   return (
     <View style={styles.icon} aria-hidden>
-      <Animated.View style={[styles.iconSelected, indicator]} />
-      <Animated.View style={lift}>
-        <Feather name={name} size={20} color={focused ? colors.night : color} />
-      </Animated.View>
+      {focused && <View style={styles.iconSelected} />}
+      <Feather name={name} size={20} color={focused ? colors.night : color} />
     </View>
   );
 }

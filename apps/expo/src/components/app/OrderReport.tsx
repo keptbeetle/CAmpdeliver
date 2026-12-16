@@ -40,6 +40,7 @@ function OrderChoice({
   const when = new Date(order.createdAt).toLocaleString();
   return (
     <MotionPressable
+      feedback="highlight"
       accessibilityRole="button"
       accessibilityLabel={
         (selected ? "Change order" : "Select order") +
