@@ -760,6 +760,9 @@ export const supportMessages = pgTable(
   "support_messages",
   {
     id: uuid("id").primaryKey(),
+    orderId: uuid("order_id").references(() => orders.id, {
+      onDelete: "set null",
+    }),
     studentId: uuid("student_id")
       .notNull()
       .references(() => profiles.id, { onDelete: "cascade" }),
@@ -774,6 +777,15 @@ export const supportMessages = pgTable(
     readAt: timestamp("read_at", { withTimezone: true }),
   },
   (t) => [
+    check(
+      "support_message_order_kind",
+      sql`${t.orderId} is null or ${t.kind} = 'report'`,
+    ),
+    index("support_reports_created").on(
+      t.kind,
+      t.createdAt.desc(),
+      t.id.desc(),
+    ),
     index("support_student_created").on(t.studentId, t.createdAt.desc()),
     check(
       "support_messages_direction",

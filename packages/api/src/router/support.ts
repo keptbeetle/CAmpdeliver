@@ -3,7 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
 import { and, desc, eq, inArray, isNull, ne, or, sql } from "@acme/db";
-import { supportMessages as messages, profiles } from "@acme/db/schema";
+import { supportMessages as messages, orders, profiles } from "@acme/db/schema";
 
 import { sendExpoPushNotifications } from "../services/push-notification";
 import { adminProcedure, protectedProcedure } from "../trpc";
@@ -21,7 +21,86 @@ function owner(profile: { id: string; role: string }, studentId?: string) {
   return studentId;
 }
 
+const pageSize = 20;
+const page = z.object({ cursor: z.string().uuid().nullish() }).strict();
+function results<T extends { id: string }>(rows: T[]) {
+  const items = rows.slice(0, pageSize);
+  return {
+    items,
+    nextCursor: rows.length > pageSize ? items.at(-1)?.id : undefined,
+  };
+}
+
+// Keep timestamp precision in PostgreSQL and never resolve a cursor from a
+// different account. Inserts at the top cannot shift subsequent pages.
+function before(
+  table: typeof orders | typeof messages,
+  cursor: string | null | undefined,
+  scope: ReturnType<typeof and>,
+) {
+  if (!cursor) return undefined;
+  return sql`(${table.createdAt},${table.id}) < (
+    select ${table.createdAt},${table.id} from ${table}
+    where ${and(scope, eq(table.id, cursor))}
+ )`;
+}
+
+function involved(userId: string) {
+  return or(eq(orders.buyerId, userId), eq(orders.delivererId, userId));
+}
+
 export const supportRouter = {
+  // List only the details needed to identify an order. Never return codes or coordinates.
+  orders: protectedProcedure.input(page).query(async ({ ctx, input }) => {
+    const scope = involved(ctx.user.id);
+    const rows = await ctx.db
+      .select({
+        id: orders.id,
+        canteenName: orders.canteenName,
+        status: orders.status,
+        createdAt: orders.createdAt,
+        buyer: sql<boolean>`${orders.buyerId} = ${ctx.user.id}`,
+      })
+      .from(orders)
+      .where(and(scope, before(orders, input.cursor, scope)))
+      .orderBy(desc(orders.createdAt), desc(orders.id))
+
+      .limit(pageSize + 1);
+    return results(rows);
+  }),
+
+  reports: protectedProcedure
+    .input(page.extend({ team: z.boolean().default(false) }))
+    .query(async ({ ctx, input }) => {
+      if (input.team && ctx.profile.role !== "ADMIN")
+        throw new TRPCError({ code: "FORBIDDEN" });
+      const scope = and(
+        eq(messages.kind, "report"),
+        input.team
+          ? ne(messages.studentId, ctx.user.id)
+          : eq(messages.studentId, ctx.user.id),
+      );
+      const rows = await ctx.db
+        .select({
+          id: messages.id,
+          studentId: messages.studentId,
+          name: profiles.name,
+          orderId: messages.orderId,
+          canteenName: orders.canteenName,
+          createdAt: messages.createdAt,
+          readAt: messages.readAt,
+          message: messages.message,
+        })
+        .from(messages)
+        .innerJoin(profiles, eq(profiles.id, messages.studentId))
+        .leftJoin(orders, eq(orders.id, messages.orderId))
+        .where(and(scope, before(messages, input.cursor, scope)))
+        .orderBy(desc(messages.createdAt), desc(messages.id))
+
+        .limit(pageSize + 1);
+      return results(rows);
+    }),
+
   history: protectedProcedure
     .input(
       thread.extend({ limit: z.number().int().min(1).max(500).default(60) }),
@@ -112,10 +191,16 @@ export const supportRouter = {
         id: z.string().uuid(),
         message: z.string().trim().min(1).max(1000),
         report: z.boolean().optional(),
+        orderId: z.string().uuid().optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
       const studentId = owner(ctx.profile, input.studentId);
+      if (input.orderId && (!input.report || input.studentId))
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Select an order only for a student report.",
+        });
       const kind = input.studentId
         ? "reply"
         : input.report
@@ -134,6 +219,7 @@ export const supportRouter = {
             prior.studentId !== studentId ||
             prior.senderId !== ctx.user.id ||
             prior.message !== input.message ||
+            prior.orderId !== (input.orderId ?? null) ||
             prior.kind !== kind
           )
             throw new TRPCError({
@@ -141,6 +227,19 @@ export const supportRouter = {
               message: "Message ID already used.",
             });
           return { row: prior, created: false };
+        }
+        // Older app versions submit general reports without order references.
+        if (input.orderId) {
+          const [order] = await tx
+            .select({ id: orders.id })
+            .from(orders)
+            .where(and(eq(orders.id, input.orderId), involved(ctx.user.id)))
+            .for("share");
+          if (!order)
+            throw new TRPCError({
+              code: "NOT_FOUND",
+              message: "Order unavailable for this account.",
+            });
         }
         if (input.studentId) {
           const [existing] = await tx
@@ -159,6 +258,7 @@ export const supportRouter = {
           .values({
             id: input.id,
             studentId,
+            orderId: input.orderId,
             senderId: ctx.user.id,
             kind,
             message: input.message,
