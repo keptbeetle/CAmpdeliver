@@ -32,6 +32,8 @@ export function CanteenWatches({
             <Pressable
               key={canteen.id}
               accessibilityRole="checkbox"
+              accessibilityLabel={canteen.name}
+              aria-checked={selected}
               accessibilityState={{ checked: selected, disabled }}
               disabled={disabled}
               onPress={() => toggleCanteen(canteen.id)}
