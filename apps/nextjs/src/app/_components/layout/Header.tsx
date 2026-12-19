@@ -35,7 +35,7 @@ export function Header() {
   });
 
   const handleSignOut = async () => {
-    await supabaseClient.auth.signOut();
+    await supabaseClient.auth.signOut({ scope: "local" });
     setIsOpen(false);
     router.refresh();
     router.push("/");
@@ -210,6 +210,13 @@ export function Header() {
             {/* Logout Button */}
             {profile && (
               <div className="campus-admin:border-border border-t border-zinc-800/80 pt-4">
+                <Link
+                  className="block min-h-11 py-3 text-center font-semibold"
+                  onClick={() => setIsOpen(false)}
+                  href="/settings"
+                >
+                  Settings, devices &amp; campus rules
+                </Link>
                 <button
                   onClick={handleSignOut}
                   className="campus-admin:bg-red-50 campus-admin:text-destructive campus-admin:hover:bg-red-100 flex w-full items-center justify-center gap-2 rounded-xl bg-red-950/30 px-4 py-3 text-sm font-bold text-red-400 hover:bg-red-900/40"

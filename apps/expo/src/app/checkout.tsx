@@ -10,7 +10,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 import {
   SafeAreaView,
   useSafeAreaInsets,
@@ -19,6 +19,7 @@ import { useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { cartProblem, reviewCart, takingOrders } from "@acme/api/campus-rules";
 import { campusCoverage } from "@acme/api/delivery-eligibility";
 
 import type { AppCoordinates } from "~/platform/location.types";
@@ -27,6 +28,7 @@ import {
   CartStepper,
   MotionValue,
 } from "~/components/app/cart-motion";
+import { quickFade } from "~/components/app/motion";
 import { MotionPressable } from "~/components/app/MotionPressable";
 import { useSkeletonPulse } from "~/components/app/skeleton";
 import { formatCurrency, layout, radius } from "~/components/app/theme";
@@ -51,7 +53,6 @@ const issues = {
   unavailable: "Check your GPS or choose a point on the map.",
   uncertain: "The GPS reading is unclear. Try again or use a map pin.",
 };
-const amountReveal = FadeIn.duration(200).reduceMotion(ReduceMotion.System);
 
 export default function CheckoutScreen() {
   const { styles, palette } = useStyles();
@@ -67,6 +68,9 @@ export default function CheckoutScreen() {
     canteenName,
     totalItems,
     totalPrice,
+    replaceItems,
+    prepareOrder,
+    foodLimitPaise,
     addItem,
     removeItem,
     clearCart,
@@ -98,6 +102,23 @@ export default function CheckoutScreen() {
     }
     setPin(next);
   }
+  const menuCheck = useQuery({
+    ...trpc.menu.listByCanteen.queryOptions({ canteenId: canteenId ?? "" }),
+    enabled: !!canteenId,
+    refetchOnMount: "always",
+  });
+  const canteenCheck = useQuery({
+    ...trpc.canteen.listActive.queryOptions(),
+    enabled: !!canteenId,
+    refetchInterval: 60000,
+  });
+  const currentCanteen = canteenCheck.data?.find((c) => c.id === canteenId);
+  const changed = reviewCart(items, menuCheck.data);
+  const problem =
+    canteenCheck.data && (!currentCanteen || !takingOrders(currentCanteen))
+      ? "This canteen is closed. Please check its hours."
+      : cartProblem(items, foodLimitPaise);
+  const reviewRequired = !!(changed ?? problem);
   const paymentConfigQuery = useQuery({
     ...trpc.payment.config.queryOptions(),
     enabled: hasItems,
@@ -118,7 +139,7 @@ export default function CheckoutScreen() {
   const pulse = useSkeletonPulse(paymentLoading);
 
   const placeOrder = async () => {
-    if (busy || !point) return;
+    if (busy || reviewRequired || !point) return;
     if (!databaseReady) {
       showAppAlert(
         "Payment upgrade pending",
@@ -158,16 +179,20 @@ export default function CheckoutScreen() {
       const deliveryLocationName = name.slice(0, 200 - suffix.length) + suffix;
 
       setStage("broadcasting");
-      const order = await createOrderMutation.mutateAsync({
+      const intent = prepareOrder({
+        checkoutId: globalThis.expo.uuidv4(),
+        expectedFeePaise: paymentConfig.deliveryFeePaise,
         canteenId,
         items: items.map((item) => ({
           menuItemId: item.id,
           quantity: item.quantity,
+          expectedPricePaise: item.price,
         })),
         deliveryLocationName,
         deliveryLatitude,
         deliveryLongitude,
       });
+      const order = await createOrderMutation.mutateAsync(intent);
 
       void queryClient.invalidateQueries({
         queryKey: trpc.order.myOrders.queryKey(),
@@ -188,6 +213,9 @@ export default function CheckoutScreen() {
         );
         return;
       }
+      void menuCheck.refetch();
+      void canteenCheck.refetch();
+      void paymentConfigQuery.refetch();
       showAppAlert(
         "Order was not placed",
         error instanceof Error
@@ -201,7 +229,8 @@ export default function CheckoutScreen() {
 
   const goBack = () =>
     router.canGoBack() ? router.back() : router.replace("/");
-  const buttonDisabled = busy || ((!databaseReady || !point) && !paymentError);
+  const buttonDisabled =
+    reviewRequired || busy || ((!databaseReady || !point) && !paymentError);
   const itemCount = totalItems + (totalItems === 1 ? " item" : " items");
 
   return (
@@ -240,7 +269,11 @@ export default function CheckoutScreen() {
             </View>
             {hasItems ? (
               <View style={styles.itemPill}>
-                <MotionValue value={itemCount} style={styles.itemPillText} />
+                <MotionValue
+                  amount={totalItems}
+                  value={itemCount}
+                  style={styles.itemPillText}
+                />
               </View>
             ) : null}
           </View>
@@ -302,11 +335,43 @@ export default function CheckoutScreen() {
                   ]}
                 >
                   <Section title="Order summary" icon="shopping-bag">
+                    <Text style={styles.itemPrice}>
+                      Food limit {formatCurrency(foodLimitPaise)} · Delivery
+                      extra
+                    </Text>
+                    {changed ? (
+                      <>
+                        <Text
+                          accessibilityLiveRegion="polite"
+                          style={styles.itemName}
+                        >
+                          {changed.message}
+                        </Text>
+                        <AppButton
+                          label="Update cart and review"
+                          icon="refresh-cw"
+                          disabled={busy}
+                          onPress={() => replaceItems(changed.adjusted)}
+                        />
+                      </>
+                    ) : null}
+                    {problem ? (
+                      <Text
+                        accessibilityLiveRegion="polite"
+                        style={styles.itemName}
+                      >
+                        {problem}
+                      </Text>
+                    ) : null}
                     {items.map((item) => (
                       <View key={item.id} style={styles.itemRow}>
                         <View style={styles.itemCopy}>
                           <Text style={styles.itemName}>{item.name}</Text>
+                          <Text style={styles.itemPrice}>
+                            Max {item.maxQuantity}
+                          </Text>
                           <MotionValue
+                            amount={item.quantity}
                             value={formatCurrency(item.price * item.quantity)}
                             style={styles.itemPrice}
                           />
@@ -316,6 +381,11 @@ export default function CheckoutScreen() {
                             name={item.name}
                             quantity={item.quantity}
                             disabled={busy}
+                            disableAdd={
+                              item.quantity >= item.maxQuantity ||
+                              !!changed ||
+                              totalPrice + item.price > foodLimitPaise
+                            }
                             onAdd={() => addItem(item)}
                             onRemove={() => removeItem(item.id)}
                           />
@@ -514,7 +584,7 @@ export default function CheckoutScreen() {
                         </View>
                       </View>
                     ) : paymentConfig && finalAmount !== null ? (
-                      <Animated.View entering={amountReveal}>
+                      <Animated.View entering={quickFade}>
                         <BillLine
                           label="Items"
                           value={formatCurrency(totalPrice)}
@@ -539,6 +609,7 @@ export default function CheckoutScreen() {
                             Pay on delivery total
                           </Text>
                           <MotionValue
+                            amount={finalAmount}
                             value={formatCurrency(finalAmount)}
                             style={styles.totalValue}
                           />
@@ -682,6 +753,7 @@ export default function CheckoutScreen() {
                     <View style={styles.placeAmountWrap}>
                       {finalAmount !== null ? (
                         <MotionValue
+                          amount={finalAmount}
                           value={formatCurrency(finalAmount)}
                           style={styles.placeAmount}
                         />

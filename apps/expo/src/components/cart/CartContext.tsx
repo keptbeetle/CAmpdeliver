@@ -1,16 +1,23 @@
 import type React from "react";
 import { createContext, useContext, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 
-export interface CartItem {
-  id: string;
-  name: string;
-  price: number; // in paise
-  quantity: number;
-  canteenId: string;
-  canteenName: string;
-}
+import type { CartLine, CheckoutIntent } from "@acme/api/campus-rules";
+import {
+  cartProblem,
+  createCheckoutSession,
+  foodLimit,
+} from "@acme/api/campus-rules";
 
+import { useAuthSession } from "~/providers/AuthSessionProvider";
+import { trpc } from "~/utils/api";
+import { showAppAlert } from "~/utils/dialog";
+
+export type CartItem = CartLine;
 interface CartContextType {
+  prepareOrder: (input: CheckoutIntent) => CheckoutIntent;
+  foodLimitPaise: number;
+  replaceItems: (items: CartItem[]) => void;
   items: CartItem[];
   canteenId: string | null;
   canteenName: string | null;
@@ -24,73 +31,79 @@ interface CartContextType {
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
+function freshCart(owner: string | undefined) {
+  return {
+    owner,
+    items: [] as CartItem[],
+    prepareOrder: createCheckoutSession().prepareOrder,
+  };
+}
+
 export function CartProvider({ children }: { children: React.ReactNode }) {
-  const [items, setItems] = useState<CartItem[]>([]);
-  const [canteenId, setCanteenId] = useState<string | null>(null);
-  const [canteenName, setCanteenName] = useState<string | null>(null);
-
-  const addItem = (newItem: Omit<CartItem, "quantity">) => {
-    // If adding item from a different canteen, clear previous items
-    if (canteenId && canteenId !== newItem.canteenId) {
-      setItems([{ ...newItem, quantity: 1 }]);
-      setCanteenId(newItem.canteenId);
-      setCanteenName(newItem.canteenName);
+  const { session, isLoading } = useAuthSession();
+  const owner = session?.user.id;
+  // Reset only cart data on identity change. Remounting the navigator here
+  // would discard the ongoing email verification and profile setup screens.
+  const [cart, setCart] = useState(() => freshCart(owner));
+  if (cart.owner !== owner) setCart(freshCart(owner));
+  const { items, prepareOrder } = cart;
+  const canteenId = items[0]?.canteenId ?? null;
+  const canteenName = items[0]?.canteenName ?? null;
+  const config = useQuery({
+    ...trpc.payment.config.queryOptions(),
+    enabled: !!session && !isLoading,
+    staleTime: 60000,
+  });
+  const foodLimitPaise = config.data?.foodLimitPaise ?? foodLimit(0);
+  const replaceItems = (next: CartItem[]) => {
+    setCart((current) =>
+      current.owner !== owner
+        ? current
+        : next.length
+          ? { ...current, items: next }
+          : freshCart(owner),
+    );
+  };
+  function apply(next: CartItem[], increasing: boolean) {
+    const problem = increasing ? cartProblem(next, foodLimitPaise) : null;
+    if (problem) {
+      showAppAlert("Cart limit", problem);
       return;
     }
+    replaceItems(next);
+  }
+  const addItem = (item: Omit<CartItem, "quantity">) => {
+    const switching = canteenId && canteenId !== item.canteenId;
 
-    setCanteenId(newItem.canteenId);
-    setCanteenName(newItem.canteenName);
-
-    setItems((prev) => {
-      const existingIndex = prev.findIndex((i) => i.id === newItem.id);
-      if (existingIndex > -1) {
-        const updated = [...prev];
-        const existing = updated[existingIndex];
-        if (existing) {
-          updated[existingIndex] = {
-            ...existing,
-            quantity: existing.quantity + 1,
-          };
-        }
-        return updated;
-      }
-      return [...prev, { ...newItem, quantity: 1 }];
-    });
+    const current = switching ? [] : items;
+    const found = current.find((line) => line.id === item.id);
+    apply(
+      found
+        ? current.map((line) =>
+            line.id === item.id
+              ? { ...item, quantity: found.quantity + 1 }
+              : line,
+          )
+        : [...current, { ...item, quantity: 1 }],
+      true,
+    );
   };
-
-  const removeItem = (id: string) => {
-    setItems((prev) => {
-      const existing = prev.find((i) => i.id === id);
-      if (!existing) return prev;
-
-      if (existing.quantity <= 1) {
-        const filtered = prev.filter((i) => i.id !== id);
-        if (filtered.length === 0) {
-          setCanteenId(null);
-          setCanteenName(null);
-        }
-        return filtered;
-      }
-
-      return prev.map((i) =>
-        i.id === id ? { ...i, quantity: i.quantity - 1 } : i,
-      );
-    });
-  };
-
   const updateQuantity = (id: string, quantity: number) => {
-    if (quantity <= 0) {
-      removeItem(id);
-      return;
-    }
-    setItems((prev) => prev.map((i) => (i.id === id ? { ...i, quantity } : i)));
+    const line = items.find((item) => item.id === id);
+    if (!line || !Number.isSafeInteger(quantity)) return;
+    apply(
+      quantity <= 0
+        ? items.filter((item) => item.id !== id)
+        : items.map((item) => (item.id === id ? { ...item, quantity } : item)),
+      quantity > line.quantity,
+    );
   };
-
-  const clearCart = () => {
-    setItems([]);
-    setCanteenId(null);
-    setCanteenName(null);
-  };
+  const removeItem = (id: string) =>
+    updateQuantity(
+      id,
+      (items.find((item) => item.id === id)?.quantity ?? 0) - 1,
+    );
+  const clearCart = () => replaceItems([]);
 
   const totalItems = items.reduce((sum, item) => sum + item.quantity, 0);
   const totalPrice = items.reduce(
@@ -101,6 +114,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   return (
     <CartContext.Provider
       value={{
+        prepareOrder,
+        foodLimitPaise,
+        replaceItems,
         items,
         canteenId,
         canteenName,

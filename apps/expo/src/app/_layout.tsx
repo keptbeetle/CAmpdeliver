@@ -1,9 +1,9 @@
 import { useCallback, useState } from "react";
-import { Platform, View } from "react-native";
+import { View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useFonts } from "expo-font";
-import { Stack } from "expo-router";
+import { Stack } from "expo-router/stack";
 import { QueryClientProvider } from "@tanstack/react-query";
 
 import { AppDialogHost } from "~/components/app/AppDialogHost";
@@ -33,7 +33,7 @@ function RootNavigator() {
   const { colors } = useAppTheme();
   const { isLoading, isInitialized, session } = useAuthSession();
   const reduceMotion = useReducedMotion();
-  const fade = reduceMotion ? "none" : "fade";
+  const taskAnimation = reduceMotion ? "fade" : "slide_from_bottom";
   // Preserve a cold-start deep link until the saved identity and its cache are
   // ready. Later account transitions keep AuthScreen mounted for signup/OTP.
   if (!isInitialized)
@@ -58,28 +58,32 @@ function RootNavigator() {
         screenOptions={{
           headerShown: false,
           contentStyle: { backgroundColor: colors.bg },
-          animation: reduceMotion
-            ? "none"
-            : Platform.OS === "android"
-              ? "slide_from_right"
-              : "default",
-          animationDuration: 220,
+          animation: reduceMotion ? "fade" : "default",
+          animationMatchesGesture: true,
           gestureEnabled: true,
         }}
       >
-        <Stack.Screen name="auth" options={{ animation: fade }} />
+        <Stack.Screen name="auth" options={{ animation: "fade" }} />
         <Stack.Protected guard={Boolean(session) && !isLoading}>
-          <Stack.Screen name="(tabs)" options={{ animation: fade }} />
+          <Stack.Screen name="(tabs)" options={{ animation: "fade" }} />
           <Stack.Screen name="canteen/[id]" />
-          <Stack.Screen name="checkout" />
+          <Stack.Screen
+            name="checkout"
+            options={{ animation: taskAnimation }}
+          />
           <Stack.Screen name="notifications" />
-          <Stack.Screen name="help" />
+          <Stack.Screen name="help" options={{ animation: taskAnimation }} />
           <Stack.Screen name="profile" />
+          <Stack.Screen name="settings" />
+          <Stack.Screen name="rules" />
           <Stack.Screen name="privacy" />
           <Stack.Screen name="feedback" />
           <Stack.Screen name="support" />
           <Stack.Screen name="admin/support" />
-          <Stack.Screen name="orders/[id]/status" />
+          <Stack.Screen
+            name="orders/[id]/status"
+            options={{ animation: "fade" }}
+          />
           <Stack.Screen name="order/[id]/tracker" />
           <Stack.Screen name="order/[id]/chat" />
           <Stack.Screen name="admin/canteens" />

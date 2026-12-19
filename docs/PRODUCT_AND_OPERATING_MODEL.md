@@ -1,6 +1,6 @@
 ﻿# CAmpDeliver product and operating model
 
-This document describes the current CAmpDeliver pilot architecture and the rules the codebase is expected to enforce. It is intentionally written around the small campus pilot that exists today, while keeping the boundaries clear enough that a regulated payment provider can replace the manual money operations later.
+**Current order rules** are in [Campus ordering and delivery](campus-rules.md). This earlier pilot design describes historical payment methods and concurrency rules. New orders use cash at handover and one active role at a time.
 
 ## 1. Product purpose
 

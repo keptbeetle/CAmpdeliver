@@ -32,6 +32,7 @@ export function Disclosure({
   return (
     <View style={styles.surface}>
       <MotionPressable
+        feedback="highlight"
         accessibilityRole="button"
         accessibilityLabel={title}
         accessibilityState={{ expanded: open }}

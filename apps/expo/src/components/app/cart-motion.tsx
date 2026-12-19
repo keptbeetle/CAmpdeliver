@@ -1,9 +1,8 @@
 import type { AccessibilityRole, StyleProp, TextStyle } from "react-native";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, {
   cancelAnimation,
-  Easing,
   ReduceMotion,
   useAnimatedStyle,
   useReducedMotion,
@@ -12,6 +11,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { Feather } from "@expo/vector-icons";
 
+import { easeOut } from "~/components/app/motion";
 import { createThemedStyles } from "~/providers/AppearanceProvider";
 import { MotionPressable } from "./MotionPressable";
 import { radius } from "./theme";
@@ -21,37 +21,48 @@ export const cartControlWidth = 132;
 
 export function MotionValue({
   value,
+  amount,
   style,
   accessibilityLabel,
   accessibilityRole,
 }: {
   value: string;
+  amount?: number;
   style: StyleProp<TextStyle>;
   accessibilityLabel?: string;
   accessibilityRole?: AccessibilityRole;
 }) {
   const reduceMotion = useReducedMotion();
+  const previous = useRef({ value, amount });
   const offset = useSharedValue(0);
   const animatedStyle = useAnimatedStyle(() => {
     const distance = offset.get();
     return {
-      opacity: 1 - distance * 0.08,
+      opacity: 1 - Math.abs(distance) * 0.06,
       transform: [{ translateY: distance }],
     };
   });
 
   useEffect(() => {
-    if (reduceMotion) return;
-    offset.set(5);
+    const last = previous.current;
+    previous.current = { value, amount };
+    if (reduceMotion || last.value === value) {
+      offset.set(0);
+      return;
+    }
+    // Show the actual value immediately. A decreasing count settles down.
+    const decreasing =
+      amount !== undefined && last.amount !== undefined && amount < last.amount;
+    offset.set(decreasing ? -5 : 5);
     offset.set(
       withTiming(0, {
-        duration: 185,
-        easing: Easing.out(Easing.cubic),
+        duration: 140,
+        easing: easeOut,
         reduceMotion: ReduceMotion.System,
       }),
     );
     return () => cancelAnimation(offset);
-  }, [offset, reduceMotion, value]);
+  }, [offset, reduceMotion, value, amount]);
 
   return (
     <Animated.Text
@@ -91,6 +102,7 @@ export function CartStepper({
       />
       <MotionValue
         value={String(quantity)}
+        amount={quantity}
         style={styles.quantityText}
         accessibilityLabel={`${quantity} in cart`}
       />

@@ -6,13 +6,7 @@ import { trpc } from "~/utils/api";
 import { useAccountStyles } from "./AccountPanels";
 import { shortId } from "./theme";
 import { Text } from "./Typography";
-import {
-  AppButton,
-  EmptyState,
-  InlineNotice,
-  LoadingState,
-  MotionView,
-} from "./ui";
+import { AppButton, EmptyState, InlineNotice, LoadingState } from "./ui";
 
 export function ReportHistory({
   team = false,
@@ -98,7 +92,7 @@ export function ReportHistory({
         )
       }
       renderItem={({ item }) => (
-        <MotionView style={[styles.card, { marginBottom: 12 }]}>
+        <View style={[styles.card, { marginBottom: 12 }]}>
           <View style={styles.row}>
             <Text style={[styles.label, styles.flex]}>
               {team ? item.name : (item.canteenName ?? "General report")}
@@ -131,7 +125,7 @@ export function ReportHistory({
             label={team ? "Open conversation" : "Chat with admin"}
             onPress={() => onChat(item.studentId)}
           />
-        </MotionView>
+        </View>
       )}
       ListFooterComponent={
         history.hasNextPage ? (

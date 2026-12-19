@@ -1,4 +1,4 @@
-﻿import { randomInt } from "node:crypto";
+import { randomInt } from "node:crypto";
 import type { TRPCRouterRecord } from "@trpc/server";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod/v4";
@@ -28,6 +28,12 @@ import {
 } from "@acme/db/schema";
 
 import type { ExpoPushMessage } from "../services/push-notification";
+import {
+  allowance,
+  checkCancellations,
+  recordAction,
+} from "../services/campus-enforcement";
+import { takingOrders } from "../services/campus-rules";
 import {
   campusCoverage,
   classifyDeliveryQuestAlert,
@@ -174,6 +180,10 @@ async function readLegacyOrders(database: typeof db, userId: string) {
     ...order,
     delivererName: null,
     items: normalizeLegacyItems(order.items),
+    lastFailedAttemptId: null,
+    purchaseAuthorizedAt: null,
+    requiresApproval: false,
+    checkoutId: null,
     platformFee: 0,
     paymentModel: "LEGACY" as const,
     delivererAllowsPayAtDelivery: false,
@@ -303,6 +313,9 @@ export const orderRouter = {
             canteenName: orders.canteenName,
             latitude: orders.canteenLatitude,
             longitude: orders.canteenLongitude,
+            opensAt: canteens.opensAt,
+            closesAt: canteens.closesAt,
+            isActive: canteens.isActive,
             radius: canteens.radius,
             deliveryLatitude: orders.deliveryLatitude,
             deliveryLongitude: orders.deliveryLongitude,
@@ -335,6 +348,7 @@ export const orderRouter = {
       return ordersList
         .filter(
           (order) =>
+            takingOrders(order) &&
             (order.expiresAt?.getTime() ?? 0) > serverNowMs &&
             distanceMetres(
               latitude,
@@ -397,6 +411,9 @@ export const orderRouter = {
           canteenName: orders.canteenName,
           latitude: orders.canteenLatitude,
           longitude: orders.canteenLongitude,
+          opensAt: canteens.opensAt,
+          closesAt: canteens.closesAt,
+          isActive: canteens.isActive,
           radius: canteens.radius,
           deliveryFeePaise: orders.deliveryFee,
           expiresAt: orders.stateExpiresAt,
@@ -416,6 +433,7 @@ export const orderRouter = {
         );
       return candidates.flatMap((candidate) => {
         if (
+          !takingOrders(candidate) ||
           !candidate.expiresAt ||
           distanceMetres(
             input.latitude,
@@ -461,119 +479,218 @@ export const orderRouter = {
         });
       }
 
-      const canteen = await ctx.db.query.canteens.findFirst({
-        where: and(
-          eq(canteens.id, input.canteenId),
-          eq(canteens.isActive, true),
-        ),
-      });
-      if (!canteen) {
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "Canteen not found",
-        });
-      }
-
-      const requestedIds = [...uniqueIds];
-      const authoritativeItems = await ctx.db
-        .select({
-          id: menuItems.id,
-          canteenId: menuItems.canteenId,
-          name: menuItems.name,
-          price: menuItems.price,
-          isAvailable: menuItems.isAvailable,
-        })
-        .from(menuItems)
-        .where(inArray(menuItems.id, requestedIds));
-
-      if (authoritativeItems.length !== requestedIds.length) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "One or more menu items no longer exist.",
-        });
-      }
-
-      const byId = new Map(authoritativeItems.map((item) => [item.id, item]));
-      const snapshot = input.items.map((requested) => {
-        const item = byId.get(requested.menuItemId);
-        if (!item || item.canteenId !== canteen.id || !item.isAvailable) {
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message:
-              "One or more selected items are unavailable at this canteen.",
-          });
-        }
-        return {
-          menuItemId: item.id,
-          name: item.name,
-          quantity: requested.quantity,
-          price: item.price,
-        };
-      });
-
-      const foodPrice = snapshot.reduce(
-        (total, item) => total + item.price * item.quantity,
-        0,
-      );
       const config = getPaymentConfig();
-      const now = new Date();
+      const { newOrder, replayed, canteen } = await ctx.db.transaction(
+        async (tx) => {
+          await tx.execute(
+            sql`select pg_advisory_xact_lock(hashtextextended(${ctx.user.id}, 1))`,
+          );
 
-      const newOrder = await ctx.db.transaction(async (tx) => {
-        await tx.execute(
-          sql`select pg_advisory_xact_lock(hashtextextended(${ctx.user.id}, 1))`,
-        );
-        const [activeBuyerOrder] = await tx
-          .select({ id: orders.id })
-          .from(orders)
-          .where(
-            and(
-              eq(orders.buyerId, ctx.user.id),
-              inArray(orders.status, [...ACTIVE_ORDER_STATUSES]),
-            ),
-          )
-          .limit(1);
-        if (activeBuyerOrder) {
-          throw new TRPCError({
-            code: "CONFLICT",
-            message:
-              "Finish or cancel your active order before placing another one.",
+          if (!input.checkoutId)
+            throw new TRPCError({
+              code: "PRECONDITION_FAILED",
+              message: "Update CampDeliver before placing a new order.",
+            });
+          const [prior] = await tx
+            .select()
+            .from(orders)
+            .where(
+              and(
+                eq(orders.buyerId, ctx.user.id),
+                eq(orders.checkoutId, input.checkoutId),
+              ),
+            )
+            .limit(1);
+          if (prior) {
+            if (
+              prior.canteenId !== input.canteenId ||
+              prior.items.length !== input.items.length ||
+              prior.items.some(
+                (item, i) =>
+                  item.menuItemId !== input.items[i]?.menuItemId ||
+                  item.quantity !== input.items[i].quantity ||
+                  item.price !== input.items[i].expectedPricePaise,
+              ) ||
+              prior.deliveryLatitude !== input.deliveryLatitude ||
+              prior.deliveryLongitude !== input.deliveryLongitude ||
+              prior.deliveryLocationName !== input.deliveryLocationName ||
+              prior.deliveryFee !== input.expectedFeePaise
+            )
+              throw new TRPCError({
+                code: "CONFLICT",
+                message: "Checkout already processed. Check My Orders.",
+              });
+            return { newOrder: prior, replayed: true as const, canteen: null };
+          }
+          if (input.expectedFeePaise !== config.deliveryFeePaise)
+            throw new TRPCError({
+              code: "CONFLICT",
+              message:
+                "Delivery fee changed. Refresh checkout and review the total.",
+            });
+          const [canteen] = await tx
+            .select()
+            .from(canteens)
+            .where(
+              and(
+                eq(canteens.id, input.canteenId),
+                eq(canteens.isActive, true),
+              ),
+            )
+            .for("share");
+          if (!canteen) {
+            throw new TRPCError({
+              code: "NOT_FOUND",
+              message: "Canteen not found",
+            });
+          }
+
+          if (!takingOrders(canteen))
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message:
+                "This canteen is closed. Check its hours before ordering.",
+            });
+          const requestedIds = [...uniqueIds];
+          const authoritativeItems = await tx
+            .select({
+              id: menuItems.id,
+              canteenId: menuItems.canteenId,
+              name: menuItems.name,
+              price: menuItems.price,
+              maxQuantity: menuItems.maxQuantity,
+              isAvailable: menuItems.isAvailable,
+            })
+            .from(menuItems)
+            .where(inArray(menuItems.id, requestedIds))
+            .for("share");
+
+          if (authoritativeItems.length !== requestedIds.length) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: "One or more menu items no longer exist.",
+            });
+          }
+
+          const byId = new Map(
+            authoritativeItems.map((item) => [item.id, item]),
+          );
+          const snapshot = input.items.map((requested) => {
+            const item = byId.get(requested.menuItemId);
+            if (!item || item.canteenId !== canteen.id || !item.isAvailable) {
+              throw new TRPCError({
+                code: "BAD_REQUEST",
+                message:
+                  "One or more selected items are unavailable at this canteen.",
+              });
+            }
+            if (requested.quantity > item.maxQuantity)
+              throw new TRPCError({
+                code: "BAD_REQUEST",
+                message:
+                  item.name +
+                  " has a maximum of " +
+                  item.maxQuantity +
+                  " per order.",
+              });
+            if (requested.expectedPricePaise !== item.price)
+              throw new TRPCError({
+                code: "CONFLICT",
+                message:
+                  item.name +
+                  " now costs ₹" +
+                  (item.price / 100).toFixed(2) +
+                  ". Refresh the menu and review your cart.",
+              });
+            return {
+              menuItemId: item.id,
+              name: item.name,
+              quantity: requested.quantity,
+              price: item.price,
+            };
           });
-        }
 
-        const [created] = await tx
-          .insert(orders)
-          .values({
-            buyerId: ctx.user.id,
-            paymentModel: "DIRECT_PAY_ON_DELIVERY",
-            status: "BROADCASTED",
-            items: snapshot,
-            foodPrice,
-            deliveryFee: config.deliveryFeePaise,
-            platformFee: 0,
-            delivererAllowsPayAtDelivery: true,
-            canteenId: canteen.id,
-            canteenName: canteen.name,
-            canteenLatitude: canteen.latitude,
-            canteenLongitude: canteen.longitude,
-            deliveryLocationName: input.deliveryLocationName,
-            deliveryLatitude: input.deliveryLatitude,
-            deliveryLongitude: input.deliveryLongitude,
-            stateExpiresAt: expiresFromNow(config.ttls.broadcasted, now),
-            createdAt: now,
-            updatedAt: now,
-          })
-          .returning();
+          const foodPrice = snapshot.reduce(
+            (total, item) => total + item.price * item.quantity,
+            0,
+          );
 
-        if (!created) {
-          throw new Error("Failed to create order");
-        }
+          const now = new Date();
 
-        return created;
-      });
+          const { foodLimitPaise } = await allowance(tx, ctx.user.id);
+          if (
+            !Number.isSafeInteger(foodPrice) ||
+            foodPrice <= 0 ||
+            foodPrice > foodLimitPaise
+          )
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message:
+                "Your food subtotal must be positive and at most ₹" +
+                foodLimitPaise / 100 +
+                ".",
+            });
+          await checkCancellations(tx, ctx.user.id);
+          await recordAction(tx, ctx.user.id, "checkout");
+          const [activeBuyerOrder] = await tx
+            .select({ id: orders.id })
+            .from(orders)
+            .where(
+              and(
+                or(
+                  eq(orders.buyerId, ctx.user.id),
+                  eq(orders.delivererId, ctx.user.id),
+                ),
+                inArray(orders.status, [...ACTIVE_ORDER_STATUSES]),
+              ),
+            )
+            .limit(1);
+          if (activeBuyerOrder) {
+            throw new TRPCError({
+              code: "CONFLICT",
+              message:
+                "Finish your current order or delivery before placing another one.",
+            });
+          }
+
+          const [created] = await tx
+            .insert(orders)
+            .values({
+              checkoutId: input.checkoutId,
+              requiresApproval: true,
+              buyerId: ctx.user.id,
+              paymentModel: "DIRECT_PAY_ON_DELIVERY",
+              status: "BROADCASTED",
+              items: snapshot,
+              foodPrice,
+              deliveryFee: config.deliveryFeePaise,
+              platformFee: 0,
+              delivererAllowsPayAtDelivery: true,
+              canteenId: canteen.id,
+              canteenName: canteen.name,
+              canteenLatitude: canteen.latitude,
+              canteenLongitude: canteen.longitude,
+              deliveryLocationName: input.deliveryLocationName,
+              deliveryLatitude: input.deliveryLatitude,
+              deliveryLongitude: input.deliveryLongitude,
+              stateExpiresAt: expiresFromNow(config.ttls.broadcasted, now),
+              createdAt: now,
+              updatedAt: now,
+            })
+            .returning();
+
+          if (!created) {
+            throw new Error("Failed to create order");
+          }
+
+          return { newOrder: created, replayed: false as const, canteen };
+        },
+      );
+      if (replayed) return { ...newOrder, otp: null };
 
       try {
         const presenceCutoff = new Date(
-          now.getTime() - DELIVERY_PRESENCE_MAX_AGE_MS,
+          Date.now() - DELIVERY_PRESENCE_MAX_AGE_MS,
         );
         const potentialDeliverers = await ctx.db
           .select({
@@ -692,6 +809,14 @@ export const orderRouter = {
           });
         }
 
+        if (order.status === "CANCELLED" && order.cancelledBy === "BUYER")
+          return { success: true };
+        if (order.purchaseAuthorizedAt)
+          throw new TRPCError({
+            code: "CONFLICT",
+            message:
+              "Purchase already approved. Contact the deliverer or report a problem.",
+          });
         const directPrePurchase =
           order.paymentModel === "DIRECT_PAY_ON_DELIVERY" &&
           canBuyerCancelOrder({
@@ -751,6 +876,7 @@ export const orderRouter = {
           orderId: z.string().uuid(),
           // Retained as an optional compatibility field for older clients.
           // Direct Pay on Delivery is mandatory for every new order.
+          supportsApproval: z.boolean().optional(),
           allowPayAtDelivery: z.boolean().optional(),
           latitude: z.number().finite().min(-90).max(90),
           longitude: z.number().finite().min(-180).max(180),
@@ -763,7 +889,7 @@ export const orderRouter = {
       const config = getPaymentConfig();
       const now = new Date();
 
-      const updated = await ctx.db.transaction(async (tx) => {
+      const { updated, replay } = await ctx.db.transaction(async (tx) => {
         await tx.execute(
           sql`select pg_advisory_xact_lock(hashtextextended(${ctx.user.id}, 1))`,
         );
@@ -772,16 +898,15 @@ export const orderRouter = {
         );
 
         const [candidateOrder] = await tx
-          .select({
-            paymentModel: orders.paymentModel,
-            status: orders.status,
-            canteenId: orders.canteenId,
-            canteenLatitude: orders.canteenLatitude,
-            canteenLongitude: orders.canteenLongitude,
-          })
+          .select()
           .from(orders)
           .where(eq(orders.id, input.orderId))
           .limit(1);
+        if (
+          candidateOrder?.delivererId === ctx.user.id &&
+          candidateOrder.status === "ACCEPTED"
+        )
+          return { updated: candidateOrder, replay: true };
         if (
           candidateOrder?.status !== "BROADCASTED" ||
           candidateOrder.paymentModel !== "DIRECT_PAY_ON_DELIVERY"
@@ -792,6 +917,12 @@ export const orderRouter = {
           });
         }
 
+        if (candidateOrder.requiresApproval && !input.supportsApproval)
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message:
+              "Update CampDeliver to accept orders with purchase approval.",
+          });
         if (
           !watchesPickup(
             ctx.profile.deliveryCanteenIds,
@@ -805,7 +936,12 @@ export const orderRouter = {
         }
         const [canteenConfig] = candidateOrder.canteenId
           ? await tx
-              .select({ radius: canteens.radius })
+              .select({
+                radius: canteens.radius,
+                opensAt: canteens.opensAt,
+                closesAt: canteens.closesAt,
+                isActive: canteens.isActive,
+              })
               .from(canteens)
               .where(
                 and(
@@ -815,7 +951,7 @@ export const orderRouter = {
               )
               .limit(1)
           : [];
-        if (!canteenConfig)
+        if (!canteenConfig || !takingOrders(canteenConfig))
           throw new TRPCError({
             code: "CONFLICT",
             message: "This pickup point is unavailable.",
@@ -841,8 +977,11 @@ export const orderRouter = {
           .from(orders)
           .where(
             and(
-              eq(orders.delivererId, ctx.user.id),
-              inArray(orders.status, [...ACTIVE_LOCATION_STATUSES]),
+              or(
+                eq(orders.delivererId, ctx.user.id),
+                eq(orders.buyerId, ctx.user.id),
+              ),
+              inArray(orders.status, [...ACTIVE_ORDER_STATUSES]),
               ne(orders.id, input.orderId),
             ),
           )
@@ -851,10 +990,11 @@ export const orderRouter = {
           throw new TRPCError({
             code: "CONFLICT",
             message:
-              "Finish your active delivery before accepting another quest.",
+              "Finish your current order or delivery before accepting another quest.",
           });
         }
 
+        await recordAction(tx, ctx.user.id, "quest");
         const [accepted] = await tx
           .update(orders)
           .set({
@@ -876,8 +1016,9 @@ export const orderRouter = {
             ),
           )
           .returning();
-        return accepted;
+        return { updated: accepted, replay: false };
       });
+      if (replay && updated) return { ...updated, otp: null };
 
       if (!updated) {
         throw new TRPCError({
@@ -945,6 +1086,7 @@ export const orderRouter = {
             message: "Only the assigned deliverer can confirm availability.",
           });
         }
+        if (order.status === "ITEM_AVAILABLE") return null;
         if (order.status !== "ACCEPTED") {
           throw new TRPCError({
             code: "BAD_REQUEST",
@@ -960,7 +1102,7 @@ export const orderRouter = {
             otp: deliveryOtp,
             itemsAvailableAt: now,
             stateExpiresAt: expiresFromNow(
-              config.ttls.paidAwaitingPurchase,
+              order.requiresApproval ? 90 : config.ttls.paidAwaitingPurchase,
               now,
             ),
             updatedAt: now,
@@ -969,7 +1111,7 @@ export const orderRouter = {
           .returning();
         return result;
       });
-
+      if (updated === null) return { success: true };
       if (!updated) {
         throw new TRPCError({
           code: "CONFLICT",
@@ -987,7 +1129,9 @@ export const orderRouter = {
             {
               to: buyer.pushToken,
               title: "Items are available",
-              body: "Your deliverer is ready to purchase the order. You will pay the full total directly at handover after OTP verification.",
+              body: updated.requiresApproval
+                ? "Approve the purchase within 90 seconds or the order will expire."
+                : "Your deliverer is ready to purchase the order. You will pay the full total directly at handover after OTP verification.",
               data: {
                 orderId: updated.id,
                 type: "ITEMS_AVAILABLE",
@@ -1034,6 +1178,8 @@ export const orderRouter = {
             message: "Only the assigned deliverer can cancel this order.",
           });
         }
+        if (order.status === "CANCELLED" && order.cancelledBy === "DELIVERER")
+          return { success: true, refundRequired: false };
         if (
           order.purchasedAt ||
           !["ACCEPTED", "ITEM_AVAILABLE"].includes(order.status)
@@ -1118,6 +1264,71 @@ export const orderRouter = {
       });
     }),
 
+  authorizePurchase: protectedProcedure
+    .input(orderIdInput)
+    .mutation(async ({ ctx, input }) => {
+      await requirePaymentSchemaReady();
+      const delivererId = await ctx.db.transaction(async (tx) => {
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtextextended(${input.orderId}, 0))`,
+        );
+        const [current] = await tx
+          .select()
+          .from(orders)
+          .where(
+            and(eq(orders.id, input.orderId), eq(orders.buyerId, ctx.user.id)),
+          )
+          .for("update");
+        if (current?.purchaseAuthorizedAt) return null;
+        const now = new Date();
+        if (
+          !current?.requiresApproval ||
+          current.status !== "ITEM_AVAILABLE" ||
+          !current.stateExpiresAt ||
+          current.stateExpiresAt <= now
+        )
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "The approval window has closed. Refresh this order.",
+          });
+        await tx
+          .update(orders)
+          .set({
+            purchaseAuthorizedAt: now,
+            stateExpiresAt: null,
+            updatedAt: now,
+          })
+          .where(eq(orders.id, current.id));
+        return current.delivererId;
+      });
+      if (delivererId) {
+        try {
+          const recipient = await ctx.db.query.profiles.findFirst({
+            where: eq(profiles.id, delivererId),
+            columns: { pushToken: true },
+          });
+          if (recipient?.pushToken)
+            await sendExpoPushNotifications([
+              {
+                to: recipient.pushToken,
+                title: "Purchase approved",
+                body: "Open the order and check its current status before paying the canteen.",
+                data: {
+                  type: "PURCHASE_APPROVED",
+                  orderId: input.orderId,
+                  url: "/orders/" + input.orderId + "/status",
+                },
+                sound: "default",
+                priority: "high",
+                channelId: "default",
+              },
+            ]);
+        } catch (error) {
+          console.error("[authorizePurchase] Push dispatch error:", error);
+        }
+      }
+      return { success: true };
+    }),
   markPurchased: protectedProcedure
     .input(orderIdInput)
     .mutation(async ({ ctx, input }) => {
@@ -1149,6 +1360,11 @@ export const orderRouter = {
         if (order.status === "PURCHASED" && order.purchasedAt) {
           return { success: true, alreadyPurchased: true };
         }
+        if (order.requiresApproval && !order.purchaseAuthorizedAt)
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "Wait for buyer approval before paying.",
+          });
         if (order.status !== "ITEM_AVAILABLE") {
           throw new TRPCError({
             code: "BAD_REQUEST",
@@ -1363,6 +1579,7 @@ export const orderRouter = {
         });
       }
 
+      if (order.status === input.status) return { ...order, otp: null };
       const expectedCurrent =
         input.status === "ON_THE_WAY" ? "PURCHASED" : "ON_THE_WAY";
       if (order.status !== expectedCurrent) {
@@ -1421,6 +1638,7 @@ export const orderRouter = {
       z
         .object({
           orderId: z.string().uuid(),
+          attemptId: z.string().uuid().optional(),
           otp: z.string().regex(/^\d{4}$/),
         })
         .strict(),
@@ -1505,6 +1723,8 @@ export const orderRouter = {
           });
         }
 
+        if (input.attemptId && input.attemptId === order.lastFailedAttemptId)
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Invalid OTP" });
         if (order.otp !== input.otp) {
           const failureState = nextOtpFailureState(
             order.deliveryOtpLockedUntil ? 0 : order.deliveryOtpFailedAttempts,
@@ -1514,6 +1734,7 @@ export const orderRouter = {
           await tx
             .update(orders)
             .set({
+              lastFailedAttemptId: input.attemptId ?? null,
               deliveryOtpFailedAttempts: failureState.failedAttempts,
               deliveryOtpLockedUntil: failureState.lockedUntil,
               updatedAt: now,
@@ -1802,16 +2023,17 @@ export const orderRouter = {
         }
         if (
           order.paymentModel !== "DIRECT_PAY_ON_DELIVERY" ||
-          !canReportDirectOrderIssue({
-            status: order.status,
-            purchasedAt: order.purchasedAt,
-            paymentReceivedAt: order.paymentReceivedAt,
-          })
+          (!(order.status === "ITEM_AVAILABLE" && order.purchaseAuthorizedAt) &&
+            !canReportDirectOrderIssue({
+              status: order.status,
+              purchasedAt: order.purchasedAt,
+              paymentReceivedAt: order.paymentReceivedAt,
+            }))
         ) {
           throw new TRPCError({
             code: "BAD_REQUEST",
             message:
-              "A handover issue can only be reported after the canteen purchase and before the order is completed.",
+              "A handover issue can only be reported after purchase approval and before completion.",
           });
         }
         if (
@@ -1825,6 +2047,14 @@ export const orderRouter = {
           });
         }
 
+        if (order.paymentIssueAt && !order.paymentIssueResolvedAt) {
+          if (order.paymentIssueReason === input.reason) return order;
+          throw new TRPCError({
+            code: "CONFLICT",
+            message:
+              "An issue is already open. Send further details through Student support.",
+          });
+        }
         const [result] = await tx
           .update(orders)
           .set({
@@ -1837,13 +2067,21 @@ export const orderRouter = {
           .where(
             and(
               eq(orders.id, order.id),
-              inArray(orders.status, [
-                "PURCHASED",
-                "ON_THE_WAY",
-                "NEAR_YOU",
-                "PAYMENT_DUE",
-              ]),
-              isNotNull(orders.purchasedAt),
+              or(
+                and(
+                  eq(orders.status, "ITEM_AVAILABLE"),
+                  isNotNull(orders.purchaseAuthorizedAt),
+                ),
+                and(
+                  inArray(orders.status, [
+                    "PURCHASED",
+                    "ON_THE_WAY",
+                    "NEAR_YOU",
+                    "PAYMENT_DUE",
+                  ]),
+                  isNotNull(orders.purchasedAt),
+                ),
+              ),
               isNull(orders.paymentReceivedAt),
             ),
           )

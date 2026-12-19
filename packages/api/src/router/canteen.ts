@@ -5,10 +5,25 @@ import { z } from "zod/v4";
 import { and, eq, isNotNull, sql } from "@acme/db";
 import { canteens, profiles } from "@acme/db/schema";
 
+import {
+  takingOrders,
+  timePattern,
+  validHours,
+} from "../services/campus-rules";
 import { feedMenu } from "../services/menu-diet";
 import { sendExpoPushNotifications } from "../services/push-notification";
 import { adminProcedure, protectedProcedure, publicProcedure } from "../trpc";
 
+const hours = {
+  opensAt: z.string().regex(timePattern).nullable().optional(),
+  closesAt: z.string().regex(timePattern).nullable().optional(),
+};
+function paired(input: { opensAt?: string | null; closesAt?: string | null }) {
+  return (
+    (input.opensAt === undefined) === (input.closesAt === undefined) &&
+    validHours(input.opensAt, input.closesAt)
+  );
+}
 export const canteenRouter = {
   listActive: publicProcedure.query(({ ctx }) => {
     return ctx.db.query.canteens.findMany({
@@ -38,18 +53,23 @@ export const canteenRouter = {
   }),
   create: adminProcedure
     .input(
-      z.object({
-        name: z.string().min(1),
-        latitude: z.number(),
-        longitude: z.number(),
-        radius: z.number().optional().default(50),
-        isActive: z.boolean().optional().default(true),
-      }),
+      z
+        .object({
+          ...hours,
+          name: z.string().trim().min(1).max(100),
+          latitude: z.number().min(-90).max(90),
+          longitude: z.number().min(-180).max(180),
+          radius: z.number().int().min(1).max(1000).optional().default(50),
+          isActive: z.boolean().optional().default(true),
+        })
+        .refine(paired, "Set both times in HH:mm format, or leave both blank."),
     )
     .mutation(async ({ ctx, input }) => {
       const [newCanteen] = await ctx.db
         .insert(canteens)
         .values({
+          opensAt: input.opensAt,
+          closesAt: input.closesAt,
           name: input.name,
           latitude: input.latitude,
           longitude: input.longitude,
@@ -61,14 +81,17 @@ export const canteenRouter = {
     }),
   update: adminProcedure
     .input(
-      z.object({
-        id: z.string().uuid(),
-        name: z.string().min(1).optional(),
-        latitude: z.number().optional(),
-        longitude: z.number().optional(),
-        radius: z.number().optional(),
-        isActive: z.boolean().optional(),
-      }),
+      z
+        .object({
+          id: z.string().uuid(),
+          ...hours,
+          name: z.string().trim().min(1).max(100).optional(),
+          latitude: z.number().min(-90).max(90).optional(),
+          longitude: z.number().min(-180).max(180).optional(),
+          radius: z.number().int().min(1).max(1000).optional(),
+          isActive: z.boolean().optional(),
+        })
+        .refine(paired, "Set both times in HH:mm format, or leave both blank."),
     )
     .mutation(async ({ ctx, input }) => {
       const { id, ...updates } = input;
@@ -91,7 +114,7 @@ export const canteenRouter = {
             });
           return {
             updatedCanteen,
-            reopened: !previous.active && updatedCanteen.isActive,
+            reopened: !previous.active && takingOrders(updatedCanteen),
           };
         },
       );

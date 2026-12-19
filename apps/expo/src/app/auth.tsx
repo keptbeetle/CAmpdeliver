@@ -1,7 +1,6 @@
 import type { TextInput as NativeTextInput } from "react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Animated,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -10,7 +9,14 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { useReducedMotion } from "react-native-reanimated";
+import Animated, {
+  ReduceMotion,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSequence,
+  withTiming,
+} from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
@@ -18,6 +24,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { CampusSignup } from "~/components/app/CampusSignup";
 import { BaoThumbnail } from "~/components/app/DeliveryArt";
+import { easeOut, quickFade } from "~/components/app/motion";
 import { MotionPressable } from "~/components/app/MotionPressable";
 import { fillPhoto, layout, radius, shadow } from "~/components/app/theme";
 import { Text, TextInput } from "~/components/app/Typography";
@@ -76,7 +83,10 @@ export default function AuthScreen() {
   const otpInputRef = useRef<NativeTextInput>(null);
   const [signupCompletionInFlight, setSignupCompletionInFlight] =
     useState(false);
-  const shakeAnimation = useRef(new Animated.Value(0)).current;
+  const shake = useSharedValue(0);
+  const shakeStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: shake.get() }],
+  }));
 
   const requestOtpMutation = useMutation(
     trpc.auth.requestSignupEmailOtp.mutationOptions(),
@@ -136,29 +146,22 @@ export default function AuthScreen() {
     return () => clearTimeout(timeout);
   }, [step]);
 
-  const triggerShake = () => {
-    Animated.sequence([
-      Animated.timing(shakeAnimation, {
-        toValue: 8,
-        duration: 55,
-        useNativeDriver: true,
-      }),
-      Animated.timing(shakeAnimation, {
-        toValue: -8,
-        duration: 55,
-        useNativeDriver: true,
-      }),
-      Animated.timing(shakeAnimation, {
-        toValue: 0,
-        duration: 70,
-        useNativeDriver: true,
-      }),
-    ]).start();
-  };
-
   const setError = (message: string) => {
     setAuthError(message);
-    if (!reduceMotion) triggerShake();
+    if (!reduceMotion) {
+      const timing = {
+        duration: 60,
+        easing: easeOut,
+        reduceMotion: ReduceMotion.System,
+      };
+      shake.set(
+        withSequence(
+          withTiming(4, timing),
+          withTiming(-3, timing),
+          withTiming(0, timing),
+        ),
+      );
+    }
   };
 
   const handleSignIn = async () => {
@@ -401,12 +404,9 @@ export default function AuthScreen() {
               </View>
 
               <Animated.View
-                style={[
-                  styles.card,
-                  reduceMotion
-                    ? undefined
-                    : { transform: [{ translateX: shakeAnimation }] },
-                ]}
+                key={step}
+                entering={quickFade}
+                style={[styles.card, shakeStyle]}
               >
                 {isSignUp ? (
                   <View style={styles.stepRow}>

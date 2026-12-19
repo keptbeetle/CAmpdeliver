@@ -14,6 +14,7 @@ import {
   profiles,
 } from "@acme/db/schema";
 
+import { allowance } from "../services/campus-enforcement";
 import { expireStaleOrders } from "../services/order-expiry";
 import {
   expiresFromNow,
@@ -240,10 +241,11 @@ async function getAdminQueueContext(adminId: string) {
 }
 
 export const paymentRouter = {
-  config: protectedProcedure.query(async () => {
+  config: protectedProcedure.query(async ({ ctx }) => {
     const config = getPaymentConfig();
     const database = await getPaymentSchemaReadiness();
     return {
+      ...(await allowance(ctx.db, ctx.user.id)),
       paymentModel: "DIRECT_PAY_ON_DELIVERY" as const,
       deliveryFeePaise: config.deliveryFeePaise,
       platformFeePaise: 0,
@@ -950,6 +952,7 @@ export const paymentRouter = {
         itemsAvailableAt: order.itemsAvailableAt,
         updatedAt: order.updatedAt,
         stateExpiresAt: order.stateExpiresAt,
+        purchaseAuthorizedAt: order.purchaseAuthorizedAt,
         purchasedAt: order.purchasedAt,
         otpVerifiedAt: order.otpVerifiedAt,
         paymentReceivedAt: order.paymentReceivedAt,
@@ -1083,6 +1086,9 @@ export const paymentRouter = {
           }
           if (
             input.outcome === "CLOSE_FAILED" &&
+            !(
+              order.status === "ITEM_AVAILABLE" && order.purchaseAuthorizedAt
+            ) &&
             !canAdminFailDirectOrder({
               status: order.status,
               purchasedAt: order.purchasedAt,

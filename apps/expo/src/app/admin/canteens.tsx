@@ -14,6 +14,8 @@ import { Redirect, useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { validHours } from "@acme/api/campus-rules";
+
 import type { Diet } from "~/components/app/Diet";
 import type { RouterOutputs } from "~/utils/api";
 import {
@@ -47,6 +49,8 @@ const NEW_CANTEEN = {
   name: "",
   latitude: CAMPUS_LOCATION.latitude,
   longitude: CAMPUS_LOCATION.longitude,
+  opensAt: "",
+  closesAt: "",
   radiusText: "50",
   isActive: true,
 };
@@ -73,6 +77,8 @@ export default function ManageCanteensScreen() {
   const queryClient = useQueryClient();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState(NEW_CANTEEN);
+  const [newMax, setNewMax] = useState("20");
+  const [editMax, setEditMax] = useState("");
   const [newDiet, setNewDiet] = useState<Diet | null>(null);
   const [editDiet, setEditDiet] = useState<Diet | null>(null);
   const [newMenuName, setNewMenuName] = useState("");
@@ -137,16 +143,20 @@ export default function ManageCanteensScreen() {
     setNewDiet(null);
     setNewMenuName("");
     setNewMenuPrice("");
+    setNewMax("20");
   };
 
   const selectCanteen = (canteen: Canteen) => {
     if (selectedId !== canteen.id) {
       setNewMenuName("");
       setNewMenuPrice("");
+      setNewMax("20");
       setNewDiet(null);
     }
     setSelectedId(canteen.id);
     setDraft({
+      opensAt: canteen.opensAt ?? "",
+      closesAt: canteen.closesAt ?? "",
       name: canteen.name,
       latitude: canteen.latitude,
       longitude: canteen.longitude,
@@ -158,16 +168,27 @@ export default function ManageCanteensScreen() {
 
   const saveCanteen = async () => {
     if (busyKey) return;
+    if (!validHours(draft.opensAt, draft.closesAt)) {
+      showAppAlert(
+        "Check opening hours",
+        "Use two different 24-hour times such as 08:00 and 21:30, or leave both blank.",
+      );
+      return;
+    }
     const name = draft.name.trim();
     const radiusMeters = Number(draft.radiusText);
     if (!name) {
       showAppAlert("Canteen name required", "Enter a name before saving.");
       return;
     }
-    if (!Number.isFinite(radiusMeters) || radiusMeters <= 0) {
+    if (
+      !Number.isInteger(radiusMeters) ||
+      radiusMeters <= 0 ||
+      radiusMeters > 1000
+    ) {
       showAppAlert(
         "Invalid pickup radius",
-        "Radius must be greater than 0 metres.",
+        "Enter a whole number between 1 and 1,000 metres.",
       );
       return;
     }
@@ -186,6 +207,8 @@ export default function ManageCanteensScreen() {
         latitude: draft.latitude,
         longitude: draft.longitude,
         radius: Math.round(radiusMeters),
+        opensAt: draft.opensAt || null,
+        closesAt: draft.closesAt || null,
         isActive: draft.isActive,
       };
       if (selectedId) {
@@ -238,6 +261,14 @@ export default function ManageCanteensScreen() {
 
   const addMenuItem = async () => {
     if (!selectedId || busyKey) return;
+    if (
+      !Number.isSafeInteger(Number(newMax)) ||
+      Number(newMax) < 1 ||
+      Number(newMax) > 2147483647
+    ) {
+      showAppAlert("Check the dish limit", "Enter a positive whole number.");
+      return;
+    }
     const name = newMenuName.trim();
     const rupees = Number(newMenuPrice);
     if (!name) {
@@ -259,6 +290,7 @@ export default function ManageCanteensScreen() {
     setBusyKey("menu-create");
     try {
       await createMenu.mutateAsync({
+        maxQuantity: Number(newMax),
         diet: newDiet,
         canteenId: selectedId,
         name,
@@ -268,6 +300,7 @@ export default function ManageCanteensScreen() {
       setNewDiet(null);
       setNewMenuName("");
       setNewMenuPrice("");
+      setNewMax("20");
       await refreshMenu();
     } catch (error) {
       showAppAlert("Could not add menu item", errorMessage(error));
@@ -292,12 +325,21 @@ export default function ManageCanteensScreen() {
   const beginEditMenu = (item: MenuItem) => {
     setEditingMenuId(item.id);
     setEditDiet(item.diet ?? null);
+    setEditMax(String(item.maxQuantity));
     setEditMenuName(item.name);
     setEditMenuPrice((item.price / 100).toFixed(2));
   };
 
   const saveMenuEdit = async (item: MenuItem) => {
     if (busyKey) return;
+    if (
+      !Number.isSafeInteger(Number(editMax)) ||
+      Number(editMax) < 1 ||
+      Number(editMax) > 2147483647
+    ) {
+      showAppAlert("Check the dish limit", "Enter a positive whole number.");
+      return;
+    }
     const name = editMenuName.trim();
     const rupees = Number(editMenuPrice);
     if (!name || !Number.isFinite(rupees) || rupees <= 0) {
@@ -319,6 +361,7 @@ export default function ManageCanteensScreen() {
     try {
       await updateMenu.mutateAsync({
         id: item.id,
+        maxQuantity: Number(editMax),
         diet: editDiet,
         name,
         price: Math.round(rupees * 100),
@@ -500,6 +543,28 @@ export default function ManageCanteensScreen() {
                 editable={!busyKey}
                 helper="Deliverers use this zone when discovering nearby quests."
               />
+              <AdminField
+                label="Opens daily · IST"
+                placeholder="08:00"
+                helper="Use 24-hour times. Leave both blank for manual availability."
+                value={draft.opensAt}
+                maxLength={5}
+                onChangeText={(opensAt) =>
+                  setDraft((current) => ({ ...current, opensAt }))
+                }
+                editable={!busyKey}
+              />
+              <AdminField
+                label="Closes · IST"
+                placeholder="21:30"
+                helper="An earlier closing time means the following morning."
+                value={draft.closesAt}
+                maxLength={5}
+                onChangeText={(closesAt) =>
+                  setDraft((current) => ({ ...current, closesAt }))
+                }
+                editable={!busyKey}
+              />
               <AdminSwitchRow
                 label="Active for ordering"
                 helper="Inactive canteens stay in admin history but disappear from buyer discovery."
@@ -592,6 +657,15 @@ export default function ManageCanteensScreen() {
                     inputMode="decimal"
                     editable={!busyKey}
                   />
+                  <AdminField
+                    label="Maximum per order"
+                    helper="Set for this dish, for example 30 rotis or 4 burgers."
+                    keyboardType="number-pad"
+                    inputMode="numeric"
+                    value={newMax}
+                    onChangeText={setNewMax}
+                    editable={!busyKey}
+                  />
                   <Text style={styles.menuName}>Dish type (required)</Text>
                   <DishTypePicker
                     value={newDiet}
@@ -646,6 +720,15 @@ export default function ManageCanteensScreen() {
                                 inputMode="decimal"
                                 editable={!busyKey}
                               />
+                              <AdminField
+                                label="Maximum per order"
+                                helper="Set for this dish, for example 30 rotis or 4 burgers."
+                                keyboardType="number-pad"
+                                inputMode="numeric"
+                                value={editMax}
+                                onChangeText={setEditMax}
+                                editable={!busyKey}
+                              />
                               <Text style={styles.menuName}>
                                 Dish type (required)
                               </Text>
@@ -696,7 +779,8 @@ export default function ManageCanteensScreen() {
                                   </Text>
                                   <DietTag value={item.diet} />
                                   <Text style={styles.menuPrice}>
-                                    {formatCurrency(item.price)}
+                                    {formatCurrency(item.price)} · Max{" "}
+                                    {item.maxQuantity}
                                   </Text>
                                 </View>
                                 <View style={styles.menuIconActions}>

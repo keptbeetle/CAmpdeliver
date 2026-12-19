@@ -9,7 +9,6 @@ import {
   View,
 } from "react-native";
 import Animated, {
-  FadeIn,
   FadeInDown,
   FadeInRight,
   ReduceMotion,
@@ -19,6 +18,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { takingOrders } from "@acme/api/campus-rules";
 
 import type { Diet } from "~/components/app/Diet";
 import type { FoodCategory } from "~/components/app/food-categories";
@@ -31,6 +32,7 @@ import {
   foodCategories,
   foodCategoryKeys,
 } from "~/components/app/food-categories";
+import { easeOut, quickFade } from "~/components/app/motion";
 import { MotionPressable } from "~/components/app/MotionPressable";
 import { ShellHeader } from "~/components/app/ShellHeader";
 import { Skeleton } from "~/components/app/skeleton";
@@ -70,9 +72,12 @@ const categoryPhotos = {
   drinks: drinksPhoto,
 };
 const gridGap = 16;
-const slide = FadeInRight.duration(450).reduceMotion(ReduceMotion.System);
-const intro = FadeInDown.duration(300).reduceMotion(ReduceMotion.System);
-const selection = FadeIn.duration(160).reduceMotion(ReduceMotion.System);
+const slide = FadeInRight.duration(240)
+  .easing(easeOut)
+  .reduceMotion(ReduceMotion.System);
+const intro = FadeInDown.duration(190)
+  .easing(easeOut)
+  .reduceMotion(ReduceMotion.System);
 
 export default function HomeTab() {
   const { styles, palette } = useStyles();
@@ -430,10 +435,7 @@ export default function HomeTab() {
             ) : null
           }
           renderItem={({ item }) => (
-            <Animated.View
-              entering={intro}
-              style={columns > 1 ? { width: cellWidth } : undefined}
-            >
+            <View style={columns > 1 ? { width: cellWidth } : undefined}>
               <CanteenCard
                 result={item}
                 onPress={() =>
@@ -448,7 +450,7 @@ export default function HomeTab() {
                   })
                 }
               />
-            </Animated.View>
+            </View>
           )}
         />
         <BaoLauncher hidden={searchFocused} />
@@ -499,7 +501,7 @@ function CategoryTile({
           resizeMode="contain"
         />
         {selected ? (
-          <Animated.View entering={selection} style={styles.categorySelected} />
+          <Animated.View entering={quickFade} style={styles.categorySelected} />
         ) : null}
       </View>
       <Text
@@ -567,7 +569,11 @@ function CanteenCard({
       key !== "all" && foodCategories[key].matches.test(dishes[0]?.name ?? ""),
   );
   const thumbnail = kind && kind !== "all" ? categoryPhotos[kind] : heroPhoto;
-  const status = hasDishes ? "Taking orders" : "No dishes available";
+  const status = !takingOrders(canteen)
+    ? "Closed · Opens " + canteen.opensAt
+    : hasDishes
+      ? "Taking orders"
+      : "No dishes available";
   const description = dishes
     .slice(0, 3)
     .map(({ name, diet }) => name + ", " + dietLabel(diet))
