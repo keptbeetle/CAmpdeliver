@@ -184,6 +184,7 @@ export default function QuestsTab() {
         throw new Error("This pickup request has expired.");
       submitted = true;
       const updatedOrder = await acceptOrderMutation.mutateAsync({
+        supportsApproval: true,
         orderId: quest.id,
         latitude: current.latitude,
         longitude: current.longitude,

@@ -8,6 +8,8 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 
+import { takingOrders } from "@acme/api/campus-rules";
+
 import type { RouterOutputs } from "~/utils/api";
 import {
   cartControlWidth,
@@ -113,6 +115,7 @@ export default function CanteenDetailScreen() {
         id: item.id,
         name: item.name,
         price: item.price,
+        maxQuantity: item.maxQuantity,
         canteenId: id,
         canteenName: name,
       });
@@ -194,6 +197,12 @@ export default function CanteenDetailScreen() {
             ListHeaderComponent={
               <>
                 <CanteenBanner name={canteen.name} />
+                {canteen.opensAt ? (
+                  <Text style={styles.dishStatus}>
+                    {takingOrders(canteen) ? "Open" : "Closed"} ·{" "}
+                    {canteen.opensAt} – {canteen.closesAt} IST
+                  </Text>
+                ) : null}
                 <View style={styles.sectionHeader}>
                   <Text accessibilityRole="header" style={styles.sectionTitle}>
                     {filtered ? "Matching dishes" : "Menu"}
@@ -273,7 +282,9 @@ export default function CanteenDetailScreen() {
             }
             renderItem={({ item }) => (
               <DishRow
-                item={item}
+                item={
+                  takingOrders(canteen) ? item : { ...item, isAvailable: false }
+                }
                 quantity={
                   canteenId === id
                     ? (items.find((entry) => entry.id === item.id)?.quantity ??
@@ -404,6 +415,9 @@ function DishRow({
         <DietTag value={item.diet} />
         <Text style={styles.dishName}>{item.name}</Text>
         <Text style={styles.dishPrice}>{formatCurrency(item.price)}</Text>
+        <Text style={styles.dishStatus}>
+          Limit {item.maxQuantity} per order
+        </Text>
         {!item.isAvailable ? (
           <Text style={styles.dishStatus}>Temporarily unavailable</Text>
         ) : null}
@@ -434,7 +448,7 @@ function DishRow({
           <CartStepper
             name={item.name}
             quantity={quantity}
-            disableAdd={!item.isAvailable}
+            disableAdd={!item.isAvailable || quantity >= item.maxQuantity}
             onAdd={onAdd}
             onRemove={onRemove}
           />

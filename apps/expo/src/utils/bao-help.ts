@@ -56,7 +56,7 @@ const guides: [RegExp, string, Answer["links"]][] = [
   ],
   [
     /\b(cancel|cancellation)\b/,
-    "Open your active order and tap Cancel order before the deliverer confirms purchase. If the option is gone, contact the team.",
+    "Open your active order and tap Cancel order before you approve the purchase. If the option is gone, contact the team.",
     [orders, support],
   ],
   [

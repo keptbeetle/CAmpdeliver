@@ -1,5 +1,6 @@
 {
   "extends": "@acme/tsconfig/compiled-package.json",
+  "compilerOptions": { "allowImportingTsExtensions": true },
   "include": ["src"],
   "exclude": ["node_modules"]
 }

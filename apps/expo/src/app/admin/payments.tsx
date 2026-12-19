@@ -191,14 +191,16 @@ export default function AdminOrderOperationsScreen() {
                     Boolean(order.otpVerifiedAt) &&
                     !order.paymentReceivedAt;
                   const canCloseFailed =
-                    Boolean(order.purchasedAt) &&
-                    [
-                      "PURCHASED",
-                      "ON_THE_WAY",
-                      "NEAR_YOU",
-                      "PAYMENT_DUE",
-                    ].includes(order.status) &&
-                    !order.paymentReceivedAt;
+                    (order.status === "ITEM_AVAILABLE" &&
+                      !!order.purchaseAuthorizedAt) ||
+                    (Boolean(order.purchasedAt) &&
+                      [
+                        "PURCHASED",
+                        "ON_THE_WAY",
+                        "NEAR_YOU",
+                        "PAYMENT_DUE",
+                      ].includes(order.status) &&
+                      !order.paymentReceivedAt);
                   return (
                     <MotionView
                       key={order.id}

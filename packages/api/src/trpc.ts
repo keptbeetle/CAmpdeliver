@@ -85,7 +85,28 @@ export const createTRPCContext = async (opts: { headers: Headers }) => {
     }
   }
 
+  // Only use the session claim to highlight this login. Identity comes from getUser above.
+  let sessionId: string | null = null;
+  if (user) {
+    const token =
+      authSource?.type === "bearer"
+        ? authSource.token
+        : (await supabase.auth.getSession()).data.session?.access_token;
+    const encoded = token?.split(".")[1];
+    if (encoded)
+      try {
+        const claim = JSON.parse(
+          Buffer.from(encoded, "base64url").toString("utf8"),
+        ) as { sub?: string; session_id?: string };
+        if (claim.sub === user.id && typeof claim.session_id === "string")
+          sessionId = claim.session_id;
+      } catch {
+        sessionId = null;
+      }
+  }
   return {
+    userAgent: opts.headers.get("user-agent")?.slice(0, 240),
+    sessionId,
     supabase,
     user,
     db,

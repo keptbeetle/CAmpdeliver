@@ -19,6 +19,8 @@ import { useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { takingOrders } from "@acme/api/campus-rules";
+
 import type { Diet } from "~/components/app/Diet";
 import type { FoodCategory } from "~/components/app/food-categories";
 import type { RouterOutputs } from "~/utils/api";
@@ -567,7 +569,11 @@ function CanteenCard({
       key !== "all" && foodCategories[key].matches.test(dishes[0]?.name ?? ""),
   );
   const thumbnail = kind && kind !== "all" ? categoryPhotos[kind] : heroPhoto;
-  const status = hasDishes ? "Taking orders" : "No dishes available";
+  const status = !takingOrders(canteen)
+    ? "Closed · Opens " + canteen.opensAt
+    : hasDishes
+      ? "Taking orders"
+      : "No dishes available";
   const description = dishes
     .slice(0, 3)
     .map(({ name, diet }) => name + ", " + dietLabel(diet))

@@ -7,6 +7,7 @@ import { menuItems } from "@acme/db/schema";
 
 import { adminProcedure, publicProcedure } from "../trpc";
 
+const quantity = z.number().int().positive().max(2147483647);
 const diet = z.enum(["veg", "nonVeg"]);
 
 export const menuRouter = {
@@ -22,9 +23,10 @@ export const menuRouter = {
     .input(
       z.object({
         canteenId: z.string().uuid(),
-        name: z.string().trim().min(1),
+        name: z.string().trim().min(1).max(120),
         diet,
-        price: z.number().int().positive(), // in paise
+        maxQuantity: quantity.default(20),
+        price: z.number().int().positive().max(2147483647), // in paise
         isAvailable: z.boolean().optional().default(true),
       }),
     )
@@ -35,6 +37,7 @@ export const menuRouter = {
           canteenId: input.canteenId,
           name: input.name,
           diet: input.diet,
+          maxQuantity: input.maxQuantity,
           price: input.price,
           isAvailable: input.isAvailable,
         })
@@ -45,9 +48,10 @@ export const menuRouter = {
     .input(
       z.object({
         id: z.string().uuid(),
-        name: z.string().trim().min(1).optional(),
+        name: z.string().trim().min(1).max(120).optional(),
         diet: diet.optional(),
-        price: z.number().int().positive().optional(),
+        maxQuantity: quantity.optional(),
+        price: z.number().int().positive().max(2147483647).optional(),
         isAvailable: z.boolean().optional(),
       }),
     )

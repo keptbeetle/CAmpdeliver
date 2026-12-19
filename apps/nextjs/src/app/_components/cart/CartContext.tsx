@@ -2,17 +2,23 @@
 
 import type { ReactNode } from "react";
 import { createContext, useContext, useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 
-export interface CartItem {
-  id: string;
-  name: string;
-  price: number; // in paise
-  quantity: number;
-  canteenId: string;
-  canteenName: string;
-}
+import type { CartLine, CheckoutIntent } from "@acme/api/campus-rules";
+import {
+  cartProblem,
+  createCheckoutSession,
+  foodLimit,
+  restoredCart,
+} from "@acme/api/campus-rules";
 
+import { useTRPC } from "~/trpc/react";
+
+export type CartItem = CartLine;
 interface CartContextType {
+  prepareOrder: (input: CheckoutIntent) => CheckoutIntent;
+  foodLimitPaise: number;
+  replaceItems: (items: CartItem[]) => void;
   items: CartItem[];
   canteenId: string | null;
   canteenName: string | null;
@@ -26,9 +32,17 @@ interface CartContextType {
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
-const CART_STORAGE_KEY = "campdeliver_cart_v1";
-
-export function CartProvider({ children }: { children: ReactNode }) {
+export function CartProvider({
+  children,
+  owner,
+}: {
+  children: ReactNode;
+  owner?: string;
+}) {
+  const [checkout] = useState(createCheckoutSession);
+  const storageKey = "campdeliver_cart_v2_" + (owner ?? "guest");
+  const trpc = useTRPC();
+  const signedIn = !!owner;
   const [items, setItems] = useState<CartItem[]>([]);
   const [canteenId, setCanteenId] = useState<string | null>(null);
   const [canteenName, setCanteenName] = useState<string | null>(null);
@@ -37,7 +51,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   // Restore cart from localStorage on mount
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(CART_STORAGE_KEY);
+      const saved = localStorage.getItem(storageKey);
       if (saved) {
         const parsed = JSON.parse(saved) as {
           items: CartItem[];
@@ -45,9 +59,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
           canteenName: string | null;
         };
         if (Array.isArray(parsed.items)) {
-          setItems(parsed.items);
-          setCanteenId(parsed.canteenId ?? null);
-          setCanteenName(parsed.canteenName ?? null);
+          const restored = restoredCart(parsed.items);
+          setItems(restored);
+          setCanteenId(restored[0]?.canteenId ?? null);
+          setCanteenName(restored[0]?.canteenName ?? null);
         }
       }
     } catch (err) {
@@ -55,93 +70,85 @@ export function CartProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsInitialized(true);
     }
-  }, []);
+  }, [storageKey]);
 
   // Save cart to localStorage on updates
   useEffect(() => {
     if (!isInitialized) return;
     try {
       localStorage.setItem(
-        CART_STORAGE_KEY,
+        storageKey,
         JSON.stringify({ items, canteenId, canteenName }),
       );
     } catch (err) {
       console.error("Failed to save cart:", err);
     }
-  }, [items, canteenId, canteenName, isInitialized]);
+  }, [items, canteenId, canteenName, isInitialized, storageKey]);
 
-  const addItem = (newItem: Omit<CartItem, "quantity">) => {
-    // If adding item from a different canteen, prompt or clear
-    if (canteenId && canteenId !== newItem.canteenId) {
-      if (
-        !window.confirm(
-          `Your cart contains items from ${canteenName ?? "another canteen"}. Clear cart and start new order from ${newItem.canteenName}?`,
-        )
-      ) {
-        return;
-      }
-      setItems([{ ...newItem, quantity: 1 }]);
-      setCanteenId(newItem.canteenId);
-      setCanteenName(newItem.canteenName);
+  const config = useQuery({
+    ...trpc.payment.config.queryOptions(),
+    enabled: signedIn,
+    staleTime: 60000,
+  });
+  const foodLimitPaise = config.data?.foodLimitPaise ?? foodLimit(0);
+  const replaceItems = (next: CartItem[]) => {
+    if (!next.length) checkout.reset();
+    setItems(next);
+    setCanteenId(next[0]?.canteenId ?? null);
+    setCanteenName(next[0]?.canteenName ?? null);
+  };
+  function apply(next: CartItem[], increasing: boolean) {
+    const problem = increasing ? cartProblem(next, foodLimitPaise) : null;
+    if (problem) {
+      window.alert(problem);
       return;
     }
-
-    setCanteenId(newItem.canteenId);
-    setCanteenName(newItem.canteenName);
-
-    setItems((prev) => {
-      const existingIndex = prev.findIndex((i) => i.id === newItem.id);
-      if (existingIndex > -1) {
-        const updated = [...prev];
-        const existing = updated[existingIndex];
-        if (existing) {
-          updated[existingIndex] = {
-            ...existing,
-            quantity: existing.quantity + 1,
-          };
-        }
-        return updated;
-      }
-      return [...prev, { ...newItem, quantity: 1 }];
-    });
-  };
-
-  const removeItem = (id: string) => {
-    setItems((prev) => {
-      const existing = prev.find((i) => i.id === id);
-      if (!existing) return prev;
-
-      if (existing.quantity <= 1) {
-        const filtered = prev.filter((i) => i.id !== id);
-        if (filtered.length === 0) {
-          setCanteenId(null);
-          setCanteenName(null);
-        }
-        return filtered;
-      }
-
-      return prev.map((i) =>
-        i.id === id ? { ...i, quantity: i.quantity - 1 } : i,
-      );
-    });
-  };
-
-  const updateQuantity = (id: string, quantity: number) => {
-    if (quantity <= 0) {
-      removeItem(id);
+    replaceItems(next);
+  }
+  const addItem = (item: Omit<CartItem, "quantity">) => {
+    const switching = canteenId && canteenId !== item.canteenId;
+    if (
+      switching &&
+      !window.confirm(
+        "Replace the current cart with items from " + item.canteenName + "?",
+      )
+    )
       return;
-    }
-    setItems((prev) =>
-      prev.map((i) => (i.id === id ? { ...i, quantity } : i)),
+    const current = switching ? [] : items;
+    const found = current.find((line) => line.id === item.id);
+    apply(
+      found
+        ? current.map((line) =>
+            line.id === item.id
+              ? { ...item, quantity: found.quantity + 1 }
+              : line,
+          )
+        : [...current, { ...item, quantity: 1 }],
+      true,
     );
   };
-
+  const updateQuantity = (id: string, quantity: number) => {
+    const line = items.find((item) => item.id === id);
+    if (!line || !Number.isSafeInteger(quantity)) return;
+    apply(
+      quantity <= 0
+        ? items.filter((item) => item.id !== id)
+        : items.map((item) => (item.id === id ? { ...item, quantity } : item)),
+      quantity > line.quantity,
+    );
+  };
+  const removeItem = (id: string) =>
+    updateQuantity(
+      id,
+      (items.find((item) => item.id === id)?.quantity ?? 0) - 1,
+    );
   const clearCart = () => {
+    checkout.reset();
     setItems([]);
     setCanteenId(null);
     setCanteenName(null);
     try {
-      localStorage.removeItem(CART_STORAGE_KEY);
+      localStorage.removeItem(storageKey);
     } catch (err) {
       console.warn("Failed to clear cart storage:", err);
     }
@@ -156,6 +163,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
   return (
     <CartContext.Provider
       value={{
+        prepareOrder: checkout.prepareOrder,
+        foodLimitPaise,
+        replaceItems,
         items,
         canteenId,
         canteenName,

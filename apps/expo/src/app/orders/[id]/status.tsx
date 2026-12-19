@@ -51,6 +51,7 @@ import { confirmAppAction, showAppAlert } from "~/utils/dialog";
 type Order = RouterOutputs["order"]["myOrders"][number];
 
 type ActionKey =
+  | "approve"
   | "cancelBuyer"
   | "availability"
   | "cancelDeliverer"
@@ -98,6 +99,7 @@ export default function OrderStatusScreen() {
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const [activeAction, setActiveAction] = useState<ActionKey>(null);
+  const [attemptId, setAttemptId] = useState<string>();
   const [otpInput, setOtpInput] = useState("");
   const [issueReason, setIssueReason] = useState("");
 
@@ -121,6 +123,7 @@ export default function OrderStatusScreen() {
   const rejectOrderMutation = useMutation(
     trpc.order.rejectOrder.mutationOptions(),
   );
+  const approval = useMutation(trpc.order.authorizePurchase.mutationOptions());
   const markPurchasedMutation = useMutation(
     trpc.order.markPurchased.mutationOptions(),
   );
@@ -210,7 +213,12 @@ export default function OrderStatusScreen() {
   const isTerminal = ["DELIVERED", "COMPLETED", "CANCELLED", "FAILED"].includes(
     order.status,
   );
+  const awaiting =
+    order.status === "ITEM_AVAILABLE" &&
+    order.requiresApproval &&
+    !order.purchaseAuthorizedAt;
   const canCancelBeforePurchase =
+    !order.purchaseAuthorizedAt &&
     isDirectPod &&
     order.purchasedAt === null &&
     ["BROADCASTED", "ACCEPTED", "ITEM_AVAILABLE"].includes(order.status);
@@ -218,10 +226,11 @@ export default function OrderStatusScreen() {
     databaseReady &&
     isDirectPod &&
     (isBuyer || isDeliverer) &&
-    order.purchasedAt !== null &&
-    ["PURCHASED", "ON_THE_WAY", "NEAR_YOU", "PAYMENT_DUE"].includes(
-      order.status,
-    ) &&
+    ((order.status === "ITEM_AVAILABLE" && !!order.purchaseAuthorizedAt) ||
+      (order.purchasedAt !== null &&
+        ["PURCHASED", "ON_THE_WAY", "NEAR_YOU", "PAYMENT_DUE"].includes(
+          order.status,
+        ))) &&
     order.paymentReceivedAt === null &&
     (!order.paymentIssueAt || Boolean(order.paymentIssueResolvedAt));
 
@@ -229,8 +238,7 @@ export default function OrderStatusScreen() {
     confirmAppAction({
       title: "Cancel this order?",
       illustration: "cancelled",
-      message:
-        "Cancellation is available only before the deliverer pays the canteen.",
+      message: "Only cancel if the canteen purchase has not been authorised.",
       cancelLabel: "Keep order",
       confirmLabel: "Cancel order",
       destructive: true,
@@ -283,6 +291,7 @@ export default function OrderStatusScreen() {
       () =>
         verifyDeliveryMutation.mutateAsync({
           orderId: order.id,
+          attemptId,
           otp: otpInput,
         }),
       "Could not verify handover code",
@@ -381,6 +390,66 @@ export default function OrderStatusScreen() {
           </View>
         ) : null}
 
+        {databaseReady && isBuyer && awaiting ? (
+          <MotionView style={styles.actionCard}>
+            <InlineNotice
+              title={
+                order.stateExpiresAt
+                  ? "Approve by " +
+                    new Date(order.stateExpiresAt).toLocaleTimeString()
+                  : "Approve the canteen purchase"
+              }
+              icon="clock"
+              tone="warning"
+              copy={
+                "Your deliverer is waiting. Approve within 90 seconds of availability or the order expires. Pay " +
+                formatCurrency(totalDue) +
+                " in cash at handover. You cannot cancel after approval."
+              }
+            />
+            <AppButton
+              icon="check-circle"
+              label={"Approve " + formatCurrency(totalDue)}
+              disabled={activeAction !== null}
+              loading={activeAction === "approve"}
+              onPress={() =>
+                confirmAppAction({
+                  title: "Authorise the purchase?",
+                  message:
+                    "Your deliverer can spend " +
+                    formatCurrency(order.foodPrice) +
+                    " now. You agree to pay " +
+                    formatCurrency(totalDue) +
+                    " on delivery. This locks cancellation.",
+                  confirmLabel: "Approve",
+                  cancelLabel: "Go back",
+                  onConfirm: () =>
+                    void runAction(
+                      "approve",
+                      () => approval.mutateAsync({ orderId: order.id }),
+                      "Could not approve purchase",
+                    ),
+                })
+              }
+            />
+          </MotionView>
+        ) : null}
+        {isBuyer &&
+        order.status === "ITEM_AVAILABLE" &&
+        order.purchaseAuthorizedAt ? (
+          <MotionView style={styles.actionCard}>
+            <InlineNotice
+              icon="check-circle"
+              title="Purchase approved"
+              copy="Your deliverer can pay the canteen now. Contact them by chat or call if anything changes."
+            />
+            <AppButton
+              label="Report a problem"
+              tone="secondary"
+              onPress={() => router.push("/support?tab=report" as never)}
+            />
+          </MotionView>
+        ) : null}
         {!isTerminal && order.delivererId ? (
           <MotionView style={styles.toolsCard}>
             <Text accessibilityRole="header" style={styles.sectionTitle}>
@@ -496,8 +565,8 @@ export default function OrderStatusScreen() {
                 }
                 copy={
                   isDeliverer
-                    ? "OTP is verified. Collect the full amount directly from the buyer using cash or your own payment method, then confirm receipt."
-                    : "OTP is verified. Pay the full amount directly to your deliverer. CAmpDeliver does not receive or verify this payment."
+                    ? "OTP is verified. Collect the full amount directly from the buyer in cash, then confirm receipt."
+                    : "OTP is verified. Pay the full amount directly to your deliverer. CampDeliver does not receive or verify this payment."
                 }
               />
             ) : paid ? (
@@ -545,7 +614,7 @@ export default function OrderStatusScreen() {
             <InlineNotice
               icon="x-circle"
               title="Cancellation is still available"
-              copy="You may cancel until the deliverer confirms they paid the canteen. After purchase, admin review is required for exceptional problems."
+              copy="You can cancel before approving the purchase. If the canteen cannot fulfil your order, contact your deliverer."
             />
             <AppButton
               label="Cancel order"
@@ -603,7 +672,23 @@ export default function OrderStatusScreen() {
               </>
             ) : null}
 
-            {order.status === "ITEM_AVAILABLE" ? (
+            {awaiting ? (
+              <>
+                <InlineNotice
+                  icon="clock"
+                  tone="warning"
+                  title="Waiting for buyer approval"
+                  copy="Do not spend money yet. The buyer has 90 seconds to approve. If you lose connection, refresh this order before paying."
+                />
+                <AppButton
+                  label="Items unavailable"
+                  tone="warning"
+                  disabled={!!activeAction}
+                  onPress={confirmDelivererCancel}
+                />
+              </>
+            ) : null}
+            {order.status === "ITEM_AVAILABLE" && !awaiting ? (
               <>
                 <InlineNotice
                   icon="credit-card"
@@ -707,9 +792,10 @@ export default function OrderStatusScreen() {
                 <View style={styles.otpInputRow}>
                   <TextInput
                     value={otpInput}
-                    onChangeText={(value) =>
-                      setOtpInput(value.replace(/\D/g, "").slice(0, 4))
-                    }
+                    onChangeText={(value) => {
+                      setAttemptId(globalThis.expo.uuidv4());
+                      setOtpInput(value.replace(/\D/g, "").slice(0, 4));
+                    }}
                     keyboardType="number-pad"
                     maxLength={4}
                     accessibilityLabel="Delivery OTP"
@@ -756,7 +842,7 @@ export default function OrderStatusScreen() {
                   ? "Problem with payment or handover?"
                   : "Problem after canteen purchase?"
               }
-              copy="Report a delivery or handover problem for admin review. This is the exception path after the deliverer has spent real money."
+              copy="Report a delivery or handover problem for admin review. Contact the other student first if possible."
             />
             <TextInput
               value={issueReason}
@@ -1181,6 +1267,12 @@ function SummaryLine({
 }
 
 function headline(order: Order, isDeliverer: boolean) {
+  if (
+    order.status === "ITEM_AVAILABLE" &&
+    order.requiresApproval &&
+    !order.purchaseAuthorizedAt
+  )
+    return isDeliverer ? "Waiting for approval" : "Confirm your order";
   switch (order.status) {
     case "BROADCASTED":
       return "Finding a nearby deliverer";
@@ -1216,6 +1308,14 @@ function headline(order: Order, isDeliverer: boolean) {
 }
 
 function statusCopy(order: Order, isDeliverer: boolean) {
+  if (
+    order.status === "ITEM_AVAILABLE" &&
+    order.requiresApproval &&
+    !order.purchaseAuthorizedAt
+  )
+    return isDeliverer
+      ? "Wait for buyer approval before paying the canteen."
+      : "Confirm now so your deliverer can pay the canteen.";
   switch (order.status) {
     case "BROADCASTED":
       return "We’re looking for a student near the canteen to bring you your food.";

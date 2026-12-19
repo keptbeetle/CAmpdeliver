@@ -74,6 +74,8 @@ function RootNavigator() {
           <Stack.Screen name="notifications" />
           <Stack.Screen name="help" options={{ animation: taskAnimation }} />
           <Stack.Screen name="profile" />
+          <Stack.Screen name="settings" />
+          <Stack.Screen name="rules" />
           <Stack.Screen name="privacy" />
           <Stack.Screen name="feedback" />
           <Stack.Screen name="support" />

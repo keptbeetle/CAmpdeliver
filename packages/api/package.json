@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./campus-rules": "./src/services/campus-rules.ts",
     "./delivery-eligibility": "./src/services/delivery-eligibility.ts",
     ".": {
       "types": "./dist/index.d.ts",

@@ -101,7 +101,7 @@ export function ShellHeader({
         console.warn("Unable to unregister push notifications:", error),
       );
       setOpen(false);
-      const { error } = await supabase.auth.signOut();
+      const { error } = await supabase.auth.signOut({ scope: "local" });
       if (error) throw error;
     } finally {
       setSigningOut(false);
@@ -387,6 +387,18 @@ export function ShellHeader({
                   label="Feedback"
                   helper="Share ideas with the admin team"
                   onPress={() => closeAndGo("/feedback")}
+                />
+                <DrawerLink
+                  icon="smartphone"
+                  label="Settings & devices"
+                  helper="Review signed-in sessions and food limits"
+                  onPress={() => closeAndGo("/settings")}
+                />
+                <DrawerLink
+                  icon="book-open"
+                  label="Campus rules"
+                  helper="Ordering, delivery and fair use"
+                  onPress={() => closeAndGo("/rules")}
                 />
                 <DrawerLink
                   icon="shield"
