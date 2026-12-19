@@ -18,14 +18,14 @@ A student can have one active order, as buyer or deliverer. The deliverer pays t
 
 ## Fair use and session settings
 
-| Activity | Limit |
-| --- | --- |
-| Orders placed and quests accepted | Five of each in 10 minutes |
+| Activity                             | Limit                                                                                                                       |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| Orders placed and quests accepted    | Five of each in 10 minutes                                                                                                  |
 | Buyer cancellations after acceptance | Three in 24 hours pause checkout for six hours from the last cancellation. System and deliverer cancellations are excluded. |
-| Incorrect handover codes | Five failures pause verification for 15 minutes |
-| Order chat and student support chat | 15 per 30 seconds and 10 per minute respectively |
-| Reports and feedback | Five reports and three feedback submissions in 24 hours |
-| Sign-in and registration | 12 app sign-in attempts per five minutes and one signup code request per minute per email |
+| Incorrect handover codes             | Five failures pause verification for 15 minutes                                                                             |
+| Order chat and student support chat  | 15 per 30 seconds and 10 per minute respectively                                                                            |
+| Reports and feedback                 | Five reports and three feedback submissions in 24 hours                                                                     |
+| Sign-in and registration             | 12 app sign-in attempts per five minutes and one signup code request per minute per email                                   |
 
 Registration uses college email verification. Phone numbers are for contact and sign-in. No paid SMS verification is involved. Settings shows session labels, recent refresh times and the current session when identifiable. Multiple sessions may belong to one device. Signing out other sessions stops renewal. Existing access can take time to expire.
 
