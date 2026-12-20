@@ -21,3 +21,12 @@ export function findCheckout<
     (order) => order.buyerId === owner && order.checkoutId === checkoutId,
   );
 }
+
+// An interrupted checkout can finish while the app is closed. A new cart
+// must not reopen that order or reuse its idempotency key.
+export function shouldResumeCheckout(status: string, submittedHere: boolean) {
+  return (
+    submittedHere ||
+    !["DELIVERED", "CANCELLED", "COMPLETED", "FAILED"].includes(status)
+  );
+}

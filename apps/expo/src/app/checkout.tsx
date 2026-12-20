@@ -47,7 +47,7 @@ import { apiClient } from "~/utils/api-client";
 import { guideAfterOrder } from "~/utils/bao-tour";
 import { checkCampusLocation } from "~/utils/campus-location";
 import { showAppAlert } from "~/utils/dialog";
-import { findCheckout } from "~/utils/recovery";
+import { findCheckout, shouldResumeCheckout } from "~/utils/recovery";
 
 type CheckoutStage = "idle" | "checking" | "locating" | "broadcasting";
 
@@ -197,9 +197,16 @@ export default function CheckoutScreen() {
   );
 
   useEffect(() => {
-    if (matching && !busy && isCheckout && !submitting.current)
+    if (!matching || busy || !isCheckout || submitting.current) return;
+    if (
+      shouldResumeCheckout(matching.status, submittedItems.current === items)
+    ) {
       openOrder(matching.id);
-  }, [busy, isCheckout, matching, openOrder]);
+    } else {
+      // Replace the stored key only after a fresh server read on submission.
+      setUnconfirmed(null);
+    }
+  }, [busy, isCheckout, items, matching, openOrder]);
 
   const placeOrder = async () => {
     if (
@@ -229,7 +236,7 @@ export default function CheckoutScreen() {
     try {
       // Only a user-scoped UUID survives a restart. No GPS or cart data is
       // persisted. A fresh read must succeed before any ambiguous retry.
-      const pending = await authStorage.getItem(marker);
+      let pending = await authStorage.getItem(marker);
       if (pending) {
         setStage("checking");
         const prior = findCheckout(
@@ -238,8 +245,13 @@ export default function CheckoutScreen() {
           pending,
         );
         if (prior) {
-          openOrder(prior.id);
-          return;
+          if (
+            shouldResumeCheckout(prior.status, submittedItems.current === items)
+          ) {
+            openOrder(prior.id);
+            return;
+          }
+          pending = null;
         }
         setStage("locating");
       }

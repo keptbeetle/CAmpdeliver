@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { apiFetch, networkState } from "../src/utils/network.ts";
-import { findCheckout, profileGate } from "../src/utils/recovery.ts";
+import {
+  findCheckout,
+  profileGate,
+  shouldResumeCheckout,
+} from "../src/utils/recovery.ts";
 
 test("a failed background refresh keeps the confirmed profile on both routes", () => {
   const cached = {
@@ -77,4 +81,14 @@ test("a timed out payment is never replayed and a successful read restores conne
   assert.equal(transport.mock.callCount(), 1);
   await apiFetch("local");
   assert.equal(networkState(), "ok");
+});
+
+test("a fresh cart ignores a previous finished checkout but still recovers active orders", () => {
+  for (const status of ["DELIVERED", "CANCELLED", "COMPLETED", "FAILED"]) {
+    assert.equal(shouldResumeCheckout(status, false), false);
+    assert.equal(shouldResumeCheckout(status, true), true);
+  }
+  for (const status of ["BROADCASTED", "PAYMENT_DUE", "UNKNOWN"]) {
+    assert.equal(shouldResumeCheckout(status, false), true);
+  }
 });
