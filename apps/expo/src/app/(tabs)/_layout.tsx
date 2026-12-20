@@ -5,6 +5,7 @@ import { Feather } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 
 import { FirstGuide } from "~/components/app/BaoGuide";
+import { ProfileRecovery } from "~/components/app/ProfileRecovery";
 import { radius } from "~/components/app/theme";
 import { LoadingState } from "~/components/app/ui";
 import { DeliveryPresenceManager } from "~/components/DeliveryPresenceManager";
@@ -12,6 +13,7 @@ import { PermissionOnboardingManager } from "~/components/PermissionOnboardingMa
 import { createThemedStyles } from "~/providers/AppearanceProvider";
 import { useAuthSession } from "~/providers/AuthSessionProvider";
 import { trpc } from "~/utils/api";
+import { profileGate } from "~/utils/recovery";
 
 export default function TabsLayout() {
   const { styles, colors } = useStyles();
@@ -24,8 +26,9 @@ export default function TabsLayout() {
     enabled: Boolean(session),
     retry: false,
   });
+  const gate = profileGate(profileState);
 
-  if (loading || (session && profileState.isPending)) {
+  if (loading || (session && gate === "loading")) {
     return (
       <View style={styles.loading}>
         <LoadingState
@@ -36,11 +39,17 @@ export default function TabsLayout() {
     );
   }
 
-  if (
-    !session ||
-    profileState.isError ||
-    profileState.data?.hasProfile === false
-  ) {
+  if (session && (gate === "retry" || gate === "expired")) {
+    return (
+      <View style={styles.loading}>
+        <ProfileRecovery
+          expired={gate === "expired"}
+          retry={() => void profileState.refetch({ cancelRefetch: false })}
+        />
+      </View>
+    );
+  }
+  if (!session || gate === "setup") {
     return <Redirect href="/auth" />;
   }
 

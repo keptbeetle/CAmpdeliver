@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -15,7 +15,7 @@ import {
   SafeAreaView,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { usePathname, useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -28,23 +28,28 @@ import {
   CartStepper,
   MotionValue,
 } from "~/components/app/cart-motion";
+import { ConnectionBanner } from "~/components/app/ConnectionNotice";
 import { quickFade } from "~/components/app/motion";
 import { MotionPressable } from "~/components/app/MotionPressable";
 import { useSkeletonPulse } from "~/components/app/skeleton";
 import { formatCurrency, layout, radius } from "~/components/app/theme";
 import { Text, TextInput } from "~/components/app/Typography";
-import { AppButton } from "~/components/app/ui";
+import { AppButton, LoadingState } from "~/components/app/ui";
 import { useCart } from "~/components/cart/CartContext";
 import { DropoffMap } from "~/components/maps/DropoffMap";
 import { useCampusPoint } from "~/hooks/use-campus-point";
+import { authStorage } from "~/platform/auth-storage";
 import { locationService } from "~/platform/location";
 import { createThemedStyles } from "~/providers/AppearanceProvider";
+import { useAuthSession } from "~/providers/AuthSessionProvider";
 import { trpc } from "~/utils/api";
+import { apiClient } from "~/utils/api-client";
 import { guideAfterOrder } from "~/utils/bao-tour";
 import { checkCampusLocation } from "~/utils/campus-location";
 import { showAppAlert } from "~/utils/dialog";
+import { findCheckout } from "~/utils/recovery";
 
-type CheckoutStage = "idle" | "locating" | "broadcasting";
+type CheckoutStage = "idle" | "checking" | "locating" | "broadcasting";
 
 const issues = {
   denied: "Allow location access or select a pin on the map.",
@@ -58,6 +63,13 @@ export default function CheckoutScreen() {
   const { styles, palette } = useStyles();
 
   const router = useRouter();
+  const { session } = useAuthSession();
+  const owner = session?.user.id;
+  const isCheckout = usePathname() === "/checkout";
+  const submitting = useRef(false);
+  const [opening, setOpening] = useState(false);
+  const [unconfirmed, setUnconfirmed] = useState<string | null>(null);
+  const marker = owner ? "pending-checkout-" + owner : null;
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const wide = width >= 850;
@@ -77,6 +89,26 @@ export default function CheckoutScreen() {
   } = useCart();
   const [instructions, setInstructions] = useState("");
   const [stage, setStage] = useState<CheckoutStage>("idle");
+
+  const submittedItems = useRef<typeof items | undefined>(undefined);
+  const active = useRef(false);
+  const isActive = () => active.current;
+  useEffect(() => {
+    active.current = isCheckout;
+    let cancelled = false;
+    if (marker && isCheckout) {
+      void authStorage
+        .getItem(marker)
+        .then((id) => {
+          if (!cancelled && !submitting.current && id) setUnconfirmed(id);
+        })
+        .catch(() => undefined);
+    }
+    return () => {
+      cancelled = true;
+      active.current = false;
+    };
+  }, [isCheckout, marker]);
 
   const hasItems = items.length > 0;
   const [manual, setManual] = useState(false);
@@ -135,11 +167,50 @@ export default function CheckoutScreen() {
       paymentConfig.platformFeePaise
     : null;
   const databaseReady = paymentConfig?.databaseReady === true;
-  const busy = stage !== "idle" || createOrderMutation.isPending;
+  const busy = opening || stage !== "idle" || createOrderMutation.isPending;
   const pulse = useSkeletonPulse(paymentLoading);
 
+  // After a lost response, only read the order list. Never queue a write.
+  const recovery = useQuery({
+    ...trpc.order.myOrders.queryOptions(),
+    enabled: !!unconfirmed && !!owner && isCheckout,
+    refetchOnMount: "always",
+    refetchInterval: unconfirmed && isCheckout ? 15000 : false,
+    retry: false,
+  });
+  const matching =
+    owner && unconfirmed && recovery.data
+      ? findCheckout(recovery.data, owner, unconfirmed)
+      : undefined;
+  const openOrder = useCallback(
+    (id: string) => {
+      if (!marker || !active.current) return;
+      setOpening(true);
+      setUnconfirmed(null);
+      void authStorage.removeItem(marker).catch(() => undefined);
+      // A recovered order may belong to a previous cart after a restart.
+      if (submittedItems.current === items) clearCart();
+      guideAfterOrder(id, "buyer");
+      router.replace(`/orders/${id}/status` as never);
+    },
+    [clearCart, items, marker, router],
+  );
+
+  useEffect(() => {
+    if (matching && !busy && isCheckout && !submitting.current)
+      openOrder(matching.id);
+  }, [busy, isCheckout, matching, openOrder]);
+
   const placeOrder = async () => {
-    if (busy || reviewRequired || !point) return;
+    if (
+      submitting.current ||
+      !owner ||
+      !marker ||
+      busy ||
+      reviewRequired ||
+      !point
+    )
+      return;
     if (!databaseReady) {
       showAppAlert(
         "Payment upgrade pending",
@@ -152,8 +223,26 @@ export default function CheckoutScreen() {
       return;
     }
 
+    submitting.current = true;
     setStage("locating");
+    let sentId: string | undefined;
     try {
+      // Only a user-scoped UUID survives a restart. No GPS or cart data is
+      // persisted. A fresh read must succeed before any ambiguous retry.
+      const pending = await authStorage.getItem(marker);
+      if (pending) {
+        setStage("checking");
+        const prior = findCheckout(
+          await apiClient.order.myOrders.query(),
+          owner,
+          pending,
+        );
+        if (prior) {
+          openOrder(prior.id);
+          return;
+        }
+        setStage("locating");
+      }
       const location =
         manual && pin
           ? { status: "inside" as const, point: pin }
@@ -180,7 +269,7 @@ export default function CheckoutScreen() {
 
       setStage("broadcasting");
       const intent = prepareOrder({
-        checkoutId: globalThis.expo.uuidv4(),
+        checkoutId: pending ?? globalThis.expo.uuidv4(),
         expectedFeePaise: paymentConfig.deliveryFeePaise,
         canteenId,
         items: items.map((item) => ({
@@ -192,27 +281,43 @@ export default function CheckoutScreen() {
         deliveryLatitude,
         deliveryLongitude,
       });
+      if (!isActive()) return;
+      await authStorage.setItem(marker, intent.checkoutId);
+      if (!isActive()) return;
+      submittedItems.current = items;
+      sentId = intent.checkoutId;
       const order = await createOrderMutation.mutateAsync(intent);
-
+      openOrder(order.id);
       void queryClient.invalidateQueries({
         queryKey: trpc.order.myOrders.queryKey(),
       });
-      clearCart();
-      guideAfterOrder(order.id, "buyer");
-      router.replace(`/orders/${order.id}/status` as never);
     } catch (error) {
       void queryClient.invalidateQueries({
         queryKey: trpc.order.myOrders.queryKey(),
       });
-      if (
-        !(error && typeof error === "object" && "data" in error && error.data)
-      ) {
+      if (!isActive()) return;
+      if (!sentId) {
         showAppAlert(
-          "Order not confirmed",
-          "Your cart is saved. Check My Orders before trying again in case the order went through.",
+          "Couldn’t check your order",
+          "Nothing new was sent. Check your connection and try again.",
         );
         return;
       }
+      const code =
+        error && typeof error === "object" && "data" in error
+          ? (error.data as { code?: string } | undefined)?.code
+          : undefined;
+      if (
+        !code ||
+        code === "INTERNAL_SERVER_ERROR" ||
+        code === "TIMEOUT" ||
+        code === "CONFLICT"
+      ) {
+        setUnconfirmed(sentId);
+        return;
+      }
+      setUnconfirmed(null);
+      await authStorage.removeItem(marker).catch(() => undefined);
       void menuCheck.refetch();
       void canteenCheck.refetch();
       void paymentConfigQuery.refetch();
@@ -223,14 +328,25 @@ export default function CheckoutScreen() {
           : "Check your connection and try again. Your cart is still here.",
       );
     } finally {
+      submitting.current = false;
       setStage("idle");
     }
   };
 
+  if (opening)
+    return (
+      <SafeAreaView style={[styles.root, styles.emptyWrap]}>
+        <LoadingState
+          title="Opening your order"
+          copy="Getting your latest delivery status."
+        />
+      </SafeAreaView>
+    );
+
   const goBack = () =>
     router.canGoBack() ? router.back() : router.replace("/");
   const buttonDisabled =
-    reviewRequired || busy || ((!databaseReady || !point) && !paymentError);
+    reviewRequired || busy || !databaseReady || !point || !!matching;
   const itemCount = totalItems + (totalItems === 1 ? " item" : " items");
 
   return (
@@ -661,6 +777,27 @@ export default function CheckoutScreen() {
               ]}
             >
               <View style={styles.footerContent}>
+                <ConnectionBanner inline />
+                {paymentError && !busy ? (
+                  <AppButton
+                    compact
+                    icon="refresh-cw"
+                    label="Retry delivery fee"
+                    onPress={() =>
+                      void paymentConfigQuery.refetch({ cancelRefetch: false })
+                    }
+                  />
+                ) : null}
+                {unconfirmed && !busy ? (
+                  <Text
+                    accessibilityLiveRegion="polite"
+                    style={styles.operationText}
+                  >
+                    {recovery.isFetching || !recovery.data || recovery.isError
+                      ? "Order not confirmed. We’ll check My Orders when connected."
+                      : "No matching order found yet. Retry to check again before placing."}
+                  </Text>
+                ) : null}
                 {busy ? (
                   <View
                     style={styles.operation}
@@ -668,9 +805,11 @@ export default function CheckoutScreen() {
                   >
                     <ActivityIndicator color={palette.primary} size="small" />
                     <Text style={styles.operationText}>
-                      {stage === "locating"
-                        ? "Confirming your delivery point…"
-                        : "Placing your order…"}
+                      {stage === "checking"
+                        ? "Checking your previous order…"
+                        : stage === "locating"
+                          ? "Confirming your delivery point…"
+                          : "Placing your order…"}
                     </Text>
                   </View>
                 ) : null}
@@ -706,7 +845,7 @@ export default function CheckoutScreen() {
                     accessibilityRole="button"
                     accessibilityLabel={
                       paymentError
-                        ? "Retry checkout"
+                        ? "Delivery fee unavailable"
                         : !point
                           ? "Choose a delivery point"
                           : "Place Order"
@@ -717,11 +856,7 @@ export default function CheckoutScreen() {
                         : "Pay " + formatCurrency(finalAmount) + " on delivery"
                     }
                     disabled={buttonDisabled}
-                    onPress={
-                      paymentError
-                        ? () => void paymentConfigQuery.refetch()
-                        : () => void placeOrder()
-                    }
+                    onPress={() => void placeOrder()}
                     style={({ pressed }) => [
                       pressed && styles.pressed,
                       buttonDisabled && styles.disabled,
@@ -733,7 +868,7 @@ export default function CheckoutScreen() {
                         {busy
                           ? "Working…"
                           : paymentError
-                            ? "Try again"
+                            ? "Fee unavailable"
                             : databaseReady
                               ? point
                                 ? "Place Order"
@@ -744,7 +879,7 @@ export default function CheckoutScreen() {
                         {busy
                           ? "Keep this screen open"
                           : paymentError
-                            ? "Check the delivery fee"
+                            ? "Retry above"
                             : databaseReady
                               ? "Cash on delivery"
                               : "Pay on Delivery unavailable"}
@@ -759,7 +894,7 @@ export default function CheckoutScreen() {
                         />
                       ) : null}
                       <Feather
-                        name={paymentError ? "refresh-cw" : "arrow-right"}
+                        name="arrow-right"
                         size={17}
                         color={palette.onAction}
                         aria-hidden

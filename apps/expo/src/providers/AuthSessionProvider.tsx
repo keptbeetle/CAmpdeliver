@@ -19,6 +19,8 @@ import { cacheAuthSession, supabase } from "~/utils/auth";
 interface AuthSessionContextValue {
   isLoading: boolean;
   isInitialized: boolean;
+  restoreFailed: boolean;
+  retryRestore: () => void;
   session: Session | null;
 }
 
@@ -33,6 +35,8 @@ export function AuthSessionProvider({
   const [isLoading, setIsLoading] = useState(true);
   const [isInitialized, setIsInitialized] = useState(false);
   const [cacheUserId, setCacheUserId] = useState<string | null>(null);
+  const [restoreFailed, setRestoreFailed] = useState(false);
+  const retryRef = useRef<() => void>(() => undefined);
   const authRevisionRef = useRef(0);
   const sessionIdentityRef = useRef<string | null>(null);
 
@@ -59,6 +63,7 @@ export function AuthSessionProvider({
 
     const applySession = (nextSession: Session | null) => {
       if (!isMounted) return;
+      setRestoreFailed(false);
       sessionIdentityRef.current = nextSession?.user.id ?? null;
       void Promise.all([
         reconcileQuestPresenceIdentity(nextSession?.user.id ?? null),
@@ -87,6 +92,12 @@ export function AuthSessionProvider({
         .catch((error: unknown) => {
           // A transient refresh/storage failure must not discard the in-memory
           // session. Supabase will retry auto-refresh while the app is active.
+          if (
+            isMounted &&
+            !sessionIdentityRef.current &&
+            revision === authRevisionRef.current
+          )
+            setRestoreFailed(true);
           console.warn("Unable to refresh the saved session:", error);
         })
         .finally(() => {
@@ -108,6 +119,7 @@ export function AuthSessionProvider({
       }
     };
 
+    retryRef.current = () => void restoreSession(false);
     const handleAppState = (state: string) => {
       if (state === "active") {
         focusManager.setFocused(false);
@@ -122,10 +134,13 @@ export function AuthSessionProvider({
       data: { subscription: authSubscription },
     } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!isMounted) return;
+      // A null initial event can accompany a failed token refresh. Let the
+      // explicit restore determine whether to show recovery or sign-in.
+      if (event === "INITIAL_SESSION" && !nextSession) return;
       authRevisionRef.current += 1;
 
       if (event === "INITIAL_SESSION") {
-        if (nextSession) applySession(nextSession);
+        applySession(nextSession);
         return;
       }
 
@@ -161,13 +176,23 @@ export function AuthSessionProvider({
     };
   }, []);
 
+  useEffect(() => {
+    if (!restoreFailed || session) return;
+    const timer = setInterval(() => {
+      if (AppState.currentState === "active") retryRef.current();
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [restoreFailed, session]);
+
   const value = useMemo(
     () => ({
       isLoading: isLoading || cacheUserId !== userId,
       isInitialized: isInitialized && !isLoading,
+      restoreFailed,
+      retryRestore: () => retryRef.current(),
       session,
     }),
-    [cacheUserId, isInitialized, isLoading, session, userId],
+    [cacheUserId, isInitialized, isLoading, session, userId, restoreFailed],
   );
 
   return (

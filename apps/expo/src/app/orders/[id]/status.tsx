@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ScrollView,
   StyleSheet,
@@ -98,6 +98,7 @@ export default function OrderStatusScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
+  const actionInFlight = useRef(false);
   const [activeAction, setActiveAction] = useState<ActionKey>(null);
   const [attemptId, setAttemptId] = useState<string>();
   const [otpInput, setOtpInput] = useState("");
@@ -156,17 +157,22 @@ export default function OrderStatusScreen() {
     operation: () => Promise<unknown>,
     errorTitle: string,
   ) => {
-    if (activeAction) return;
+    if (actionInFlight.current) return;
+    actionInFlight.current = true;
     setActiveAction(key);
     try {
       await operation();
       await refreshOrder();
     } catch (error) {
+      // A missing reply can follow a successful handover or payment.
+      // Reconcile from the server without replaying the action.
+      void refreshOrder();
       showAppAlert(
         errorTitle,
         error instanceof Error ? error.message : "Please try again.",
       );
     } finally {
+      actionInFlight.current = false;
       setActiveAction(null);
     }
   };

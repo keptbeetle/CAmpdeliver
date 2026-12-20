@@ -26,6 +26,7 @@ import { CampusSignup } from "~/components/app/CampusSignup";
 import { BaoThumbnail } from "~/components/app/DeliveryArt";
 import { easeOut, quickFade } from "~/components/app/motion";
 import { MotionPressable } from "~/components/app/MotionPressable";
+import { ProfileRecovery } from "~/components/app/ProfileRecovery";
 import { fillPhoto, layout, radius, shadow } from "~/components/app/theme";
 import { Text, TextInput } from "~/components/app/Typography";
 import { AppButton, InlineNotice, LoadingState } from "~/components/app/ui";
@@ -33,6 +34,7 @@ import { createThemedStyles } from "~/providers/AppearanceProvider";
 import { useAuthSession } from "~/providers/AuthSessionProvider";
 import { queryClient, trpc } from "~/utils/api";
 import { supabase } from "~/utils/auth";
+import { profileGate } from "~/utils/recovery";
 import authPhoto from "../../assets/campus-green-hero.webp";
 
 const EMAIL_OTP_LENGTH = 8;
@@ -102,33 +104,21 @@ export default function AuthScreen() {
     enabled: Boolean(session) && !checkingSession,
     retry: false,
   });
+  const gate = profileGate(profileState);
 
   useFocusEffect(
     useCallback(() => {
-      if (
-        checkingSession ||
-        signupCompletionInFlight ||
-        !session ||
-        profileState.isPending
-      )
-        return;
-      if (profileState.data?.hasProfile) {
+      if (checkingSession || signupCompletionInFlight || !session) return;
+      if (gate === "ready") {
         router.replace("/" as never);
         return;
       }
-      if (profileState.data && !profileState.data.hasProfile) {
+      if (gate === "setup") {
         setIsSignUp(true);
         setStep(0);
         void supabase.auth.signOut({ scope: "local" });
       }
-    }, [
-      checkingSession,
-      profileState.data,
-      profileState.isPending,
-      router,
-      session,
-      signupCompletionInFlight,
-    ]),
+    }, [checkingSession, gate, router, session, signupCompletionInFlight]),
   );
 
   useEffect(() => {
@@ -332,8 +322,7 @@ export default function AuthScreen() {
   if (
     checkingSession ||
     signupCompletionInFlight ||
-    (session && profileState.isPending) ||
-    profileState.data?.hasProfile
+    (session && (gate === "loading" || gate === "ready"))
   ) {
     return (
       <View style={styles.loadingRoot}>
@@ -345,6 +334,16 @@ export default function AuthScreen() {
     );
   }
 
+  if (session && (gate === "retry" || gate === "expired")) {
+    return (
+      <View style={styles.loadingRoot}>
+        <ProfileRecovery
+          expired={gate === "expired"}
+          retry={() => void profileState.refetch({ cancelRefetch: false })}
+        />
+      </View>
+    );
+  }
   if (isSignUp && step === 0) {
     return <CampusSignup onContinue={() => setStep(1)} onBack={backToSignIn} />;
   }
