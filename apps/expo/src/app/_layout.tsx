@@ -12,7 +12,7 @@ import { BaoPalette } from "~/components/app/BaoPalette";
 import { ConnectionNotice } from "~/components/app/ConnectionNotice";
 import { layout } from "~/components/app/theme";
 import { fonts } from "~/components/app/Typography";
-import { LoadingState } from "~/components/app/ui";
+import { EmptyState, LoadingState } from "~/components/app/ui";
 import { CartProvider } from "~/components/cart/CartContext";
 import { GlobalTracker } from "~/components/GlobalTracker";
 import { PushNotificationManager } from "~/components/PushNotificationManager";
@@ -31,11 +31,31 @@ import "../styles.css";
 
 function RootNavigator() {
   const { colors } = useAppTheme();
-  const { isLoading, isInitialized, session } = useAuthSession();
+  const { isLoading, isInitialized, session, restoreFailed, retryRestore } =
+    useAuthSession();
   const reduceMotion = useReducedMotion();
   const taskAnimation = reduceMotion ? "fade" : "slide_from_bottom";
   // Preserve a cold-start deep link until the saved identity and its cache are
   // ready. Later account transitions keep AuthScreen mounted for signup/OTP.
+  if (restoreFailed && !session)
+    return (
+      <View
+        style={{
+          flex: 1,
+          justifyContent: "center",
+          backgroundColor: colors.bg,
+          paddingHorizontal: layout.gutter,
+        }}
+      >
+        <EmptyState
+          icon="wifi-off"
+          title="Waiting to reconnect"
+          copy="We couldn’t restore your saved session. We’ll keep trying while the app is open."
+          actionLabel="Retry now"
+          onAction={retryRestore}
+        />
+      </View>
+    );
   if (!isInitialized)
     return (
       <View

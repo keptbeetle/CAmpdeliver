@@ -14,6 +14,9 @@ export const queryClient = new QueryClient({
       refetchOnWindowFocus: true,
       retry: 2,
       retryDelay: (attempt) => Math.min(500 * 2 ** attempt, 2_000),
+      // Keep last-known reads in memory for short outages. The session
+      // provider clears the cache before a different user enters the app.
+      gcTime: 15 * 60_000,
       staleTime: 10_000,
     },
   },

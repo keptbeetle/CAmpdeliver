@@ -3,11 +3,7 @@ import { createContext, useContext, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import type { CartLine, CheckoutIntent } from "@acme/api/campus-rules";
-import {
-  cartProblem,
-  createCheckoutSession,
-  foodLimit,
-} from "@acme/api/campus-rules";
+import { cartProblem, checkoutIntent, foodLimit } from "@acme/api/campus-rules";
 
 import { useAuthSession } from "~/providers/AuthSessionProvider";
 import { trpc } from "~/utils/api";
@@ -32,10 +28,18 @@ interface CartContextType {
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
 function freshCart(owner: string | undefined) {
+  let last: CheckoutIntent | null = null;
   return {
     owner,
     items: [] as CartItem[],
-    prepareOrder: createCheckoutSession().prepareOrder,
+    prepareOrder: (input: CheckoutIntent) => {
+      // Only retries of this exact checkout can reuse the original GPS fix.
+      last = checkoutIntent(
+        last?.checkoutId === input.checkoutId ? last : null,
+        input,
+      );
+      return last;
+    },
   };
 }
 
