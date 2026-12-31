@@ -1,5 +1,11 @@
 type State = "ok" | "slow" | "unreachable";
 let state: State = "ok";
+const slowRequests = new Set<AbortController>();
+let unreachable = false;
+
+function report() {
+  publish(unreachable ? "unreachable" : slowRequests.size > 0 ? "slow" : "ok");
+}
 const listeners = new Set<() => void>();
 export const networkState = () => state;
 export function observeNetwork(listener: () => void) {
@@ -25,21 +31,24 @@ export async function apiFetch(
   if (init?.signal?.aborted) abort();
   init?.signal?.addEventListener("abort", abort);
   const slow = setTimeout(() => {
-    if (state === "ok") publish("slow");
+    slowRequests.add(controller);
+    report();
   }, 4000);
   const timeout = setTimeout(abort, init?.method === "POST" ? 25000 : 12000);
   try {
     const response = await fetch(input, { ...init, signal: controller.signal });
-    publish(response.status >= 500 ? "unreachable" : "ok");
+    if (!init?.signal?.aborted) unreachable = response.status >= 500;
     return response;
   } catch (error) {
     if (init?.signal?.aborted) throw error;
-    publish("unreachable");
+    unreachable = true;
     throw new Error(
       "Couldn’t reach CampDeliver. Check your connection, then refresh.",
     );
   } finally {
     clearTimeout(slow);
+    slowRequests.delete(controller);
+    report();
     clearTimeout(timeout);
     init?.signal?.removeEventListener("abort", abort);
   }

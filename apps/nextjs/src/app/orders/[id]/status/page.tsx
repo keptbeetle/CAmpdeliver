@@ -61,6 +61,7 @@ export default function OrderStatusPage({
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [attemptId, setAttemptId] = useState<string>();
   const [otpInput, setOtpInput] = useState("");
   const [issueReasonInput, setIssueReasonInput] = useState("");
 
@@ -100,6 +101,9 @@ export default function OrderStatusPage({
     onError: (error: { message: string }) => setErrorMsg(error.message),
   };
 
+  const approve = useMutation(
+    trpc.order.authorizePurchase.mutationOptions(mutationOptions),
+  );
   const cancelBuyer = useMutation(
     trpc.order.cancelOrder.mutationOptions(mutationOptions),
   );
@@ -169,7 +173,12 @@ export default function OrderStatusPage({
     : order.foodPrice + order.deliveryFee + order.platformFee;
   const terminal = !ACTIVE_STATUSES.includes(order.status);
   const currentStep = STEP_INDEX[order.status] ?? 0;
+  const awaiting =
+    order.status === "ITEM_AVAILABLE" &&
+    order.requiresApproval &&
+    !order.purchaseAuthorizedAt;
   const canCancelBeforePurchase =
+    !order.purchaseAuthorizedAt &&
     isDirectPod &&
     order.purchasedAt === null &&
     ["BROADCASTED", "ACCEPTED", "ITEM_AVAILABLE"].includes(order.status);
@@ -177,14 +186,16 @@ export default function OrderStatusPage({
     databaseReady &&
     isDirectPod &&
     (isBuyer || isDeliverer) &&
-    order.purchasedAt !== null &&
-    ["PURCHASED", "ON_THE_WAY", "NEAR_YOU", "PAYMENT_DUE"].includes(
-      order.status,
-    ) &&
+    ((order.status === "ITEM_AVAILABLE" && !!order.purchaseAuthorizedAt) ||
+      (order.purchasedAt !== null &&
+        ["PURCHASED", "ON_THE_WAY", "NEAR_YOU", "PAYMENT_DUE"].includes(
+          order.status,
+        ))) &&
     order.paymentReceivedAt === null &&
     (!order.paymentIssueAt || Boolean(order.paymentIssueResolvedAt));
 
   const busy =
+    approve.isPending ||
     cancelBuyer.isPending ||
     availability.isPending ||
     cancelDeliverer.isPending ||
@@ -277,6 +288,40 @@ export default function OrderStatusPage({
         </Notice>
       )}
 
+      {databaseReady && isBuyer && awaiting && (
+        <section className="space-y-3 rounded-3xl border border-purple-400/50 bg-purple-950/30 p-5">
+          <h2 className="font-bold">
+            {order.stateExpiresAt
+              ? "Approve by " +
+                new Date(order.stateExpiresAt).toLocaleTimeString()
+              : "Approve the purchase within 90 seconds"}
+          </h2>
+          <p>
+            The deliverer is waiting. You agree to pay {formatCurrency(total)}{" "}
+            in cash at handover. Approval locks cancellation.
+          </p>
+          <button
+            className="min-h-12 w-full rounded-xl bg-purple-600 font-bold text-white"
+            disabled={busy}
+            onClick={() => {
+              if (
+                window.confirm("Approve this purchase and lock cancellation?")
+              )
+                approve.mutate({ orderId: order.id });
+            }}
+          >
+            Approve {formatCurrency(total)}
+          </button>
+        </section>
+      )}
+      {isBuyer &&
+        order.status === "ITEM_AVAILABLE" &&
+        order.purchaseAuthorizedAt && (
+          <Notice>
+            Purchase approved. Please contact your deliverer if anything
+            changes.
+          </Notice>
+        )}
       {order.delivererId && !terminal && (
         <div className="grid grid-cols-2 gap-3">
           <Link
@@ -382,8 +427,8 @@ export default function OrderStatusPage({
       {databaseReady && isDirectPod && isBuyer && canCancelBeforePurchase && (
         <section className="rounded-3xl border border-zinc-800 bg-zinc-900/60 p-5">
           <p className="mb-3 text-xs leading-relaxed text-zinc-400">
-            You can cancel until the deliverer confirms they paid the canteen.
-            After purchase, exceptional problems require admin review.
+            You can cancel before approving the purchase. After purchase,
+            exceptional problems require admin review.
           </p>
           <button
             disabled={busy}
@@ -406,7 +451,7 @@ export default function OrderStatusPage({
           <Notice warning>
             {order.status === "PAYMENT_DUE"
               ? "Problem with payment or handover? Report it for admin review."
-              : "Problem after the canteen purchase? Report the delivery or handover issue for admin review. This is the exception path after the deliverer has spent real money."}
+              : "Problem with this purchase? Report the delivery or handover issue for admin review. Contact the other student first if possible."}
           </Notice>
           <textarea
             value={issueReasonInput}
@@ -468,7 +513,25 @@ export default function OrderStatusPage({
             </>
           )}
 
-          {order.status === "ITEM_AVAILABLE" && (
+          {awaiting && (
+            <>
+              <Notice warning>
+                Wait for buyer approval before spending money. The order expires
+                after 90 seconds without approval.
+              </Notice>
+              <button
+                disabled={busy}
+                className="min-h-11 rounded-xl border"
+                onClick={() => {
+                  if (window.confirm("End this delivery before purchase?"))
+                    cancelDeliverer.mutate({ orderId: order.id });
+                }}
+              >
+                Items unavailable
+              </button>
+            </>
+          )}
+          {order.status === "ITEM_AVAILABLE" && !awaiting && (
             <>
               <Notice warning>
                 Pay {formatCurrency(order.foodPrice)} at the canteen from your
@@ -555,11 +618,12 @@ export default function OrderStatusPage({
               <div className="flex gap-2">
                 <input
                   value={otpInput}
-                  onChange={(event) =>
+                  onChange={(event) => {
+                    setAttemptId(crypto.randomUUID());
                     setOtpInput(
                       event.target.value.replace(/\D/g, "").slice(0, 4),
-                    )
-                  }
+                    );
+                  }}
                   maxLength={4}
                   inputMode="numeric"
                   placeholder="0000"
@@ -570,6 +634,7 @@ export default function OrderStatusPage({
                   onClick={() =>
                     verifyDelivery.mutate({
                       orderId: order.id,
+                      attemptId,
                       otp: otpInput,
                     })
                   }

@@ -1,17 +1,18 @@
 import { z } from "zod";
-import { eq } from "@acme/db";
 
+import { eq } from "@acme/db";
 import { landmarks } from "@acme/db/schema";
-import { createTRPCRouter, publicProcedure, adminProcedure } from "../trpc";
+
+import { adminProcedure, createTRPCRouter, protectedProcedure } from "../trpc";
 
 export const landmarkRouter = createTRPCRouter({
-  list: publicProcedure.query(({ ctx }) => {
+  list: protectedProcedure.query(({ ctx }) => {
     return ctx.db.query.landmarks.findMany({
       where: eq(landmarks.isActive, true),
       orderBy: (landmarks, { asc }) => [asc(landmarks.name)],
     });
   }),
-  
+
   listAll: adminProcedure.query(({ ctx }) => {
     return ctx.db.query.landmarks.findMany({
       orderBy: (landmarks, { asc }) => [asc(landmarks.name)],

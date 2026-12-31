@@ -55,7 +55,7 @@ export default function EarningsTab() {
       >
         {earnings.isLoading ? (
           <EarningsSkeleton />
-        ) : earnings.isError || !earnings.data ? (
+        ) : !earnings.data ? (
           <EmptyState
             icon="alert-circle"
             title="Earnings could not be loaded"

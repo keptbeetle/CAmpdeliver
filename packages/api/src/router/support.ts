@@ -5,6 +5,7 @@ import { z } from "zod";
 import { and, desc, eq, inArray, isNull, ne, or, sql } from "@acme/db";
 import { supportMessages as messages, orders, profiles } from "@acme/db/schema";
 
+import { recordAction } from "../services/campus-enforcement";
 import { sendExpoPushNotifications } from "../services/push-notification";
 import { supportPage as page } from "../services/support-pagination";
 import { adminProcedure, protectedProcedure } from "../trpc";
@@ -262,6 +263,7 @@ export const supportRouter = {
               message: "Conversation not found.",
             });
         }
+        if (kind !== "reply") await recordAction(tx, ctx.user.id, kind);
         const [row] = await tx
           .insert(messages)
           .values({

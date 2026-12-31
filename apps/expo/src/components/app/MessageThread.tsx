@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
+import Animated, {
+  ReduceMotion,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -7,10 +14,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Row } from "~/utils/chat-outbox";
 import { createThemedStyles } from "~/providers/AppearanceProvider";
 import { mergeChat, reconcileChat } from "~/utils/chat-outbox";
+import { easeOut } from "./motion";
 import { MotionPressable } from "./MotionPressable";
 import { layout, radius, shadow } from "./theme";
 import { Text, TextInput } from "./Typography";
-import { AppButton, EmptyState, MotionView } from "./ui";
+import { AppButton, EmptyState } from "./ui";
 
 export function MessageThread({
   thread,
@@ -88,6 +96,16 @@ export function MessageThread({
       ),
   });
 
+  const reduced = useReducedMotion();
+  const flight = useSharedValue(0);
+  const plane = useAnimatedStyle(() => {
+    const distance = flight.get();
+    return {
+      transform: [{ translateX: distance }, { translateY: -distance }],
+      opacity: 1 - distance / 10,
+    };
+  });
+
   function submit(previous?: Row) {
     if (!active) return;
     const message = previous?.message ?? draft.current.trim();
@@ -109,6 +127,16 @@ export function MessageThread({
       delivery: "sending",
     };
     if (!previous) {
+      if (!reduced) {
+        flight.set(5);
+        flight.set(
+          withTiming(0, {
+            duration: 140,
+            easing: easeOut,
+            reduceMotion: ReduceMotion.System,
+          }),
+        );
+      }
       draft.current = "";
       setText("");
       onDraft?.("");
@@ -225,7 +253,7 @@ export function MessageThread({
                 </Text>
               </View>
               {failed && active && (
-                <MotionView>
+                <View>
                   <AppButton
                     tone="quiet"
                     compact
@@ -233,7 +261,7 @@ export function MessageThread({
                     label="Retry send"
                     onPress={() => submit(item)}
                   />
-                </MotionView>
+                </View>
               )}
             </View>
           );
@@ -276,12 +304,14 @@ export function MessageThread({
               disabled && styles.sendButtonDisabled,
             ]}
           >
-            <Feather
-              name="send"
-              size={16}
-              color={disabled ? colors.muted : colors.white}
-              aria-hidden
-            />
+            <Animated.View style={plane} aria-hidden>
+              <Feather
+                name="send"
+                size={16}
+                color={disabled ? colors.muted : colors.white}
+                aria-hidden
+              />
+            </Animated.View>
             <Text
               style={[
                 styles.sendButtonText,

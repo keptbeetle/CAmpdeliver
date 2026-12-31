@@ -38,6 +38,7 @@ test("notification taps and bell rows have the same destination, even with an or
       [
         "ORDER_ACCEPTED",
         "ITEMS_AVAILABLE",
+        "PURCHASE_APPROVED",
         "ORDER_DELIVERED",
         "ORDER_CANCELLED",
         "PURCHASED",

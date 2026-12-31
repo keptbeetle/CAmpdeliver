@@ -432,7 +432,7 @@ export default function TrackerView({ orderId }: { orderId: string }) {
               {isDeliverer
                 ? "You are delivering this order"
                 : order.status === "ITEM_AVAILABLE"
-                  ? "Items are available; payment is the next step"
+                  ? "Items are available. Check purchase approval in your order."
                   : order.status === "PURCHASED"
                     ? "Canteen purchase confirmed"
                     : order.status === "ON_THE_WAY"

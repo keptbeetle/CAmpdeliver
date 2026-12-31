@@ -14,6 +14,11 @@ import { AppButton } from "~/components/app/ui";
 
 const sections = [
   [
+    "Signed-in devices and fair use",
+    "CampDeliver displays session times and a device or browser label when available. Several sign-ins can belong to the same device. Sign out other sessions in Settings if you do not recognise them.",
+    "Paid order history determines your food limit. Order, cancellation and dispute records help resolve problems. We also record the time and category of recent actions to limit repeated submissions. You may contact Student support to request a review.",
+  ],
+  [
     "Account and authentication",
     "CampDeliver uses your name, college email address, phone number and residence to manage your account and coordinate deliveries. CampDeliver verifies your identity using your password and either your college email address or phone number.",
   ],
@@ -60,6 +65,12 @@ export default function PrivacyScreen() {
             </Text>
           </View>
         </View>
+        <AppButton
+          label="Read campus rules"
+          icon="book-open"
+          tone="secondary"
+          onPress={() => router.push("/rules" as never)}
+        />
         {sections.map(([title, ...paragraphs]) => (
           <Disclosure
             key={title}

@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { Modal, Platform, ScrollView, StyleSheet, View } from "react-native";
-import Animated, { FadeInDown, ReduceMotion } from "react-native-reanimated";
+import Animated, { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 
@@ -12,13 +12,19 @@ import {
   subscribeToAppDialogs,
 } from "~/utils/dialog";
 import { BaoThumbnail } from "./DeliveryArt";
+import { cssEaseOut } from "./motion";
 import { layout, radius, shadow } from "./theme";
 import { AppButton } from "./ui";
 
 const entranceDuration = 200;
-const enter = FadeInDown.duration(entranceDuration).reduceMotion(
-  ReduceMotion.System,
-);
+const enter = {
+  animationName: {
+    from: { opacity: 0, transform: [{ translateY: 8 }, { scale: 0.97 }] },
+    to: { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] },
+  },
+  animationDuration: `${entranceDuration}ms` as const,
+  animationTimingFunction: cssEaseOut,
+};
 const noDialog = () => null;
 
 export function AppDialogHost() {
@@ -30,19 +36,23 @@ export function AppDialogHost() {
     noDialog,
   );
   const insets = useSafeAreaInsets();
+  const reduced = useReducedMotion();
 
   useEffect(() => {
     if (Platform.OS !== "web" || !dialog) return;
 
     // The animated card can be hidden when the modal's focus trap first opens.
-    const timer = setTimeout(() => {
-      const card = document.getElementById("app-dialog-title")?.parentElement;
-      if (card?.contains(document.activeElement) === false) {
-        card.querySelector("button")?.focus();
-      }
-    }, entranceDuration + 32);
+    const timer = setTimeout(
+      () => {
+        const card = document.getElementById("app-dialog-title")?.parentElement;
+        if (card?.contains(document.activeElement) === false) {
+          card.querySelector("button")?.focus();
+        }
+      },
+      reduced ? 0 : entranceDuration + 32,
+    );
     return () => clearTimeout(timer);
-  }, [dialog]);
+  }, [dialog, reduced]);
 
   if (!dialog) return null;
 
@@ -74,8 +84,7 @@ export function AppDialogHost() {
       >
         <Animated.View
           accessibilityViewIsModal
-          entering={enter}
-          style={styles.card}
+          style={[styles.card, !reduced && enter]}
         >
           {confirmation?.illustration ? (
             <BaoThumbnail pose={confirmation.illustration} size={82} />

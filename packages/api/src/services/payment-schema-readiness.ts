@@ -2,6 +2,10 @@
 import { db } from "@acme/db/client";
 
 const REQUIRED_ORDER_COLUMNS = [
+  "last_failed_attempt_id",
+  "checkout_id",
+  "requires_approval",
+  "purchase_authorized_at",
   "platform_fee",
   "deliverer_allows_pay_at_delivery",
   "payment_model",
@@ -39,6 +43,12 @@ let inFlightReadiness: Promise<PaymentSchemaReadiness> | undefined;
 async function loadPaymentSchemaReadiness(): Promise<PaymentSchemaReadiness> {
   const rows = await db.execute(sql`
     select
+      to_regclass('public.campus_actions') is not null
+      and to_regclass('public.campus_auth_windows') is not null
+      and to_regclass('public.orders_checkout_once') is not null
+      and (select count(*) from information_schema.columns
+        where table_schema='public' and ((table_name='menu_items' and column_name='max_quantity')
+        or (table_name='canteens' and column_name in ('opens_at','closes_at')))) = 3 as campus_rules,
       to_regclass('public.order_payments') is not null as order_payments,
       to_regclass('public.order_settlements') is not null as order_settlements,
       to_regclass('public.platform_payment_settings') is not null as platform_payment_settings,
@@ -139,6 +149,7 @@ async function loadPaymentSchemaReadiness(): Promise<PaymentSchemaReadiness> {
 
   const row = rows[0] as
     | {
+        campus_rules?: boolean;
         order_payments?: boolean;
         order_settlements?: boolean;
         platform_payment_settings?: boolean;
@@ -168,6 +179,7 @@ async function loadPaymentSchemaReadiness(): Promise<PaymentSchemaReadiness> {
   // Keep the legacy finance tables available for historical read compatibility,
   // but only the direct-order columns and append-only admin audit log gate the
   // current order flow.
+  if (!row?.campus_rules) missing.push("campus rules migration 0011");
   if (!row?.order_payments) missing.push("order_payments (legacy history)");
   if (!row?.order_settlements)
     missing.push("order_settlements (legacy history)");

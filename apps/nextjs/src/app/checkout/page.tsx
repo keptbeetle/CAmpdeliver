@@ -16,6 +16,8 @@ import {
   Trash2,
 } from "lucide-react";
 
+import { cartProblem, reviewCart, takingOrders } from "@acme/api/campus-rules";
+
 import { useCart } from "~/app/_components/cart/CartContext";
 import { useTRPC } from "~/trpc/react";
 
@@ -47,9 +49,29 @@ export default function CheckoutPage() {
     updateQuantity,
     clearCart,
     totalPrice,
+    replaceItems,
+    prepareOrder,
+    foodLimitPaise,
   } = useCart();
 
   const { data: landmarks } = useQuery(trpc.landmark.list.queryOptions());
+  const menuCheck = useQuery({
+    ...trpc.menu.listByCanteen.queryOptions({ canteenId: canteenId ?? "" }),
+    enabled: !!canteenId,
+    refetchOnMount: "always",
+  });
+  const canteenCheck = useQuery({
+    ...trpc.canteen.listActive.queryOptions(),
+    enabled: !!canteenId,
+    refetchInterval: 60000,
+  });
+  const currentCanteen = canteenCheck.data?.find((c) => c.id === canteenId);
+  const changed = reviewCart(items, menuCheck.data);
+  const problem =
+    canteenCheck.data && (!currentCanteen || !takingOrders(currentCanteen))
+      ? "This canteen is closed. Please check its hours."
+      : cartProblem(items, foodLimitPaise);
+  const reviewRequired = !!(changed ?? problem);
   const paymentConfigQuery = useQuery(trpc.payment.config.queryOptions());
   const paymentConfig = paymentConfigQuery.data;
 
@@ -145,7 +167,14 @@ export default function CheckoutPage() {
         }
       },
       onError: (err) => {
-        setErrorMsg(err.message);
+        void menuCheck.refetch();
+        void canteenCheck.refetch();
+        void paymentConfigQuery.refetch();
+        setErrorMsg(
+          err.data
+            ? err.message
+            : "Connection interrupted. Check Orders before retrying.",
+        );
       },
     }),
   );
@@ -174,9 +203,10 @@ export default function CheckoutPage() {
   const platformFee = 0;
   const finalTotal = totalPrice + deliveryFee + platformFee;
   const databaseReady = paymentConfig?.databaseReady === true;
-  const orderReady = databaseReady;
+  const orderReady = databaseReady && !reviewRequired;
 
   const handlePlaceOrder = () => {
+    if (reviewRequired || createOrderMutation.isPending) return;
     setErrorMsg(null);
 
     if (!databaseReady) {
@@ -198,7 +228,9 @@ export default function CheckoutPage() {
       return;
     }
 
-    createOrderMutation.mutate({
+    const intent = prepareOrder({
+      checkoutId: crypto.randomUUID(),
+      expectedFeePaise: deliveryFee,
       canteenId,
       deliveryLocationName: resolvedLocationName,
       deliveryLatitude: userCoords.lat,
@@ -206,8 +238,10 @@ export default function CheckoutPage() {
       items: items.map((i) => ({
         menuItemId: i.id,
         quantity: i.quantity,
+        expectedPricePaise: i.price,
       })),
     });
+    createOrderMutation.mutate(intent);
   };
 
   return (
@@ -244,11 +278,30 @@ export default function CheckoutPage() {
         </div>
       ) : null}
 
-      {/* Itemized Cart Breakdown */}
+      <div
+        className="mb-3 rounded-2xl border border-zinc-700 p-4 text-sm"
+        aria-live="polite"
+      >
+        Food limit ₹{foodLimitPaise / 100} · Delivery extra
+        {changed && (
+          <div className="mt-2">
+            {changed.message}
+            <button
+              className="block min-h-11 font-bold text-purple-300"
+              disabled={createOrderMutation.isPending}
+              onClick={() => replaceItems(changed.adjusted)}
+            >
+              Update cart and review
+            </button>
+          </div>
+        )}
+        {problem && <p className="mt-2 text-amber-300">{problem}</p>}
+      </div>
       <div className="flex flex-col gap-3 rounded-3xl border border-zinc-800/80 bg-zinc-900/60 p-4">
         <div className="flex items-center justify-between border-b border-zinc-800/80 pb-3">
           <h3 className="text-sm font-bold text-white">Items Review</h3>
           <button
+            disabled={createOrderMutation.isPending}
             onClick={clearCart}
             className="flex items-center gap-1 text-xs text-red-400 hover:text-red-300"
           >
@@ -266,14 +319,16 @@ export default function CheckoutPage() {
               <div className="flex-1">
                 <p className="text-sm font-bold text-white">{item.name}</p>
                 <p className="text-xs font-semibold text-purple-400">
-                  ₹{(item.price / 100).toFixed(0)} × {item.quantity} = ₹
-                  {((item.price * item.quantity) / 100).toFixed(0)}
+                  ₹{(item.price / 100).toFixed(2)} × {item.quantity} = ₹
+                  {((item.price * item.quantity) / 100).toFixed(2)}
                 </p>
               </div>
 
               {/* Stepper */}
               <div className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950 p-1 text-white">
                 <button
+                  disabled={createOrderMutation.isPending}
+                  aria-label={"Remove " + item.name}
                   onClick={() => removeItem(item.id)}
                   className="flex h-6 w-6 items-center justify-center rounded-lg bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
                 >
@@ -283,6 +338,13 @@ export default function CheckoutPage() {
                   {item.quantity}
                 </span>
                 <button
+                  disabled={
+                    item.quantity >= item.maxQuantity ||
+                    !!changed ||
+                    totalPrice + item.price > foodLimitPaise ||
+                    createOrderMutation.isPending
+                  }
+                  aria-label={"Add " + item.name}
                   onClick={() => updateQuantity(item.id, item.quantity + 1)}
                   className="flex h-6 w-6 items-center justify-center rounded-lg bg-purple-600 text-white hover:bg-purple-500"
                 >
@@ -384,13 +446,13 @@ export default function CheckoutPage() {
           <div className="flex justify-between">
             <span className="text-zinc-400">Items Total</span>
             <span className="font-bold text-white">
-              ₹{(totalPrice / 100).toFixed(0)}
+              ₹{(totalPrice / 100).toFixed(2)}
             </span>
           </div>
           <div className="flex justify-between">
             <span className="text-zinc-400">Delivery earning</span>
             <span className="font-bold text-white">
-              ₹{(deliveryFee / 100).toFixed(0)}
+              ₹{(deliveryFee / 100).toFixed(2)}
             </span>
           </div>
           <div className="flex justify-between">
@@ -400,13 +462,13 @@ export default function CheckoutPage() {
           <div className="flex justify-between border-t border-zinc-800/80 pt-2 text-sm font-black text-white">
             <span>Pay on Delivery Total</span>
             <span className="text-purple-400">
-              ₹{(finalTotal / 100).toFixed(0)}
+              ₹{(finalTotal / 100).toFixed(2)}
             </span>
           </div>
         </div>
         <p className="text-xs leading-relaxed text-zinc-500">
           Pay on Delivery only. The deliverer pays the canteen from their own
-          funds. You pay ₹{(finalTotal / 100).toFixed(0)} directly to the
+          funds. You pay ₹{(finalTotal / 100).toFixed(2)} directly to the
           deliverer only after delivery OTP verification at handover.
         </p>
       </div>
@@ -421,6 +483,7 @@ export default function CheckoutPage() {
       {/* Place Order CTA Button */}
       <button
         disabled={
+          reviewRequired ||
           createOrderMutation.isPending ||
           locationStatus !== "success" ||
           !orderReady
@@ -438,7 +501,7 @@ export default function CheckoutPage() {
                 ? "Server upgrade pending"
                 : createOrderMutation.isPending
                   ? "Broadcasting Order…"
-                  : `Place Order (Pay on Delivery) • ₹${(finalTotal / 100).toFixed(0)}`}
+                  : `Place Order (Pay on Delivery) • ₹${(finalTotal / 100).toFixed(2)}`}
         </span>
       </button>
     </div>

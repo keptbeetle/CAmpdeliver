@@ -85,6 +85,36 @@ export const profiles = pgTable(
   ],
 );
 
+export const campusActions = pgTable(
+  "campus_actions",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    category: text("category").notNull(),
+    occurredAt: timestamp("occurred_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("campus_actions_window").on(
+      table.userId,
+      table.category,
+      table.occurredAt,
+    ),
+  ],
+).enableRLS();
+
+export const campusAuthWindows = pgTable(
+  "campus_auth_windows",
+  {
+    bucket: text("bucket").primaryKey(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    attempts: integer("attempts").notNull(),
+  },
+  (table) => [index("campus_auth_expiry").on(table.expiresAt)],
+).enableRLS();
+
 export type OrderPaymentModel = "LEGACY" | "DIRECT_PAY_ON_DELIVERY";
 
 export type OrderStatus =
@@ -135,6 +165,8 @@ export const canteens = pgTable(
     latitude: doublePrecision("latitude").notNull(),
     longitude: doublePrecision("longitude").notNull(),
     radius: integer("radius").default(50).notNull(),
+    opensAt: text("opens_at"),
+    closesAt: text("closes_at"),
     isActive: boolean("is_active").default(true).notNull(),
     createdAt: timestamp("created_at", { withTimezone: false })
       .defaultNow()
@@ -149,6 +181,12 @@ export const canteens = pgTable(
     check(
       "canteens_longitude_check",
       sql`${table.longitude} between -180 and 180`,
+    ),
+    check(
+      "campus_hours",
+      sql`(${table.opensAt} is null and ${table.closesAt} is null) or
+      (${table.opensAt} is not null and ${table.closesAt} is not null and ${table.opensAt} <> ${table.closesAt} and
+      ${table.opensAt} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' and ${table.closesAt} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$')`,
     ),
     check("canteens_radius_positive", sql`${table.radius} > 0`),
   ],
@@ -194,6 +232,7 @@ export const menuItems = pgTable(
     name: text("name").notNull(),
     price: integer("price").notNull(),
     diet: text("diet").$type<"veg" | "nonVeg">(),
+    maxQuantity: integer("max_quantity").default(20).notNull(),
     isAvailable: boolean("is_available").default(true).notNull(),
     createdAt: timestamp("created_at", { withTimezone: false })
       .defaultNow()
@@ -205,6 +244,7 @@ export const menuItems = pgTable(
   },
   (table) => [
     check("menu_items_diet_check", sql`${table.diet} in ('veg', 'nonVeg')`),
+    check("menu_items_max_quantity_check", sql`${table.maxQuantity} > 0`),
     check("menu_items_price_nonnegative", sql`${table.price} >= 0`),
     index("idx_menu_items_canteen_available").on(
       table.canteenId,
@@ -217,6 +257,12 @@ export const orders = pgTable(
   "orders",
   {
     id: uuid("id").primaryKey().defaultRandom().notNull(),
+    lastFailedAttemptId: uuid("last_failed_attempt_id"),
+    checkoutId: uuid("checkout_id"),
+    purchaseAuthorizedAt: timestamp("purchase_authorized_at", {
+      withTimezone: true,
+    }),
+    requiresApproval: boolean("requires_approval").notNull().default(false),
     buyerId: uuid("buyer_id")
       .references(() => profiles.id, { onDelete: "cascade" })
       .notNull(),
@@ -330,12 +376,20 @@ export const orders = pgTable(
       "orders_payment_issue_pair_check",
       sql`(${table.paymentIssueAt} is null and ${table.paymentIssueReason} is null) or (${table.paymentIssueAt} is not null and ${table.paymentIssueReason} is not null)`,
     ),
+    index("orders_buyer_progress").on(
+      table.buyerId,
+      table.status,
+      table.createdAt,
+    ),
     index("idx_orders_buyer_created").on(table.buyerId, table.createdAt),
     index("idx_orders_deliverer_created").on(
       table.delivererId,
       table.createdAt,
     ),
     index("idx_orders_status_expires").on(table.status, table.stateExpiresAt),
+    uniqueIndex("orders_checkout_once")
+      .on(table.buyerId, table.checkoutId)
+      .where(sql`${table.checkoutId} is not null`),
     uniqueIndex("orders_one_active_buyer_unique")
       .on(table.buyerId)
       .where(

@@ -16,7 +16,7 @@ import { MotionPressable } from "~/components/app/MotionPressable";
 import { Skeleton, SkeletonBlock } from "~/components/app/skeleton";
 import { layout, radius, shortId } from "~/components/app/theme";
 import { Text } from "~/components/app/Typography";
-import { EmptyState, InlineNotice, MotionView } from "~/components/app/ui";
+import { EmptyState, InlineNotice } from "~/components/app/ui";
 import { createThemedStyles } from "~/providers/AppearanceProvider";
 import { useInbox } from "~/providers/InboxProvider";
 import { inboxRoute } from "~/utils/notification-route";
@@ -211,7 +211,7 @@ export default function NotificationsScreen() {
               />
             )
           }
-          renderItem={({ item, index }) => {
+          renderItem={({ item }) => {
             const detail = [
               "quest",
               "canteen",
@@ -222,56 +222,53 @@ export default function NotificationsScreen() {
               : item.detail + " · #" + shortId(item.orderId);
             const time = timeLabel(item.at, asOf);
             return (
-              <MotionView delay={Math.min(index, 4) * 30}>
-                <MotionPressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${item.unread ? "Unread, " : ""}${item.title}, ${detail}, ${time}`}
-                  onPress={() => open(item)}
-                  contentStyle={[styles.card, item.unread && styles.fresh]}
-                >
-                  <View style={styles.art}>
-                    {item.kind === "order" ? (
-                      <BaoThumbnail pose={orderPose(item.status)} size={53} />
-                    ) : (
-                      <Feather
-                        name={
-                          ["chat", "support", "adminSupport"].includes(
-                            item.kind,
-                          )
-                            ? "message-circle"
-                            : item.kind === "canteen"
-                              ? "shopping-bag"
-                              : item.kind === "quest"
-                                ? "navigation"
-                                : item.kind === "issue"
-                                  ? "alert-circle"
-                                  : "credit-card"
-                        }
-                        color={colors.primary}
-                        size={22}
-                        aria-hidden
-                      />
-                    )}
-                  </View>
-                  <View style={styles.copy}>
-                    <Text style={[styles.title, item.unread && styles.bold]}>
-                      {item.title}
-                    </Text>
-                    <Text style={styles.detail}>{detail}</Text>
-                    <Text style={styles.time}>{time}</Text>
-                  </View>
-                  {item.unread ? (
-                    <View style={styles.dot} />
+              <MotionPressable
+                feedback="highlight"
+                accessibilityRole="button"
+                accessibilityLabel={`${item.unread ? "Unread, " : ""}${item.title}, ${detail}, ${time}`}
+                onPress={() => open(item)}
+                contentStyle={[styles.card, item.unread && styles.fresh]}
+              >
+                <View style={styles.art}>
+                  {item.kind === "order" ? (
+                    <BaoThumbnail pose={orderPose(item.status)} size={53} />
                   ) : (
                     <Feather
-                      name="chevron-right"
-                      size={16}
-                      color={colors.muted}
+                      name={
+                        ["chat", "support", "adminSupport"].includes(item.kind)
+                          ? "message-circle"
+                          : item.kind === "canteen"
+                            ? "shopping-bag"
+                            : item.kind === "quest"
+                              ? "navigation"
+                              : item.kind === "issue"
+                                ? "alert-circle"
+                                : "credit-card"
+                      }
+                      color={colors.primary}
+                      size={22}
                       aria-hidden
                     />
                   )}
-                </MotionPressable>
-              </MotionView>
+                </View>
+                <View style={styles.copy}>
+                  <Text style={[styles.title, item.unread && styles.bold]}>
+                    {item.title}
+                  </Text>
+                  <Text style={styles.detail}>{detail}</Text>
+                  <Text style={styles.time}>{time}</Text>
+                </View>
+                {item.unread ? (
+                  <View style={styles.dot} />
+                ) : (
+                  <Feather
+                    name="chevron-right"
+                    size={16}
+                    color={colors.muted}
+                    aria-hidden
+                  />
+                )}
+              </MotionPressable>
             );
           }}
         />

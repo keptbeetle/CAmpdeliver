@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { Clock, MapPin, Sparkles, Utensils } from "lucide-react";
 
+import { takingOrders } from "@acme/api/campus-rules";
+
 import type { Diet } from "./Diet";
 import { useTRPC } from "~/trpc/react";
 import { FoodFilters, FoodLabel } from "./Diet";
@@ -155,6 +157,12 @@ export function CanteenFeed() {
                     <h3 className="truncate text-base font-bold text-white group-hover:text-purple-300">
                       {canteen.name}
                     </h3>
+                    {canteen.opensAt && (
+                      <p className="text-xs text-zinc-300">
+                        {takingOrders(canteen) ? "Open" : "Closed"} ·{" "}
+                        {canteen.opensAt} – {canteen.closesAt} IST
+                      </p>
+                    )}
                     {canteen.pureVeg && <FoodLabel diet="veg" pure />}
                     {canteen.menuItems.slice(0, 3).map((item) => (
                       <div

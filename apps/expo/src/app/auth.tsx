@@ -1,7 +1,6 @@
 import type { TextInput as NativeTextInput } from "react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Animated,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -10,22 +9,35 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { useReducedMotion } from "react-native-reanimated";
+import Animated, {
+  ReduceMotion,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSequence,
+  withTiming,
+} from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
+import type { Role } from "~/demo/simulation";
 import { CampusSignup } from "~/components/app/CampusSignup";
 import { BaoThumbnail } from "~/components/app/DeliveryArt";
+import { easeOut, quickFade } from "~/components/app/motion";
 import { MotionPressable } from "~/components/app/MotionPressable";
+import { ProfileRecovery } from "~/components/app/ProfileRecovery";
 import { fillPhoto, layout, radius, shadow } from "~/components/app/theme";
 import { Text, TextInput } from "~/components/app/Typography";
 import { AppButton, InlineNotice, LoadingState } from "~/components/app/ui";
+import { DemoSession } from "~/demo/DemoSession";
+import { demoLogin } from "~/demo/simulation";
 import { createThemedStyles } from "~/providers/AppearanceProvider";
 import { useAuthSession } from "~/providers/AuthSessionProvider";
 import { queryClient, trpc } from "~/utils/api";
 import { supabase } from "~/utils/auth";
+import { profileGate } from "~/utils/recovery";
 import authPhoto from "../../assets/campus-green-hero.webp";
 
 const EMAIL_OTP_LENGTH = 8;
@@ -52,6 +64,18 @@ function normalizeEmail(email: string): string | null {
 }
 
 export default function AuthScreen() {
+  const [guest, setGuest] = useState<Role | null>(null);
+  const { session, isLoading } = useAuthSession();
+  const exit = useCallback(() => setGuest(null), []);
+  useFocusEffect(useCallback(() => exit, [exit]));
+  if (guest && (session || isLoading)) setGuest(null);
+  // Never mint a Supabase session or mount the authenticated navigator for a demo.
+  if (guest && !session && !isLoading)
+    return <DemoSession initialRole={guest} exit={exit} />;
+  return <CampusAuth onDemo={setGuest} />;
+}
+
+function CampusAuth({ onDemo }: { onDemo: (role: Role) => void }) {
   const { styles, colors } = useStyles();
 
   const router = useRouter();
@@ -76,7 +100,10 @@ export default function AuthScreen() {
   const otpInputRef = useRef<NativeTextInput>(null);
   const [signupCompletionInFlight, setSignupCompletionInFlight] =
     useState(false);
-  const shakeAnimation = useRef(new Animated.Value(0)).current;
+  const shake = useSharedValue(0);
+  const shakeStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: shake.get() }],
+  }));
 
   const requestOtpMutation = useMutation(
     trpc.auth.requestSignupEmailOtp.mutationOptions(),
@@ -92,33 +119,21 @@ export default function AuthScreen() {
     enabled: Boolean(session) && !checkingSession,
     retry: false,
   });
+  const gate = profileGate(profileState);
 
   useFocusEffect(
     useCallback(() => {
-      if (
-        checkingSession ||
-        signupCompletionInFlight ||
-        !session ||
-        profileState.isPending
-      )
-        return;
-      if (profileState.data?.hasProfile) {
+      if (checkingSession || signupCompletionInFlight || !session) return;
+      if (gate === "ready") {
         router.replace("/" as never);
         return;
       }
-      if (profileState.data && !profileState.data.hasProfile) {
+      if (gate === "setup") {
         setIsSignUp(true);
         setStep(0);
         void supabase.auth.signOut({ scope: "local" });
       }
-    }, [
-      checkingSession,
-      profileState.data,
-      profileState.isPending,
-      router,
-      session,
-      signupCompletionInFlight,
-    ]),
+    }, [checkingSession, gate, router, session, signupCompletionInFlight]),
   );
 
   useEffect(() => {
@@ -136,34 +151,37 @@ export default function AuthScreen() {
     return () => clearTimeout(timeout);
   }, [step]);
 
-  const triggerShake = () => {
-    Animated.sequence([
-      Animated.timing(shakeAnimation, {
-        toValue: 8,
-        duration: 55,
-        useNativeDriver: true,
-      }),
-      Animated.timing(shakeAnimation, {
-        toValue: -8,
-        duration: 55,
-        useNativeDriver: true,
-      }),
-      Animated.timing(shakeAnimation, {
-        toValue: 0,
-        duration: 70,
-        useNativeDriver: true,
-      }),
-    ]).start();
-  };
-
   const setError = (message: string) => {
     setAuthError(message);
-    if (!reduceMotion) triggerShake();
+    if (!reduceMotion) {
+      const timing = {
+        duration: 60,
+        easing: easeOut,
+        reduceMotion: ReduceMotion.System,
+      };
+      shake.set(
+        withSequence(
+          withTiming(4, timing),
+          withTiming(-3, timing),
+          withTiming(0, timing),
+        ),
+      );
+    }
   };
 
   const handleSignIn = async () => {
+    if (checkingSession || session || authLoading) return;
     if (!identifier.trim() || !password) {
       setError("Enter your college email or phone number and password.");
+      return;
+    }
+    const demo = demoLogin(identifier, password);
+    if (demo === "invalid") {
+      setError("The email/phone number or password is incorrect.");
+      return;
+    }
+    if (demo) {
+      onDemo(demo);
       return;
     }
     setAuthError(null);
@@ -329,8 +347,7 @@ export default function AuthScreen() {
   if (
     checkingSession ||
     signupCompletionInFlight ||
-    (session && profileState.isPending) ||
-    profileState.data?.hasProfile
+    (session && (gate === "loading" || gate === "ready"))
   ) {
     return (
       <View style={styles.loadingRoot}>
@@ -342,6 +359,16 @@ export default function AuthScreen() {
     );
   }
 
+  if (session && (gate === "retry" || gate === "expired")) {
+    return (
+      <View style={styles.loadingRoot}>
+        <ProfileRecovery
+          expired={gate === "expired"}
+          retry={() => void profileState.refetch({ cancelRefetch: false })}
+        />
+      </View>
+    );
+  }
   if (isSignUp && step === 0) {
     return <CampusSignup onContinue={() => setStep(1)} onBack={backToSignIn} />;
   }
@@ -401,12 +428,9 @@ export default function AuthScreen() {
               </View>
 
               <Animated.View
-                style={[
-                  styles.card,
-                  reduceMotion
-                    ? undefined
-                    : { transform: [{ translateX: shakeAnimation }] },
-                ]}
+                key={step}
+                entering={quickFade}
+                style={[styles.card, shakeStyle]}
               >
                 {isSignUp ? (
                   <View style={styles.stepRow}>

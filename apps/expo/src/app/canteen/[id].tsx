@@ -1,10 +1,5 @@
 import { FlatList, Image, ScrollView, StyleSheet, View } from "react-native";
-import Animated, {
-  FadeIn,
-  FadeInDown,
-  FadeOutDown,
-  ReduceMotion,
-} from "react-native-reanimated";
+import Animated, { useReducedMotion } from "react-native-reanimated";
 import {
   SafeAreaView,
   useSafeAreaInsets,
@@ -12,6 +7,8 @@ import {
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
+
+import { takingOrders } from "@acme/api/campus-rules";
 
 import type { RouterOutputs } from "~/utils/api";
 import {
@@ -24,6 +21,12 @@ import {
   foodCategories,
   isFoodCategory,
 } from "~/components/app/food-categories";
+import {
+  cssEaseOut,
+  dockEnter,
+  dockExit,
+  quickFade,
+} from "~/components/app/motion";
 import { MotionPressable } from "~/components/app/MotionPressable";
 import { useSkeletonPulse } from "~/components/app/skeleton";
 import {
@@ -42,10 +45,15 @@ import menuPhoto from "../../../assets/canteen-spread.webp";
 type MenuItem = RouterOutputs["menu"]["listByCanteen"][number];
 type Icon = keyof typeof Feather.glyphMap;
 
-const controlReveal = FadeIn.duration(160).reduceMotion(ReduceMotion.System);
-const menuReveal = FadeIn.duration(220).reduceMotion(ReduceMotion.System);
-const cartEnter = FadeInDown.duration(240).reduceMotion(ReduceMotion.System);
-const cartExit = FadeOutDown.duration(165).reduceMotion(ReduceMotion.System);
+// A small bag tilt acknowledges each change, independent of the cart total.
+const packItem = {
+  animationName: {
+    from: { transform: [{ translateY: -3 }, { rotate: "-12deg" }] },
+    to: { transform: [{ translateY: 0 }, { rotate: "0deg" }] },
+  },
+  animationDuration: "140ms" as const,
+  animationTimingFunction: cssEaseOut,
+};
 
 export default function CanteenDetailScreen() {
   const { styles, palette } = useStyles();
@@ -107,6 +115,7 @@ export default function CanteenDetailScreen() {
         id: item.id,
         name: item.name,
         price: item.price,
+        maxQuantity: item.maxQuantity,
         canteenId: id,
         canteenName: name,
       });
@@ -127,6 +136,7 @@ export default function CanteenDetailScreen() {
     add();
   }
 
+  const reduced = useReducedMotion();
   const cartVisible = Boolean(canteen) && totalItems > 0;
 
   return (
@@ -178,7 +188,7 @@ export default function CanteenDetailScreen() {
           )}
         </View>
       ) : (
-        <Animated.View entering={menuReveal} style={styles.menuBody}>
+        <Animated.View entering={quickFade} style={styles.menuBody}>
           <FlatList
             data={visibleItems}
             keyExtractor={(item) => item.id}
@@ -187,6 +197,12 @@ export default function CanteenDetailScreen() {
             ListHeaderComponent={
               <>
                 <CanteenBanner name={canteen.name} />
+                {canteen.opensAt ? (
+                  <Text style={styles.dishStatus}>
+                    {takingOrders(canteen) ? "Open" : "Closed"} ·{" "}
+                    {canteen.opensAt} – {canteen.closesAt} IST
+                  </Text>
+                ) : null}
                 <View style={styles.sectionHeader}>
                   <Text accessibilityRole="header" style={styles.sectionTitle}>
                     {filtered ? "Matching dishes" : "Menu"}
@@ -266,7 +282,9 @@ export default function CanteenDetailScreen() {
             }
             renderItem={({ item }) => (
               <DishRow
-                item={item}
+                item={
+                  takingOrders(canteen) ? item : { ...item, isAvailable: false }
+                }
                 quantity={
                   canteenId === id
                     ? (items.find((entry) => entry.id === item.id)?.quantity ??
@@ -283,8 +301,8 @@ export default function CanteenDetailScreen() {
 
       {cartVisible ? (
         <Animated.View
-          entering={cartEnter}
-          exiting={cartExit}
+          entering={dockEnter}
+          exiting={dockExit}
           style={[
             styles.cartDock,
             { paddingBottom: Math.max(12, insets.bottom + 8) },
@@ -300,8 +318,16 @@ export default function CanteenDetailScreen() {
             style={({ pressed }) => pressed && styles.pressed}
             contentStyle={styles.cartBar}
           >
+            <Animated.View
+              key={totalItems}
+              aria-hidden
+              style={reduced ? undefined : packItem}
+            >
+              <Feather name="shopping-bag" size={20} color={palette.onAction} />
+            </Animated.View>
             <View style={styles.cartCopy} accessibilityLiveRegion="polite">
               <MotionValue
+                amount={totalItems}
                 value={totalItems + (totalItems === 1 ? " item" : " items")}
                 style={styles.cartCount}
               />
@@ -311,6 +337,7 @@ export default function CanteenDetailScreen() {
                 </Text>
               ) : null}
               <MotionValue
+                amount={totalPrice}
                 value={formatCurrency(totalPrice)}
                 style={styles.cartTotal}
               />
@@ -388,6 +415,9 @@ function DishRow({
         <DietTag value={item.diet} />
         <Text style={styles.dishName}>{item.name}</Text>
         <Text style={styles.dishPrice}>{formatCurrency(item.price)}</Text>
+        <Text style={styles.dishStatus}>
+          Limit {item.maxQuantity} per order
+        </Text>
         {!item.isAvailable ? (
           <Text style={styles.dishStatus}>Temporarily unavailable</Text>
         ) : null}
@@ -395,37 +425,33 @@ function DishRow({
 
       <View style={styles.quantityControl}>
         {quantity === 0 ? (
-          <Animated.View key="add" entering={controlReveal}>
-            <MotionPressable
-              accessibilityRole="button"
-              accessibilityLabel={"Add " + item.name + " to cart"}
-              disabled={!item.isAvailable}
-              onPress={onAdd}
-              style={({ pressed }) => [
-                pressed && styles.pressed,
-                !item.isAvailable && styles.disabled,
-              ]}
-              contentStyle={styles.addButton}
-            >
-              <Feather
-                name="plus"
-                size={17}
-                color={palette.primary}
-                aria-hidden
-              />
-              <Text style={styles.addText}>ADD</Text>
-            </MotionPressable>
-          </Animated.View>
-        ) : (
-          <Animated.View key="stepper" entering={controlReveal}>
-            <CartStepper
-              name={item.name}
-              quantity={quantity}
-              disableAdd={!item.isAvailable}
-              onAdd={onAdd}
-              onRemove={onRemove}
+          <MotionPressable
+            accessibilityRole="button"
+            accessibilityLabel={"Add " + item.name + " to cart"}
+            disabled={!item.isAvailable}
+            onPress={onAdd}
+            style={({ pressed }) => [
+              pressed && styles.pressed,
+              !item.isAvailable && styles.disabled,
+            ]}
+            contentStyle={styles.addButton}
+          >
+            <Feather
+              name="plus"
+              size={17}
+              color={palette.primary}
+              aria-hidden
             />
-          </Animated.View>
+            <Text style={styles.addText}>ADD</Text>
+          </MotionPressable>
+        ) : (
+          <CartStepper
+            name={item.name}
+            quantity={quantity}
+            disableAdd={!item.isAvailable || quantity >= item.maxQuantity}
+            onAdd={onAdd}
+            onRemove={onRemove}
+          />
         )}
       </View>
     </View>

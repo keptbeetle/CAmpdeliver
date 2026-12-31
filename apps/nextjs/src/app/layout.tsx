@@ -87,7 +87,7 @@ export default async function RootLayout(props: { children: React.ReactNode }) {
       >
         <ThemeProvider>
           <TRPCReactProvider>
-            <CartProvider>
+            <CartProvider key={profile?.id} owner={profile?.id}>
               <div
                 className={cn(
                   "campus-admin:bg-background campus-admin:shadow-none relative mx-auto flex min-h-screen w-full flex-col",

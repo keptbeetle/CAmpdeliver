@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { validHours } from "@acme/api/campus-rules";
 import { Button } from "@acme/ui/button";
 
 import type { Diet } from "~/app/_components/canteen/Diet";
@@ -35,9 +36,11 @@ export default function AdminCanteensPage() {
 
   const [formData, setFormData] = useState({
     name: "",
-    latitude: 30.0,
-    longitude: 70.0,
+    latitude: 23.1765,
+    longitude: 80.0211,
     radius: 50,
+    opensAt: "",
+    closesAt: "",
     isActive: true,
   });
 
@@ -48,38 +51,37 @@ export default function AdminCanteensPage() {
     enabled: !!selectedCanteenId,
   });
 
+  const [newMax, setNewMax] = useState("20");
   const [newMenuName, setNewMenuName] = useState("");
   const [newMenuPrice, setNewMenuPrice] = useState("");
 
+  function refreshCanteens() {
+    return queryClient.invalidateQueries({ queryKey: trpc.canteen.pathKey() });
+  }
   const createCanteen = useMutation(
     trpc.canteen.create.mutationOptions({
-      onSuccess: () =>
-        queryClient.invalidateQueries({
-          queryKey: trpc.canteen.listAll.queryKey(),
-        }),
+      onSuccess: async (canteen) => {
+        if (canteen) setSelectedCanteenId(canteen.id);
+        await refreshCanteens();
+      },
     }),
   );
-
   const updateCanteen = useMutation(
-    trpc.canteen.update.mutationOptions({
-      onSuccess: () =>
-        queryClient.invalidateQueries({
-          queryKey: trpc.canteen.listAll.queryKey(),
-        }),
-    }),
+    trpc.canteen.update.mutationOptions({ onSuccess: refreshCanteens }),
   );
-
   const deleteCanteen = useMutation(
     trpc.canteen.delete.mutationOptions({
       onSuccess: () => {
         setSelectedCanteenId(null);
-        void queryClient.invalidateQueries({
-          queryKey: trpc.canteen.listAll.queryKey(),
-        });
+        resetMenu();
+        return refreshCanteens();
       },
     }),
   );
-
+  const saving =
+    createCanteen.isPending ||
+    updateCanteen.isPending ||
+    deleteCanteen.isPending;
   function refreshMenu() {
     return Promise.all([
       queryClient.invalidateQueries({
@@ -100,12 +102,16 @@ export default function AdminCanteensPage() {
   function resetMenu() {
     setNewMenuName("");
     setNewMenuPrice("");
+    setNewMax("20");
     setNewDiet(null);
     createMenu.reset();
     updateMenu.reset();
   }
   const price = Math.round(Number(newMenuPrice) * 100);
   const canAdd =
+    Number.isInteger(Number(newMax)) &&
+    Number(newMax) > 0 &&
+    Number(newMax) <= 2147483647 &&
     !!newMenuName.trim() &&
     !!newDiet &&
     Number.isSafeInteger(price) &&
@@ -118,10 +124,33 @@ export default function AdminCanteensPage() {
     return <div className="text-foreground p-12">Access Denied</div>;
 
   const handleSaveCanteen = () => {
+    if (saving) return;
+    if (
+      !formData.name.trim() ||
+      !Number.isInteger(formData.radius) ||
+      formData.radius < 1 ||
+      formData.radius > 1000
+    ) {
+      window.alert(
+        "Enter a name and a pickup radius of 1 to 1,000 whole metres.",
+      );
+      return;
+    }
+    if (!validHours(formData.opensAt, formData.closesAt)) {
+      window.alert(
+        "Set different opening and closing times or leave both blank.",
+      );
+      return;
+    }
+    const payload = {
+      ...formData,
+      opensAt: formData.opensAt || null,
+      closesAt: formData.closesAt || null,
+    };
     if (selectedCanteenId) {
-      updateCanteen.mutate({ id: selectedCanteenId, ...formData });
+      updateCanteen.mutate({ id: selectedCanteenId, ...payload });
     } else {
-      createCanteen.mutate(formData);
+      createCanteen.mutate(payload);
     }
   };
 
@@ -132,6 +161,7 @@ export default function AdminCanteensPage() {
         canteenId: selectedCanteenId,
         name: newMenuName.trim(),
         price,
+        maxQuantity: Number(newMax),
         diet: newDiet,
         isAvailable: true,
       },
@@ -165,9 +195,11 @@ export default function AdminCanteensPage() {
               setSelectedCanteenId(null);
               setFormData({
                 name: "",
-                latitude: 30.0,
-                longitude: 70.0,
+                latitude: 23.1765,
+                longitude: 80.0211,
                 radius: 50,
+                opensAt: "",
+                closesAt: "",
                 isActive: true,
               });
             }}
@@ -191,6 +223,8 @@ export default function AdminCanteensPage() {
                     latitude: c.latitude,
                     longitude: c.longitude,
                     radius: c.radius,
+                    opensAt: c.opensAt ?? "",
+                    closesAt: c.closesAt ?? "",
                     isActive: c.isActive,
                   });
                 }}
@@ -238,6 +272,23 @@ export default function AdminCanteensPage() {
                   className="border-input bg-background text-foreground focus-visible:outline-ring w-full rounded-md border p-2 focus-visible:outline-2"
                 />
               </div>
+              {(["opensAt", "closesAt"] as const).map((key) => (
+                <label key={key} className="grid gap-2 text-sm">
+                  {key === "opensAt" ? "Opens daily · IST" : "Closes · IST"}
+                  <input
+                    type="time"
+                    value={formData[key]}
+                    onChange={(e) =>
+                      setFormData({ ...formData, [key]: e.target.value })
+                    }
+                    className="bg-background border-input min-h-11 rounded-lg border p-2"
+                  />
+                </label>
+              ))}
+              <p className="col-span-2 text-sm">
+                Leave both blank for manual availability. Closing before opening
+                means overnight.
+              </p>
               <div className="col-span-2 flex items-center gap-2">
                 <input
                   type="checkbox"
@@ -313,14 +364,27 @@ export default function AdminCanteensPage() {
                 <div />
               )}
               <Button
+                disabled={saving}
                 onClick={handleSaveCanteen}
                 className="bg-primary hover:bg-primary/90"
               >
-                {selectedCanteenId ? "Save Changes" : "Create Canteen"}
+                {saving
+                  ? "Saving…"
+                  : selectedCanteenId
+                    ? "Save Changes"
+                    : "Create Canteen"}
               </Button>
             </div>
           </div>
 
+          {(createCanteen.isError ||
+            updateCanteen.isError ||
+            deleteCanteen.isError) && (
+            <p role="alert" className="text-destructive">
+              Could not save the canteen. Check the details and your connection,
+              then retry.
+            </p>
+          )}
           {selectedCanteenId && (
             <div className="border-border bg-card rounded-2xl border p-4 sm:p-5">
               <h2 className="mb-4 text-lg font-semibold">Menu Items</h2>
@@ -342,6 +406,17 @@ export default function AdminCanteensPage() {
                   onChange={(e) => setNewMenuPrice(e.target.value)}
                   className="border-input bg-background text-foreground focus-visible:outline-ring w-24 rounded-md border p-2 focus-visible:outline-2"
                 />
+                <label className="grid gap-1 text-sm">
+                  Max per order
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={newMax}
+                    onChange={(e) => setNewMax(e.target.value)}
+                    className="bg-background border-input min-h-11 w-24 rounded-lg border p-2"
+                  />
+                </label>
                 <FoodSelect
                   label="New dish type"
                   value={newDiet}
@@ -371,6 +446,34 @@ export default function AdminCanteensPage() {
                     <div>
                       <div className="font-semibold">{item.name}</div>
                       <FoodLabel diet={item.diet} />
+                      <form
+                        key={item.maxQuantity}
+                        className="mt-2 flex flex-wrap items-end gap-2"
+                        onSubmit={(ev) => {
+                          ev.preventDefault();
+                          const maxQuantity = Number(
+                            new FormData(ev.currentTarget).get("maxQuantity"),
+                          );
+                          updateMenu.mutate({ id: item.id, maxQuantity });
+                        }}
+                      >
+                        <label className="grid gap-1 text-sm">
+                          Max per order
+                          <input
+                            name="maxQuantity"
+                            type="number"
+                            required
+                            min={1}
+                            max={2147483647}
+                            step={1}
+                            defaultValue={item.maxQuantity}
+                            className="bg-background border-input min-h-11 w-24 rounded-lg border p-2"
+                          />
+                        </label>
+                        <Button type="submit" disabled={updateMenu.isPending}>
+                          Save limit
+                        </Button>
+                      </form>
                       <div className="text-muted-foreground text-sm">
                         ₹{(item.price / 100).toFixed(2)}
                       </div>

@@ -71,15 +71,29 @@ if (process.argv[3]) {
     "ADMIN_SUPPORT",
     "NEW_QUEST",
     "CANTEEN_AVAILABLE",
+    "buyer@campdeliver.test",
+    "BuyerDemo1!",
+    "deliverer@campdeliver.test",
+    "DelivererDemo2!",
+    "PUBLIC DEMO",
+    "Exit demo",
+    "Restart demo",
+    "Simulate Arjun accepting",
+    "Confirm simulated cash",
+    "Verify demo code",
   ]) {
     assert.ok(bundle.includes(marker), `Missing Android feature: ${marker}`);
   }
   console.log(
-    "Verified packaged app version, backend, feedback, dietary filters, pure veg, Bao, chat and notification routes.",
+    "Verified packaged app version, backend, both demo logins, feedback, dietary filters, pure veg, Bao, chat and notification routes.",
   );
 }
 
 assert.ok(
   !bundle.includes("Show all dish types"),
   "Obsolete separate Show all button",
+);
+assert.ok(
+  !bundle.includes("Try a demo account"),
+  "Obsolete demo login buttons",
 );

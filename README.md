@@ -1,336 +1,227 @@
-# CAmpDeliver 🚀
+# CampDeliver
 
-**CAmpDeliver** is a digital campus ecosystem designed to gamify peer-to-peer food delivery within university campuses. Students can act as **buyers** by ordering food from campus canteens, or as **deliverers** (taking on "quests") to pick up and deliver orders for their peers in exchange for a delivery fee.
+Student-to-student food delivery at **IIITDM Jabalpur**. Order from a campus canteen, or accept a nearby delivery request and earn a delivery fee on a trip you are already making.
 
-The customer and deliverer experience is a single universal **Expo application** that renders on Android and the web. **Next.js** remains the API gateway and the web-first administration surface.
+One account supports buying and delivering. The shared Android and web app includes Bao, the dumpling mascot, animated order progress, light and dark appearances, and campus-specific delivery tools.
 
-## Verification report and Android APK
+[Try the web demo](https://c-ampdeliver-nextjs-94gbi2t9u-keptbeetles-projects.vercel.app/auth) · [Android builds](https://github.com/keptbeetle/CAmpdeliver/actions/workflows/android-apk.yml) · [Screenshots](#screenshots) · [Developer setup](#developer-setup)
 
-[**Open the full campus verification report**](https://keptbeetle.github.io/CAmpdeliver/reports/campus-e2e-2026-12-10.html) — readable on phones and desktops.
+## Public demo accounts
 
-The completed 10 December 2026 run records **374 passing checks, 159 passing unit/helper tests, zero current failures, and one expected Android Force-stop block**. All twelve tracked findings have passing verification within the report's recorded build scopes. Both phones passed the real 30-minute closed-UI alert test with explicitly enabled ongoing location services.
+Enter either pair in the **normal sign-in form**, then select **Sign In**. No campus location, college email verification, payment, or personal information is needed for the simulation.
 
-- [HTML report source](docs/reports/campus-e2e-2026-12-10.html) and [implementation/verification notes](docs/campus-e2e-fixes-2026-12-09.md).
-- [Latest main-branch Android APK builds](https://github.com/keptbeetle/CAmpdeliver/actions/workflows/android-apk.yml?query=branch%3Amain). Open a successful run and download its **UNIVERSAL-phone-emulator** artifact for Android phones or emulators. GitHub may require sign-in to download artifacts.
+| Account           | Email                        | Password          |
+| ----------------- | ---------------------------- | ----------------- |
+| Maya · Buyer      | `buyer@campdeliver.test`     | `BuyerDemo1!`     |
+| Arjun · Deliverer | `deliverer@campdeliver.test` | `DelivererDemo2!` |
 
----
+These credentials work in the linked web preview and Android v95. Earlier GitHub Actions artifacts may predate the demo feature. The preview URL may change between versions. The session displays **PUBLIC DEMO** after sign-in.
 
-## 🛠️ Tech Stack
+### How to test as a buyer
 
-Built on top of the **T3 Stack** philosophy within a **Turborepo** monorepo using **pnpm**:
+1. Sign in as Maya, browse sample dishes, and try the All, Veg, and Non-veg filters.
+2. Add dishes, adjust quantities, and select **Review cart**.
+3. Choose a sample drop-off and place the order.
+4. Select **Simulate Arjun accepting**, or switch to Arjun using **Explore the other side**.
+5. Follow availability confirmation, buyer approval, pickup, travel, and arrival.
+6. Send a sample chat message. Switch roles to see it from the other side.
+7. At handover, use the displayed demo code, **4821**, and confirm simulated cash receipt.
 
-- **Universal Client**: [Expo](https://expo.dev/) + React Native Web + NativeWind (Android and web from the same screens)
-- **API & Admin Web**: [Next.js 15](https://nextjs.org/) (App Router), React 19, Tailwind CSS v4, Lucide Icons
-- **API Layer**: [tRPC v11](https://trpc.io/) for end-to-end type safety between server and clients
-- **Database & ORM**: PostgreSQL with [Drizzle ORM](https://orm.drizzle.team/)
-- **Authentication & Realtime**: [Supabase Auth](https://supabase.com/) & Supabase Realtime (WebSockets)
-- **State & Data Fetching**: [@tanstack/react-query](https://tanstack.com/) & Local React Cart Context
-- **Validation**: [Zod](https://zod.dev/) schemas shared across packages
+### How to test as a deliverer
 
----
+1. Sign in as Arjun. A sample quest is ready with dishes, a drop-off, charges, and an expiry timer.
+2. Select **Accept quest**, then confirm availability.
+3. Simulate Maya’s approval, mark the food purchased, start delivery, and mark yourself nearby.
+4. Enter the handover code and confirm simulated cash receipt.
+5. Use **Restart demo** to repeat, or **Exit demo** to return to sign-in.
 
-## 📦 Monorepo Structure
+### What to test
+
+| Action                                            | Expected result                                                  |
+| ------------------------------------------------- | ---------------------------------------------------------------- |
+| Add and remove dishes quickly                     | Quantities and totals update within sample limits.               |
+| Exceed a dish limit or the ₹500 sample food limit | The app explains the limit and prevents the change.              |
+| Submit an empty cart or tap an action repeatedly  | No empty order or duplicate stage transition.                    |
+| Switch buyer and deliverer                        | Both roles share the same local simulation.                      |
+| Send a message after acceptance                   | It appears immediately and remains visible when switching roles. |
+| Enter an incorrect handover code                  | The order stays at handover until the code is correct.           |
+| Cancel before purchase approval                   | The eligible order ends. Cancellation closes after approval.     |
+| Wait for an unaccepted quest to expire            | The quest expires and can be restarted.                          |
+| Choose a sample issue in Student support          | A simulated report confirmation appears.                         |
+| Disable internet on the test device               | The local demo remains usable.                                   |
+| Exit, reload the web page, or restart the process | Demo cart, order, and messages are discarded.                    |
+
+**Demo boundaries.** Each device or browser tab runs its own in-memory simulation. Separately signed-in phones do not exchange demo orders or messages. Switch roles within one session, or simulate the other participant’s next action. Demo reports never reach administrators, payments collect no money, and activity creates no production history. The demo provides no access to real accounts, orders, menus, administration, GPS tracking, calls, or push delivery. Native demo sessions also close after returning from at least five minutes in the background.
+
+GPS, live maps, notification permissions, coordination between two devices, and administrator operations require the real campus flow with authorised test accounts.
+
+## Functional features
+
+### Buyers
+
+- Browse canteen cards and searchable menus with prices, availability, and Veg or Non-veg labels.
+- Cycle the home dietary control through Veg, All, and Non-veg. **All is the default.** Pure-veg canteen badges are derived from menu labels.
+- Adjust cart quantities and review item charges and the delivery fee with animated totals.
+- Detect a nearby landmark at checkout or choose a drop-off on the campus map. Delivery points must be within **1 km of the configured campus centre**.
+- Follow active orders, browse past orders, and chat with the assigned deliverer.
+- Pay **cash on delivery**. The deliverer purchases the food first. The current student flow avoids payment gateway charges.
+
+### Deliverers
+
+- Browse nearby quests with ordered dishes, pickup and drop-off details, charges, and expiry timers.
+- Choose canteens to watch. The watch list filters eligible requests even with alerts switched off.
+- Enable nearby-request alerts with the necessary Android permissions for background proximity monitoring.
+- Confirm availability, obtain buyer approval, mark the purchase, and update delivery progress.
+- Share location during the delivery. The tracking page refreshes every **10 seconds** and identifies the assigned deliverer.
+- Verify the buyer’s four-digit handover code, confirm cash receipt, and review delivery earnings.
+
+### Account and support
+
+- Sign up with an allowed college email and email verification code. A contact phone number is required, with no paid SMS OTP flow.
+- Check campus availability early in signup, with registration fallbacks for students temporarily off campus.
+- Edit profile details, view signed-in devices, and access privacy and campus usage rules.
+- Ask Bao specific questions about dishes and CampDeliver. Questions needing more help can lead to Student support.
+- Read FAQs, submit order-linked reports, review submitted reports, chat with administrators, and send app feedback.
+- Open the notification inbox and follow notifications to the relevant order, chat, quest, support, or home screen.
+- Use light and dark appearances, first-use guidance, animated Bao scenes, quick press feedback, and slow-pulsing loading skeletons.
+
+### Administration and safeguards
+
+- Manage canteens, operating hours, locations, availability, menu prices, dietary labels, and a **maximum quantity per dish**.
+- Manage landmarks and review order operations, support conversations, reports, and feedback.
+- Enforce server-side pricing, campus boundaries, role checks, participant-only order access, and valid order transitions.
+- Start new users at a **₹500 food limit**, with higher trust-based limits after completed paid orders. Delivery is separate. Orders allow up to eight distinct dishes from one canteen.
+- Apply rate limits to sensitive or repeated actions, including sign-in, ordering, quest acceptance, chat, reports, and feedback.
+- Reconcile interrupted operations and repeated taps using idempotency and pending-action recovery. Slow or lost connectivity shows loading, retry, or recovery states. Real backend operations require connectivity.
+
+Android background alerts depend on permissions and operating-system restrictions. Force-stopping the app blocks background work until it is reopened. Foreground users follow order progress inside the app.
+
+## Screenshots
+
+These captures show the current shared Expo UI at a mobile viewport. Student and administrator pages use **synthetic screenshot fixtures**, including sample names, dishes, orders, and messages. They illustrate the full app and are broader than the public demo. No real student records are shown. See [capture notes](docs/screenshots/README.md) for details. Screenshots show one moment of the animated interface.
+
+### Browse and order
+
+| Home                               | Menu                                               | Checkout                                            |
+| ---------------------------------- | -------------------------------------------------- | --------------------------------------------------- |
+| ![Home](docs/screenshots/home.png) | ![Canteen menu](docs/screenshots/canteen-menu.png) | ![Cart and checkout](docs/screenshots/checkout.png) |
+
+| Quests                                        | Orders                                                 | Earnings                                            |
+| --------------------------------------------- | ------------------------------------------------------ | --------------------------------------------------- |
+| ![Nearby quests](docs/screenshots/quests.png) | ![Active and past orders](docs/screenshots/orders.png) | ![Delivery earnings](docs/screenshots/earnings.png) |
+
+| Order status                                         | Live tracking                                        | Order chat                                     |
+| ---------------------------------------------------- | ---------------------------------------------------- | ---------------------------------------------- |
+| ![Order progress](docs/screenshots/order-status.png) | ![Tracking page](docs/screenshots/live-tracking.png) | ![Order chat](docs/screenshots/order-chat.png) |
+
+The live-tracking capture records the tile provider’s **API KEY REQUIRED** response in this environment. Markers and the refresh notice render, but map tiles need separate provider/configuration verification. Public demo testing does not exercise live map tiles.
+
+### Account and help
+
+| Sign in                                         | Signup                                          | Dashboard                                            |
+| ----------------------------------------------- | ----------------------------------------------- | ---------------------------------------------------- |
+| ![Normal sign-in](docs/screenshots/sign-in.png) | ![Create account](docs/screenshots/sign-up.png) | ![Account dashboard](docs/screenshots/dashboard.png) |
+
+| Profile                                       | Settings and devices                       | Notifications                                             |
+| --------------------------------------------- | ------------------------------------------ | --------------------------------------------------------- |
+| ![Edit profile](docs/screenshots/profile.png) | ![Settings](docs/screenshots/settings.png) | ![Notification inbox](docs/screenshots/notifications.png) |
+
+| Ask Bao                                    | Privacy                                         | Campus rules                                      |
+| ------------------------------------------ | ----------------------------------------------- | ------------------------------------------------- |
+| ![Bao help](docs/screenshots/bao-help.png) | ![Privacy notice](docs/screenshots/privacy.png) | ![Usage rules](docs/screenshots/campus-rules.png) |
+
+| Feedback                                   | Support FAQs                              | Report an order                                         |
+| ------------------------------------------ | ----------------------------------------- | ------------------------------------------------------- |
+| ![Feedback](docs/screenshots/feedback.png) | ![FAQs](docs/screenshots/support-faq.png) | ![Report an order](docs/screenshots/support-report.png) |
+
+| Submitted reports                                            | Chat with admin                                          | Dark appearance                              |
+| ------------------------------------------------------------ | -------------------------------------------------------- | -------------------------------------------- |
+| ![Submitted reports](docs/screenshots/support-submitted.png) | ![Admin conversation](docs/screenshots/support-chat.png) | ![Dark home](docs/screenshots/home-dark.png) |
+
+### Administration
+
+| Canteens and menus                                     | Landmarks                                                | Order operations                                   | Student support                                      |
+| ------------------------------------------------------ | -------------------------------------------------------- | -------------------------------------------------- | ---------------------------------------------------- |
+| ![Admin canteens](docs/screenshots/admin-canteens.png) | ![Admin landmarks](docs/screenshots/admin-landmarks.png) | ![Admin orders](docs/screenshots/admin-orders.png) | ![Admin support](docs/screenshots/admin-support.png) |
+
+### Public simulation
+
+| Buyer demo                                           | Deliverer demo                                               |
+| ---------------------------------------------------- | ------------------------------------------------------------ |
+| ![Buyer simulation](docs/screenshots/demo-buyer.png) | ![Deliverer simulation](docs/screenshots/demo-deliverer.png) |
+
+## Architecture
+
+| Part                           | Technology                                           |
+| ------------------------------ | ---------------------------------------------------- |
+| Android and student web        | Expo, React Native, React Native Web, Expo Router    |
+| Animation                      | React Native Reanimated and themed shared components |
+| API and web administration     | Next.js App Router, tRPC                             |
+| Database                       | PostgreSQL, Drizzle ORM                              |
+| Authentication and live events | Supabase Auth and Realtime                           |
+| Fetching and validation        | TanStack Query, Zod                                  |
+| Maps                           | MapLibre Native on Android, Leaflet on web           |
+| Workspace, builds, hosting     | pnpm, Turborepo, GitHub Actions, Vercel              |
 
 ```text
-CAmpDeliver/
-├── apps/
-│   ├── expo/             # Universal customer/deliverer app (Android + web)
-│   └── nextjs/           # API gateway and web-first admin dashboard
-└── packages/
-    ├── api/              # tRPC router definitions & business logic procedures
-    ├── auth/             # Supabase Auth configuration & helper utilities
-    ├── db/               # PostgreSQL schema definitions & Drizzle database client
-    ├── ui/               # Shared cross-platform React UI components (shadcn/ui based)
-    └── validators/       # Shared Zod validation schemas
+apps/expo/        Shared student UI, native integration, public simulation
+apps/nextjs/      API gateway, hosted student web export, web administration
+packages/api/    Authorisation, order workflow, business rules, routers
+packages/auth/   Authentication helpers
+packages/db/     Drizzle schema and SQL migrations
+packages/ui/     Shared UI library
+packages/validators/  Shared validation
+e2e/             Integration fixtures and scenarios
+e2e-expo/        Expo browser scenarios, including public-demo tests
 ```
 
----
+## Developer setup
 
-## Universal Client Architecture
-
-The Expo routes are the canonical customer and deliverer UI. Shared screens, tRPC queries, cart/order state, chat, routing calculations, and validation run unchanged on both targets. Platform boundaries are intentionally narrow:
-
-- Android uses SecureStore, Expo Location/background geofencing, native notifications, and MapLibre Native with CARTO tiles.
-- Web uses browser storage/geolocation and Leaflet with the same CARTO tiles and OSRM route data.
-- Next.js continues to host the API and full canteen/landmark administration tools.
+Use Node.js from [.nvmrc](.nvmrc), pnpm from [package.json](package.json), and a configured Supabase project. Android builds also need Java 17 and the Android SDK.
 
 ```bash
-pnpm --filter @acme/expo dev:web       # Browser development with Fast Refresh
-pnpm --filter @acme/expo dev           # Expo development client / device
-pnpm --filter @acme/expo export:web    # Production web bundle
+corepack enable
+pnpm install --frozen-lockfile
+```
+
+Copy [.env.example](.env.example) to `.env` and configure your database and Supabase values. Keep database passwords and service-role credentials server-side. Review and apply migrations in [packages/db](packages/db) to your development database before using real account flows.
+
+```bash
+# API and administration
+pnpm --filter @acme/nextjs dev
+# Student browser app
+pnpm --filter @acme/expo dev:web
+# Expo development client
+pnpm --filter @acme/expo dev
+```
+
+The Expo wrapper resolves a backend for the current branch. For a local API or a deliberate test deployment, set `EXPO_API_URL_OVERRIDE`. An Android emulator reaches a host API at port 3000 through `http://10.0.2.2:3000`. The URL must be reachable by the target device.
+
+```bash
+pnpm --filter @acme/expo export:web
 pnpm --filter @acme/expo export:android
-pnpm test:e2e:expo                      # Mobile-browser buyer/deliverer/admin payment journey
 ```
 
-Ordinary TypeScript, UI, and business-logic changes do not require rebuilding the Android APK. Rebuild only when native dependencies, permissions, plugins, or native configuration change.
+Exports contain JavaScript and assets. An installable APK additionally requires the Android build. A standalone installed APK must be rebuilt or receive a configured compatible update to include JavaScript changes.
 
----
-
-## ⚡ Branch History & Implementation Status
-
-### ✅ 1. Merged Feature: Delivery Tracking & OTP Verification (`feature/delivery-tracking-otp` → `main`)
-
-The core delivery tracking and verification engine was completed and merged directly into `main`:
-
-- **College Email Auth**: New accounts verify an allowed official college email with an 8-digit Supabase email OTP. A valid Indian phone number is still mandatory profile/contact information but is not OTP-verified, and login accepts either the registered email or phone number.
-- **Interactive Dual-Marker Map Tracker**: Real-time live map rendering buyer & deliverer positions, OSRM road routing, and dynamic distance calculations.
-- **Geofence Proximity Detection (`GeofenceManager.tsx`)**: Automatic proximity checks against canteen & hostel GPS radii triggering status progression (`ON_THE_WAY` → `NEAR_YOU`).
-- **Real-Time P2P Chat**: WebSocket streaming via Supabase Realtime for instant messaging between buyer and deliverer per active order.
-- **4-Digit Handover OTP**: Delivery completion is gated by a buyer-held handover code. The current payment branch additionally requires verified order payment before the OTP can complete a delivery.
-
----
-
-### ✅ 2. Merged Feature: Web UI Redesign & Mobile-First Overhaul (`feature/web-ui-overhaul` → `main`)
-
-Overhauled the Next.js web app into a mobile-first design system and polished the Expo mobile app for full parity:
-
-- **Persistent Bottom Navigation (`BottomNav.tsx`)**: Fixed bottom navigation bar for **Home** (`/`), **Available Quests** (`/quests`), **My Orders** (`/orders`), and **Earnings** (`/earnings`).
-- **YouTube-Style Canteen Feed (`CanteenFeed.tsx`)**: Hero banner promotional carousel, 16:9 canteen video-cards with "Open Now" pills, preparation times, and landmark tags with responsive flex layout.
-- **Active Order Floating Banner (`ActiveOrderBanner.tsx`)**: Sticky floating card anchored above `BottomNav` showing active order progress bars linking directly to the status hub with external floating close badge.
-- **Interactive Cart & Stepper Controls (`CartContext.tsx`)**: Local cart state with `[-] [ Count ] [+]` quantity steppers, canteen boundary validation, and a sticky bottom cart bar.
-- **Full Checkout Experience (`/checkout`)**: Item breakdown, campus landmark drop-off picker, room/block details input, and bill breakdown.
-- **Order Status Hub (`/orders/[id]/status`)**: 4-step visual progress timeline, quick shortcuts for Live Map & Chat, and delivery OTP verification card.
-- **Mobile Map Stability (Expo)**: Android renders the same CARTO tiles and shared route/marker data as web through MapLibre Native. It does not require a Google Maps SDK key.
-- **Earnings & Settlement Activity**: The legacy mock wallet/top-up UI has been replaced by delivery earnings, reimbursement, pending-settlement, and settlement-history views shared across student accounts.
-- **EAS APK Builds**: Configured `eas.json` for standalone `.apk` builds under the `preview` profile for Android device testing.
-
----
-
-### ✅ 3. Merged Feature: Fixed Delivery Destination at Order Creation (`feature/fixed-delivery-destination` → `main`)
-
-Integrated locked delivery points during checkout to ensure navigation accuracy for deliverers:
-
-- **Locked Drop-off Destination**: Buyers lock a fixed destination pin (current GPS location or campus landmark) at checkout. The target coordinates and address label are frozen in the database upon order broadcast.
-- **Strict API Validation (`order-input.ts`)**: Added shared Zod validation schemas (`createOrderInputSchema`, `updateDelivererLocationInputSchema`) verifying coordinate boundaries (-90 to 90 lat, -180 to 180 lng) and non-empty location strings, supported by unit tests (`order-input.test.mjs`).
-- **Live Map & Tracking Isolation**: Maps in Expo (`tracker.tsx`) and Next.js (`TrackerView.tsx`) pin the fixed drop-off target (`deliveryCoords`) while continuously streaming real-time location updates for the deliverer.
-
----
-
-### ✅ 4. Merged Feature: Universal Expo Web & Android Client (`feature/universal-expo-web-android` → `main`)
-
-The customer and deliverer flows now share one Expo codebase across Android and the web, while Next.js remains the API gateway and administration surface:
-
-- **Shared Product Experience**: Canteen browsing, cart and checkout, quests, order history, earnings, chat, payment-aware status, and live tracking use the same Expo routes and business logic on both platforms.
-- **Platform-Specific Adapters**: Android uses SecureStore, native location/geofencing, notifications, and MapLibre; web uses browser storage/geolocation and Leaflet.
-- **Automated Journey Coverage**: Playwright exercises the two-user buyer/deliverer flow against the Expo web build.
-- **Build Verification**: CI exports both web and Android bundles. The APK workflow supports `arm64-v8a` and `x86_64`, resolves the matching Vercel deployment, and verifies that the backend URL is embedded in the Android bundle.
-- **Tracking Reliability**: Route requests are geographically bounded and the map follows the active delivery instead of unrelated location updates.
-
----
-
-### ✅ 5. Feature: Android Background Push Notifications
-
-The app uses Firebase-backed Expo push notifications so order updates can reach Android users while the app is backgrounded:
-
-- **Native Notification Setup**: Added Firebase configuration and the `expo-notifications` plugin with background remote notifications enabled.
-- **Device Registration**: The Expo client requests notification permission, obtains an Expo push token, and stores it on the authenticated user's profile through tRPC.
-- **Order Lifecycle Alerts**: New quests are broadcast to registered deliverers; buyers are notified when an order is accepted, on the way, nearby, and delivered; deliverers receive a payout confirmation after OTP handover.
-- **Deep Linking**: Tapping a notification opens the relevant quests, order status, or earnings/settlement screen.
-- **Resilient Dispatch**: The API validates tokens, batches requests to the Expo Push API, and keeps push-delivery failures from blocking the underlying order action.
-
-After pulling this branch, apply the new `profiles.push_token` column and regenerate the native Android project before rebuilding:
+## Automated verification
 
 ```bash
-pnpm db:push
-pnpm --filter @acme/expo exec expo prebuild --platform android --clean
-pnpm --filter @acme/expo exec expo run:android
+# Helpers, recovery, notifications, Bao, and demo-state tests
+pnpm --filter @acme/expo test:notifications
+# API and business rules
+pnpm --filter @acme/api test
+# Types
+pnpm --filter @acme/expo typecheck
+pnpm --filter @acme/api typecheck
+# Public demo through the ordinary sign-in form
+pnpm exec playwright test --config playwright.expo.config.ts public-demo.spec.ts
 ```
 
----
+Install Chromium with `pnpm exec playwright install chromium` first. Set `EXPO_E2E_BASE_URL` to target a running app. The demo browser tests intercept backend traffic and check credential routing, cart and delivery progress, chat, incorrect handover codes, simulated payment, session cleanup, and protected navigation. Broader integration scenarios need a dedicated test environment and authorised fixtures.
 
-### 🚧 6. Current Branch: Pilot Payments, Settlements & Database Hardening (`feat/payment-settlement-security`)
+The v95 checks recorded **81 passing app helper tests**, **76 passing API tests**, and **two passing mobile-browser demo scenarios**. The preview rejected anonymous access to protected catalogue, order, quest, and support endpoints. Android emulator checks in airplane mode covered buyer login, order placement, deliverer login, sample quest acceptance, and clean exit. These results describe that build.
 
-This branch replaces the mock wallet with a small-pilot payment workflow designed for real campus usage without pretending to be an automated payment gateway:
+The [Android APK workflow](.github/workflows/android-apk.yml) resolves and verifies its backend, checks Bao branding, and validates packaged configuration and feature markers. Choose the ARM64 phone artifact for a compatible physical device or the universal artifact for phone and emulator testing. Artifact downloads may require GitHub sign-in.
 
-- **Dual Student Roles**: Every normal account is a `STUDENT`; the same user can place orders as a buyer and complete other orders as a deliverer. `ADMIN` is the only elevated role.
-- **Deliverer-Controlled Pay at Delivery**: Accepting a quest defaults to advance payment. A deliverer can explicitly opt into digital Pay at Delivery for that order and accept the risk of fronting the canteen cost. Before payment, the deliverer can end an accepted quest only by declaring the requested items unavailable; after availability is confirmed, manual cancellation is allowed only when CAmpDeliver has verified advance payment and therefore can queue the buyer's refund.
-- **Manual UPI Verification**: Buyers pay the configured CAmpDeliver UPI account and submit the transaction reference. Client-side UPI success is never treated as proof; only an ADMIN can mark the incoming payment verified after matching it against the bank/UPI history.
-- **Irreversible Purchase Boundary**: Advance orders cannot be marked purchased until payment is verified. Pay-at-delivery orders may be purchased first only when the assigned deliverer offered that mode. Once the canteen purchase is confirmed, normal cancellation is disabled.
-- **Refund & Settlement Queues**: A verified payment on an order cancelled before purchase becomes `REFUND_REQUIRED`. Successful OTP handover creates a reimbursement record containing food cost plus delivery earnings in `AVAILABLE` state; the deliverer explicitly requests it from Earnings, which moves it into the admin settlement queue. Admins record outgoing refund/payout references.
-- **No Wallet Balance**: The user-facing wallet/top-up system and wallet tRPC router are removed. Earnings distinguish actual delivery earnings from food reimbursement and show paid/pending settlement totals.
-- **Server-Authoritative Pricing**: Order creation accepts only menu-item IDs and quantities. The API fetches current menu prices from PostgreSQL so a modified client cannot submit a fake food price.
-- **Backend TTLs**: Broadcast, accepted, payment-selection, payment-verification, and paid-before-purchase states carry server deadlines. Expired pre-purchase orders are cancelled by the backend; purchased orders never auto-cancel and require fulfilment/admin resolution.
-- **Database & Realtime Hardening**: The additive SQL migrations add payment/settlement tables, financial and coordinate constraints, strict transaction-reference validation, indexes, update triggers, least-privilege grants, RLS, backend-only access to sensitive order/payment/chat/OTP data, append-only financial admin audit records, and participant-only authorization for private `order:<uuid>` Realtime Broadcast channels. Privileged financial actions enforce separation of duties: an ADMIN cannot reconcile an order where that same account is the buyer or deliverer. Legacy wallet columns/table remain physically present only for safe rollback and are not used by the application.
-- **Email Auth & Session Hardening**: New signup uses Supabase email OTP for allowed college domains and creates the application profile only after the authenticated Supabase user has a confirmed email. Phone numbers are mandatory contact data only. Protected/admin tRPC calls authorize against Supabase's verified user lookup rather than trusting local session material. The separate 4-digit order handover OTP retains its persisted failure counters and serialized verification protections.
-
-The manual settlement layer is intentionally isolated from the order state machine. A future regulated payment provider can replace manual UPI verification/payout operations without redesigning fulfilment states.
-
-For Realtime privacy, the order/chat channels are created as private channels and the migration authorizes only the order's buyer, assigned deliverer, or an ADMIN. In Supabase **Realtime Settings**, also disable **Allow public access** when deploying this branch so clients cannot create public channels that bypass the project's private-channel requirement.
-
----
-
-## 📧 Production College Email Verification
-
-New account registration verifies the student's official IIITDMJ email through Supabase Auth email OTP. Student addresses use the student's unique roll number before `@iiitdmj.ac.in`. The phone number remains mandatory profile/contact information but is never used as an OTP identity. Production defaults to the exact `iiitdmj.ac.in` domain; `COLLEGE_EMAIL_DOMAINS` is retained only as an explicit server-side override for staging/test environments.
-
-Supabase must be configured to send a numeric email OTP rather than a confirmation/magic link. In the hosted Supabase Dashboard, edit **Authentication → Email Templates → Confirm signup** and **Magic link or OTP** so their content uses `{{ .Token }}` and does not use `{{ .ConfirmationURL }}`. The hosted project is configured for an 8-digit numeric email OTP, and the app verifies that exact token with `verifyOtp({ type: "email" })`. Keep Supabase's Email OTP length at 8 so the dashboard and clients stay aligned. A suitable subject is `Your CAmpDeliver verification code`, with content such as `Your CAmpDeliver verification code is: <strong>{{ .Token }}</strong>`. No Fast2SMS/Firebase SMS key or phone-OTP secret is used. Login accepts either the registered college email or the registered Indian phone number in the same identifier field, while Supabase password authentication remains the session authority.
-
----
-
-## 🧪 Comprehensive Multi-Device & Location Simulation Testing Guide
-
-To test full end-to-end workflows (Buyer placing an order, Deliverer accepting and delivering with live map tracking), follow this setup:
-
-### 📱 1. Dual-Device Setup (Phone + Emulator / PC)
-
-To experience the real-time interaction between **Buyer** and **Deliverer**:
-
-- **Device A (Buyer)**: Open the **Web Application** on a physical mobile phone connected to your local Wi-Fi, or run a desktop browser in an Incognito window.
-- **Device B (Deliverer)**: Open the **Expo Mobile App** inside an Android Emulator / iOS Simulator on your PC (or a second mobile device via Expo Go).
-
-#### Connecting Physical Phone to Local Web App:
-
-1. Find your computer's local IP address (`ipconfig` on Windows or `ifconfig` on macOS/Linux). Example: `192.168.1.15`.
-2. Ensure your phone and PC are connected to the same Wi-Fi network.
-3. Open your mobile browser and navigate to `http://<YOUR_LOCAL_IP>:3000`.
-
----
-
-### 🌐 2. Location Simulation & Geofence Verification
-
-To test live GPS route tracking, distance calculations, and automatic geofence triggers:
-
-#### Option A: Android Studio Emulator (PC)
-
-1. Open the Android Emulator running the **Expo Mobile App** (Deliverer view).
-2. Click **Extended Controls (`...`)** $\rightarrow$ **Location**:
-   - Manually enter coordinates (Latitude & Longitude) corresponding to campus canteens or hostels.
-   - Or load a `.gpx` / `.kml` route file to simulate walking from canteen to hostel.
-3. Watch the Expo app automatically calculate distance to buyer, update map markers, and trigger `GeofenceManager` when entering landmark radii.
-
-#### Option B: Google Chrome DevTools (Web)
-
-1. Press `F12` $\rightarrow$ **More tools** $\rightarrow$ **Sensors**.
-2. Under **Geolocation**, select **Other...** and input custom coordinates.
-3. Move coordinates closer to canteen or drop-off location to test real-time distance updates and status progression.
-
----
-
-## ⚙️ How to Run Locally
-
-### Prerequisites
-
-- **Node.js**: v22.21.0 or newer
-- **pnpm**: `npm install -g pnpm`
-- **Supabase**: Active Supabase project (for PostgreSQL DB, Auth, and Realtime WebSockets)
-
-### 1. Clone Repository & Install Dependencies
-
-```bash
-git clone https://github.com/CAmpdeliver/CAmpdeliver.git
-cd CAmpdeliver
-pnpm install
-```
-
-### 2. Configure Environment Variables
-
-Copy `.env.example` to `.env` in the repository root:
-
-```bash
-cp .env.example .env
-```
-
-Fill in the environment values from `.env.example`. The payment branch additionally requires server-only payment/TTL configuration:
-
-```env
-# Database and Supabase
-POSTGRES_URL="postgresql://postgres.[REF]:[PASSWORD]@aws-0-[REGION].pooler.supabase.com:6543/postgres"
-NEXT_PUBLIC_SUPABASE_URL="https://[YOUR-PROJECT-REF].supabase.co"
-NEXT_PUBLIC_SUPABASE_ANON_KEY="your-anon-key"
-EXPO_PUBLIC_SUPABASE_URL="https://[YOUR-PROJECT-REF].supabase.co"
-EXPO_PUBLIC_SUPABASE_ANON_KEY="your-anon-key"
-EXPO_API_URL_OVERRIDE=""
-
-# Auth policy / maintenance
-COLLEGE_EMAIL_DOMAINS="iiitdmj.ac.in"
-SUPABASE_SERVICE_ROLE_KEY="your-service-role-key"
-
-# Pilot payment configuration (amounts are paise)
-# Receiving UPI ID/payee name are managed dynamically by ADMIN in the app.
-DELIVERY_FEE_PAISE="500"
-PLATFORM_FEE_PAISE="300"
-
-# Pre-purchase state deadlines in seconds
-ORDER_BROADCAST_TTL_SECONDS="600"
-ORDER_ACCEPTED_TTL_SECONDS="300"
-ORDER_PAYMENT_SELECTION_TTL_SECONDS="300"
-ORDER_PAYMENT_VERIFICATION_TTL_SECONDS="900"
-ORDER_PAID_PURCHASE_TTL_SECONDS="600"
-
-# Server-only bearer secret for /api/cron/orders
-CRON_SECRET="replace-with-at-least-32-random-characters"
-```
-
-Expo commands run through `pnpm --filter @acme/expo with-env ...`. On non-`main` branches this resolves the latest successful Vercel Preview in the current Git history, so a stale `EXPO_PUBLIC_API_URL` inherited from `.env`, Playwright, or a parent shell cannot silently point the app at an older branch. If backend-relevant files are modified locally or a backend-changing commit has not received a successful Vercel Preview yet, the command fails instead of silently using an older backend. Commit/push the backend change first, or use `EXPO_API_URL_OVERRIDE` only when you intentionally need to target a specific backend for one run.
-
-For the `Android APK` GitHub Actions workflow, configure these repository variables:
-
-- `EXPO_PUBLIC_SUPABASE_URL`
-- `EXPO_PUBLIC_SUPABASE_ANON_KEY`
-
-The APK workflow resolves its backend from the same branch history and falls back to the production API only when that history has no usable Preview deployment.
-
-### 3. Apply the Database Security Migration
-
-For a fresh database, sync the Drizzle schema first. For an existing deployment, make sure there are no in-flight legacy orders before applying the payment/security migration.
-
-```bash
-# Fresh database only / normal schema development
-pnpm db:push
-
-# Existing payment branch rollout: inspect first, then validate the migration inside
-# a transaction and roll it back. These commands target POSTGRES_URL in .env.
-pnpm --filter @acme/db security:preflight
-pnpm --filter @acme/db security:check
-
-# Apply only after the check succeeds and active legacy orders are finished/cancelled.
-pnpm --filter @acme/db security:apply
-
-# Add the ADMIN-managed receiving UPI destination and its audit trail.
-pnpm --filter @acme/db payment-destination:preflight
-pnpm --filter @acme/db payment-destination:check
-pnpm --filter @acme/db payment-destination:apply
-
-# Add strict payment-reference constraints and append-only financial admin auditing.
-pnpm --filter @acme/db payment-hardening:preflight
-pnpm --filter @acme/db payment-hardening:check
-pnpm --filter @acme/db payment-hardening:apply
-
-# Remove the now-unused legacy phone-signup OTP table after confirming it is empty.
-pnpm --filter @acme/db email-auth-cleanup:preflight
-pnpm --filter @acme/db email-auth-cleanup:check
-pnpm --filter @acme/db email-auth-cleanup:apply
-
-```
-
-`security:preflight` is read-only and reports active-order counts, the legacy deliverer-role count, payment-table presence, and whether the migration can proceed. `security:apply` is intentionally explicit because it changes database grants/RLS, invalidates legacy signup-OTP rows, and converts legacy `DELIVERER` roles to `STUDENT`. It refuses to run while a legacy active order exists. The old wallet columns/table are retained only for rollback compatibility; the application no longer reads or writes them.
-
-The second migration is additive and stores the current receiving UPI destination plus an append-only ADMIN change history. The settings tables are backend-only under RLS. After it is applied, an ADMIN configures or changes the UPI ID and payee name from **Payments & Settlements**; buyer payment selection fails closed until a valid destination has been saved. When a buyer chooses a payment method, that order snapshots the current UPI destination so later ADMIN changes affect new payment selections without rerouting an in-progress payment.
-
-The email-auth cleanup migration removes the legacy `phone_verifications` table after its preflight confirms that no pending rows remain. New signup OTP state belongs to Supabase Auth rather than PostgreSQL.
-
-Configure a backend scheduler to call `GET /api/cron/orders` with `Authorization: Bearer <CRON_SECRET>` at a cadence appropriate for the configured TTLs (for example once per minute). Order queries also opportunistically expire stale pre-purchase orders, but the scheduler ensures ghosted orders are cleaned up even when no student has the app open.
-
-### 4. Start Development Servers
-
-Run the API/admin surface and universal Expo client:
-
-```bash
-# Start all apps in monorepo
-pnpm dev
-
-# OR start apps individually:
-pnpm --filter @acme/nextjs dev   # API and admin web on http://localhost:3000
-pnpm --filter @acme/expo dev:web # Universal client in the browser
-pnpm --filter @acme/expo dev     # Universal client on Android/iOS
-```
-
-- **API/Admin Web**: Available at `http://localhost:3000`
-- **Universal Web Client**: Served by Expo's web development server.
-- **Native Client**: Open the reusable Expo development build on a device or emulator.
-
----
-
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+Earlier reports in [docs/reports](docs/reports) apply to their recorded versions.

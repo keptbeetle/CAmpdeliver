@@ -13,6 +13,8 @@ import {
   Utensils,
 } from "lucide-react";
 
+import { takingOrders } from "@acme/api/campus-rules";
+
 import type { Diet } from "~/app/_components/canteen/Diet";
 import { FoodFilters, FoodLabel } from "~/app/_components/canteen/Diet";
 import { useCart } from "~/app/_components/cart/CartContext";
@@ -39,6 +41,7 @@ export default function CanteenDetailPage({
     trpc.menu.listByCanteen.queryOptions({ canteenId: id }),
   );
 
+  const open = !!canteen && takingOrders(canteen);
   const menuItems = data?.filter(
     (item) => !diet || (item.isAvailable && item.diet === diet),
   );
@@ -71,6 +74,12 @@ export default function CanteenDetailPage({
           </span>
           <h1 className="mt-1 text-2xl font-black text-white">
             {canteen?.name ?? "Campus Canteen"}
+            {canteen?.opensAt && (
+              <span className="block text-sm">
+                {open ? "Open" : "Closed"} · {canteen.opensAt} –{" "}
+                {canteen.closesAt} IST
+              </span>
+            )}
           </h1>
           <div className="mt-1 flex items-center gap-3 text-xs text-zinc-300">
             <span className="flex items-center gap-1">
@@ -125,7 +134,12 @@ export default function CanteenDetailPage({
                     ₹{(item.price / 100).toFixed(0)}
                   </p>
                   <p className="mt-1 text-[11px] text-zinc-500">
-                    {item.isAvailable ? "In Stock" : "Currently Unavailable"}
+                    {!open
+                      ? "Closed"
+                      : item.isAvailable
+                        ? "In Stock"
+                        : "Currently Unavailable"}{" "}
+                    · Limit {item.maxQuantity}
                   </p>
                 </div>
 
@@ -133,12 +147,13 @@ export default function CanteenDetailPage({
                 <div className="shrink-0">
                   {quantity === 0 ? (
                     <button
-                      disabled={!item.isAvailable}
+                      disabled={!open || !item.isAvailable}
                       onClick={() =>
                         addItem({
                           id: item.id,
                           name: item.name,
                           price: item.price,
+                          maxQuantity: item.maxQuantity,
                           canteenId: id,
                           canteenName: canteen?.name ?? "Campus Canteen",
                         })
@@ -162,6 +177,12 @@ export default function CanteenDetailPage({
                       </span>
 
                       <button
+                        disabled={
+                          !open ||
+                          !item.isAvailable ||
+                          quantity >= item.maxQuantity
+                        }
+                        aria-label={"Add " + item.name}
                         onClick={() => updateQuantity(item.id, quantity + 1)}
                         className="flex h-7 w-7 items-center justify-center rounded-lg bg-purple-600 text-white transition-colors hover:bg-purple-500 active:scale-90"
                       >

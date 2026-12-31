@@ -104,6 +104,7 @@ export function notificationRoute(
     [
       "ACCEPTED",
       "ITEM_AVAILABLE",
+      "PURCHASE_APPROVED",
       "ITEMS_AVAILABLE",
       "PURCHASED",
       "ON_THE_WAY",

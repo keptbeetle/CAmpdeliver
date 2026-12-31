@@ -5,6 +5,7 @@ import { z } from "zod";
 import { desc, eq, sql } from "@acme/db";
 import { chatMessages, orders, profiles } from "@acme/db/schema";
 
+import { recordAction } from "../services/campus-enforcement";
 import { sendExpoPushNotifications } from "../services/push-notification";
 import { protectedProcedure } from "../trpc";
 
@@ -126,6 +127,7 @@ export const chatRouter = {
             message: "This order conversation is read-only.",
           });
         }
+        await recordAction(tx, ctx.user.id, "chat");
         const [message] = await tx
           .insert(chatMessages)
           .values({

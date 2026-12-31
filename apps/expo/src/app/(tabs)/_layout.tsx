@@ -1,18 +1,11 @@
-import { useEffect } from "react";
 import { StyleSheet, View } from "react-native";
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Redirect, Tabs, usePathname } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 
 import { FirstGuide } from "~/components/app/BaoGuide";
+import { ProfileRecovery } from "~/components/app/ProfileRecovery";
 import { radius } from "~/components/app/theme";
 import { LoadingState } from "~/components/app/ui";
 import { DeliveryPresenceManager } from "~/components/DeliveryPresenceManager";
@@ -20,6 +13,7 @@ import { PermissionOnboardingManager } from "~/components/PermissionOnboardingMa
 import { createThemedStyles } from "~/providers/AppearanceProvider";
 import { useAuthSession } from "~/providers/AuthSessionProvider";
 import { trpc } from "~/utils/api";
+import { profileGate } from "~/utils/recovery";
 
 export default function TabsLayout() {
   const { styles, colors } = useStyles();
@@ -32,8 +26,9 @@ export default function TabsLayout() {
     enabled: Boolean(session),
     retry: false,
   });
+  const gate = profileGate(profileState);
 
-  if (loading || (session && profileState.isPending)) {
+  if (loading || (session && gate === "loading")) {
     return (
       <View style={styles.loading}>
         <LoadingState
@@ -44,11 +39,17 @@ export default function TabsLayout() {
     );
   }
 
-  if (
-    !session ||
-    profileState.isError ||
-    profileState.data?.hasProfile === false
-  ) {
+  if (session && (gate === "retry" || gate === "expired")) {
+    return (
+      <View style={styles.loading}>
+        <ProfileRecovery
+          expired={gate === "expired"}
+          retry={() => void profileState.refetch({ cancelRefetch: false })}
+        />
+      </View>
+    );
+  }
+  if (!session || gate === "setup") {
     return <Redirect href="/auth" />;
   }
 
@@ -67,6 +68,7 @@ export default function TabsLayout() {
       <Tabs
         screenOptions={{
           headerShown: false,
+          animation: "none",
           sceneStyle: { backgroundColor: colors.bg },
           tabBarActiveTintColor: colors.primary,
           tabBarInactiveTintColor: colors.muted,
@@ -126,32 +128,10 @@ function TabIcon({
 }) {
   const { styles, colors } = useStyles();
 
-  const reduced = useReducedMotion();
-  const selection = useSharedValue(focused ? 1 : 0);
-  useEffect(() => {
-    const next = focused ? 1 : 0;
-    selection.set(
-      reduced
-        ? next
-        : withTiming(next, {
-            duration: focused ? 245 : 140,
-            easing: Easing.out(Easing.cubic),
-          }),
-    );
-  }, [focused, reduced, selection]);
-  const indicator = useAnimatedStyle(() => ({
-    opacity: selection.get(),
-    transform: [{ scaleX: 0.55 + selection.get() * 0.45 }],
-  }));
-  const lift = useAnimatedStyle(() => ({
-    transform: [{ translateY: -Math.sin(selection.get() * Math.PI) * 3 }],
-  }));
   return (
     <View style={styles.icon} aria-hidden>
-      <Animated.View style={[styles.iconSelected, indicator]} />
-      <Animated.View style={lift}>
-        <Feather name={name} size={20} color={focused ? colors.night : color} />
-      </Animated.View>
+      {focused && <View style={styles.iconSelected} />}
+      <Feather name={name} size={20} color={focused ? colors.night : color} />
     </View>
   );
 }

@@ -4,6 +4,7 @@ const orderUpdates = new Set([
   "order.cancelOrder",
   "order.rejectOrder",
   "order.markPurchased",
+  "order.authorizePurchase",
   "order.updateOrderStatus",
   "order.verifyDelivery",
   "order.confirmPaymentReceived",

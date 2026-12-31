@@ -184,6 +184,7 @@ export default function QuestsTab() {
         throw new Error("This pickup request has expired.");
       submitted = true;
       const updatedOrder = await acceptOrderMutation.mutateAsync({
+        supportsApproval: true,
         orderId: quest.id,
         latitude: current.latitude,
         longitude: current.longitude,
@@ -362,19 +363,17 @@ export default function QuestsTab() {
               />
             )
           }
-          renderItem={({ item, index }) => (
-            <MotionView delay={Math.min(index * 45, 200)}>
-              <QuestCard
-                quest={item}
-                receivedAt={dataUpdatedAt}
-                visible={visible}
-                accepting={acceptingOrderId === item.id}
-                disabled={Boolean(
-                  acceptingOrderId && acceptingOrderId !== item.id,
-                )}
-                onAccept={() => void acceptQuest(item)}
-              />
-            </MotionView>
+          renderItem={({ item }) => (
+            <QuestCard
+              quest={item}
+              receivedAt={dataUpdatedAt}
+              visible={visible}
+              accepting={acceptingOrderId === item.id}
+              disabled={Boolean(
+                acceptingOrderId && acceptingOrderId !== item.id,
+              )}
+              onAccept={() => void acceptQuest(item)}
+            />
           )}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}

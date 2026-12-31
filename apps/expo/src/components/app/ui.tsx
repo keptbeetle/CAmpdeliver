@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { StyleProp, ViewStyle } from "react-native";
+import { useMemo } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import Animated, { FadeInDown, ReduceMotion } from "react-native-reanimated";
 import { Feather } from "@expo/vector-icons";
@@ -7,6 +8,7 @@ import { Feather } from "@expo/vector-icons";
 import { Text } from "~/components/app/Typography";
 import { createThemedStyles } from "~/providers/AppearanceProvider";
 import { DeliveryArt } from "./DeliveryArt";
+import { easeOut } from "./motion";
 import { MotionPressable } from "./MotionPressable";
 import { Skeleton, SkeletonBlock } from "./skeleton";
 import { radius, statusLabels, statusTone } from "./theme";
@@ -20,13 +22,16 @@ export function MotionView({
   delay?: number;
   style?: StyleProp<ViewStyle>;
 }) {
-  return (
-    <Animated.View
-      entering={FadeInDown.duration(260)
+  const enter = useMemo(
+    () =>
+      FadeInDown.duration(190)
+        .easing(easeOut)
         .delay(delay)
-        .reduceMotion(ReduceMotion.System)}
-      style={style}
-    >
+        .reduceMotion(ReduceMotion.System),
+    [delay],
+  );
+  return (
+    <Animated.View entering={enter} style={style}>
       {children}
     </Animated.View>
   );

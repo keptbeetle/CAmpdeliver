@@ -13,6 +13,7 @@ import {
   normalizeEmail,
   normalizeIndianPhone,
 } from "../services/auth-identity";
+import { authWindow } from "../services/campus-enforcement";
 import {
   authenticatedProcedure,
   protectedProcedure,
@@ -74,7 +75,7 @@ function requireIndianPhone(value: string) {
   return phoneNumber;
 }
 
-function createPublicSupabaseClient() {
+function createPublicSupabaseClient(userAgent?: string) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
   if (!supabaseUrl || !anonKey) {
@@ -84,6 +85,7 @@ function createPublicSupabaseClient() {
     });
   }
   return createClient(supabaseUrl, anonKey, {
+    global: userAgent ? { headers: { "User-Agent": userAgent } } : undefined,
     auth: { autoRefreshToken: false, persistSession: false },
   });
 }
@@ -150,6 +152,7 @@ export const authRouter = {
         });
       }
 
+      await authWindow(ctx.db, email, "signup");
       const supabase = createPublicSupabaseClient();
       const { error } = await supabase.auth.signInWithOtp({
         email,
@@ -204,7 +207,8 @@ export const authRouter = {
         email = profile.email;
       }
 
-      const supabase = createPublicSupabaseClient();
+      await authWindow(ctx.db, email, "login");
+      const supabase = createPublicSupabaseClient(ctx.userAgent);
       const { data, error } = await supabase.auth.signInWithPassword({
         email,
         password: input.password,
@@ -306,6 +310,51 @@ export const authRouter = {
       return publicProfile(profile);
     }),
 
+  sessions: protectedProcedure.query(async ({ ctx }) => {
+    const rows = await ctx.db
+      .select({
+        id: sql<string>`id`,
+        agent: sql<string | null>`user_agent`,
+        started: sql<Date | string>`created_at`,
+        recent: sql<
+          Date | string
+        >`coalesce(refreshed_at,updated_at,created_at)`,
+      })
+      .from(sql`auth.sessions`)
+      .where(
+        sql`user_id=${ctx.user.id}::uuid and (not_after is null or not_after>now())`,
+      )
+      .orderBy(sql`coalesce(refreshed_at,updated_at,created_at) desc`);
+    return rows.map((row) => {
+      const agent = row.agent ?? "";
+      const platform = /android|okhttp/i.test(agent)
+        ? "Android"
+        : /iPhone|iPad|CFNetwork/i.test(agent)
+          ? "iOS"
+          : /windows/i.test(agent)
+            ? "Windows"
+            : /macintosh/i.test(agent)
+              ? "Mac"
+              : /linux/i.test(agent)
+                ? "Linux"
+                : "Device";
+      const app = agent.includes("Edg/")
+        ? "Edge"
+        : agent.includes("Firefox/")
+          ? "Firefox"
+          : agent.includes("Chrome/")
+            ? "Chrome"
+            : agent.includes("Safari/")
+              ? "Safari"
+              : "CampDeliver";
+      return {
+        label: app + " · " + platform,
+        current: row.id === ctx.sessionId,
+        started: new Date(row.started).toISOString(),
+        recent: new Date(row.recent).toISOString(),
+      };
+    });
+  }),
   getMyProfile: protectedProcedure.query(async ({ ctx }) => {
     const [profile] = await ctx.db
       .select()

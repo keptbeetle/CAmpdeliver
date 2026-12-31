@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, {
-  FadeInDown,
-  FadeOutDown,
-  ReduceMotion,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -17,6 +14,7 @@ import { Text } from "~/components/app/Typography";
 import { createThemedStyles } from "~/providers/AppearanceProvider";
 import { trpc } from "~/utils/api";
 import { DeliveryArt, orderPose } from "./DeliveryArt";
+import { dockEnter, dockExit, easeMove } from "./motion";
 import {
   ACTIVE_ORDER_STATUSES,
   isShortLandscape,
@@ -76,14 +74,18 @@ export function ActiveOrderBar() {
     transform: [{ scaleX: amount.get() }],
   }));
   useEffect(() => {
-    amount.set(reduced ? progress : withTiming(progress, { duration: 430 }));
+    amount.set(
+      reduced
+        ? progress
+        : withTiming(progress, { duration: 260, easing: easeMove }),
+    );
   }, [progress, amount, reduced]);
   if (!activeOrder || isHidden || isShortLandscape(width, height)) return null;
 
   return (
     <Animated.View
-      entering={FadeInDown.duration(260).reduceMotion(ReduceMotion.System)}
-      exiting={FadeOutDown.duration(180).reduceMotion(ReduceMotion.System)}
+      entering={dockEnter}
+      exiting={dockExit}
       style={styles.wrap}
       pointerEvents="box-none"
     >

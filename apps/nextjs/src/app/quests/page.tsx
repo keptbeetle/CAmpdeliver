@@ -54,6 +54,7 @@ export default function QuestsPage() {
   const acceptQuest = (orderId: string) => {
     if (!location) return;
     acceptOrderMutation.mutate({
+      supportsApproval: true,
       orderId,
       latitude: location.latitude,
       longitude: location.longitude,

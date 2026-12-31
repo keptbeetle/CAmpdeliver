@@ -35,7 +35,7 @@ export const tours = {
     [
       "ride",
       "Follow your delivery",
-      "Once a student accepts, you’ll see their name, a live map and chat. You can cancel until they pay the canteen.",
+      "Once a student accepts, you’ll see their name, a live map and chat. You can cancel before approving the purchase.",
     ],
     [
       "near",
@@ -57,7 +57,7 @@ export const tours = {
     [
       "pickup",
       "Pay for the food",
-      "Pay the canteen yourself and confirm the purchase only after paying. You can’t cancel normally after this step.",
+      "Wait for buyer approval, pay the canteen yourself and then confirm purchase. You can’t cancel normally after this step.",
     ],
     [
       "ride",
