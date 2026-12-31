@@ -5,13 +5,13 @@ import { z } from "zod/v4";
 import { eq } from "@acme/db";
 import { menuItems } from "@acme/db/schema";
 
-import { adminProcedure, publicProcedure } from "../trpc";
+import { adminProcedure, protectedProcedure } from "../trpc";
 
 const quantity = z.number().int().positive().max(2147483647);
 const diet = z.enum(["veg", "nonVeg"]);
 
 export const menuRouter = {
-  listByCanteen: publicProcedure
+  listByCanteen: protectedProcedure
     .input(z.object({ canteenId: z.string().uuid() }))
     .query(({ ctx, input }) => {
       return ctx.db.query.menuItems.findMany({

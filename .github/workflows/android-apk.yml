@@ -107,6 +107,9 @@ jobs:
       - name: Verify All defaults and dietary control
         run: node apps/expo/scripts/verify-default-diet.mjs
 
+      - name: Test disposable demo accounts and workflow guards
+        run: node --experimental-strip-types --test apps/expo/scripts/demo.test.mjs
+
       - name: Check Bao support on the selected backend
         env:
           EXPO_PUBLIC_API_URL: ${{ steps.backend.outputs.api_url }}
@@ -159,7 +162,7 @@ jobs:
           EXPO_PUBLIC_API_URL: ${{ steps.backend.outputs.api_url }}
         run: ./gradlew --no-daemon -PreactNativeArchitectures="$BUILD_ARCHITECTURES" -Pexpo.useLegacyPackaging=true assembleRelease
 
-      - name: Verify feedback, diet filters, Pure veg, Bao and backend inside the APK
+      - name: Verify both demo accounts, app features and backend inside the APK
         env:
           EXPO_PUBLIC_API_URL: ${{ steps.backend.outputs.api_url }}
         shell: bash

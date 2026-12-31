@@ -22,6 +22,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
+import type { Role } from "~/demo/simulation";
 import { CampusSignup } from "~/components/app/CampusSignup";
 import { BaoThumbnail } from "~/components/app/DeliveryArt";
 import { easeOut, quickFade } from "~/components/app/motion";
@@ -30,6 +31,8 @@ import { ProfileRecovery } from "~/components/app/ProfileRecovery";
 import { fillPhoto, layout, radius, shadow } from "~/components/app/theme";
 import { Text, TextInput } from "~/components/app/Typography";
 import { AppButton, InlineNotice, LoadingState } from "~/components/app/ui";
+import { DemoSession } from "~/demo/DemoSession";
+import { demoLogin } from "~/demo/simulation";
 import { createThemedStyles } from "~/providers/AppearanceProvider";
 import { useAuthSession } from "~/providers/AuthSessionProvider";
 import { queryClient, trpc } from "~/utils/api";
@@ -61,6 +64,18 @@ function normalizeEmail(email: string): string | null {
 }
 
 export default function AuthScreen() {
+  const [guest, setGuest] = useState<Role | null>(null);
+  const { session, isLoading } = useAuthSession();
+  const exit = useCallback(() => setGuest(null), []);
+  useFocusEffect(useCallback(() => exit, [exit]));
+  if (guest && (session || isLoading)) setGuest(null);
+  // Never mint a Supabase session or mount the authenticated navigator for a demo.
+  if (guest && !session && !isLoading)
+    return <DemoSession initialRole={guest} exit={exit} />;
+  return <CampusAuth onDemo={setGuest} />;
+}
+
+function CampusAuth({ onDemo }: { onDemo: (role: Role) => void }) {
   const { styles, colors } = useStyles();
 
   const router = useRouter();
@@ -155,8 +170,18 @@ export default function AuthScreen() {
   };
 
   const handleSignIn = async () => {
+    if (checkingSession || session || authLoading) return;
     if (!identifier.trim() || !password) {
       setError("Enter your college email or phone number and password.");
+      return;
+    }
+    const demo = demoLogin(identifier, password);
+    if (demo === "invalid") {
+      setError("The email/phone number or password is incorrect.");
+      return;
+    }
+    if (demo) {
+      onDemo(demo);
       return;
     }
     setAuthError(null);

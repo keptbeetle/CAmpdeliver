@@ -136,3 +136,11 @@ jobs:
         env:
           EXPO_API_URL_OVERRIDE: ${{ steps.backend.outputs.api_url }}
         run: pnpm -F @acme/expo with-env expo export --platform android --output-dir dist-android --clear
+
+      - name: Install browser for public demo verification
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Verify ordinary demo sign-in and disposable delivery workflow
+        env:
+          EXPO_E2E_BASE_URL: ${{ steps.backend.outputs.api_url }}
+        run: pnpm exec playwright test --config playwright.expo.config.ts public-demo.spec.ts --reporter=line

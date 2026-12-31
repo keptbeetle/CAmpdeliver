@@ -12,7 +12,7 @@ import {
 } from "../services/campus-rules";
 import { feedMenu } from "../services/menu-diet";
 import { sendExpoPushNotifications } from "../services/push-notification";
-import { adminProcedure, protectedProcedure, publicProcedure } from "../trpc";
+import { adminProcedure, protectedProcedure } from "../trpc";
 
 const hours = {
   opensAt: z.string().regex(timePattern).nullable().optional(),
@@ -25,7 +25,7 @@ function paired(input: { opensAt?: string | null; closesAt?: string | null }) {
   );
 }
 export const canteenRouter = {
-  listActive: publicProcedure.query(({ ctx }) => {
+  listActive: protectedProcedure.query(({ ctx }) => {
     return ctx.db.query.canteens.findMany({
       where: eq(canteens.isActive, true),
       orderBy: (canteens, { desc }) => [desc(canteens.createdAt)],
